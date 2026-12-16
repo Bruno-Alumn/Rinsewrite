@@ -3,6 +3,15 @@
 What changed for people using Rinsewrite. The full list of pull requests is
 on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
+## 1.0.1
+
+- Fixes long misspellings: a long word one letter off ("indistiguishable"),
+  a word with the vowels wrong ("compatance" becomes "competence"), and a
+  space typed a letter early ("tha tis" becomes "that is").
+- Text that came back unchanged because the model left a word out is now
+  rinsed: Rinsewrite asks again and puts the missing word back.
+- A number never gains a unit you didn't type ("100h" stays "100h").
+
 ## 1.0.0
 
 - First version. Press ⌥Space in any app to rinse the text you're typing:
