@@ -3,6 +3,8 @@ import os, re, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 CASES = [  # (typed, what was meant — compared case/punctuation-insensitively)
+    ("gameplay tha tis good is indistiguishable from cheating if the player has a sliver of compatance",
+     "gameplay that is good is indistinguishable from cheating if the player has a sliver of competence"),
     ("danm i reely wany know", "damn i really wanna know"),
     ("omw be ther in 5 mni", "omw be there in 5 min"),
     ("tahts waht i siad lol", "that's what i said lol"),

@@ -459,6 +459,21 @@ def _edits1(w: str, alpha: str) -> set[str]:
     return out
 
 
+def _skeleton(w: str) -> str:
+    """First letter plus the consonants, doubles collapsed: competence and compatance share one."""
+    rest = re.sub(r"[aeiouyáéíóúàèìòùâêîôûäëïöüæœ']", "", w[1:])
+    return w[0] + re.sub(r"(.)\1+", r"\1", rest)
+
+
+@lru_cache(maxsize=None)
+def _by_skeleton(code: str) -> dict[str, tuple[str, ...]]:
+    index: dict[str, list[str]] = {}
+    for w in _freqs(code):
+        if len(w) >= 6 and "'" not in w:
+            index.setdefault(_skeleton(w), []).append(w)
+    return {k: tuple(v) for k, v in index.items()}
+
+
 @lru_cache(maxsize=4096)
 def _word_cands(w: str, code: str) -> tuple[str, ...]:
     freq = _freqs(code)
@@ -468,9 +483,12 @@ def _word_cands(w: str, code: str) -> tuple[str, ...]:
     # swapped neighbours, and one keystroke over two.
     swaps = {w[:i] + w[i + 1] + w[i] + w[i + 2:] for i in range(len(w) - 1)}
     scored = {}
+    # A long word one keystroke from a real word almost always meant it, even a
+    # rarer one ("indistiguishable" -> indistinguishable).
+    floor = 3.3 if len(w) < 9 else 2.5
     for c in e1:
         z = freq.get(c, 0)
-        if z >= 3.3:
+        if z >= floor:
             scored[c] = z + (c[0] == w[0]) * 1.0 + (c in swaps) * 0.5
     best2 = None
     if 4 <= len(w) <= 8:  # two keystrokes away ("reely" -> really), same first letter only
@@ -484,6 +502,11 @@ def _word_cands(w: str, code: str) -> tuple[str, ...]:
                         scored[c] = z - 0.5 + (sc == sw) * 1.0  # same letters, shuffled
                         if best2 is None or scored[c] > scored[best2]:
                             best2 = c
+    if not scored and len(w) >= 7:  # long words with the vowels wrong ("compatance" -> competence)
+        for c in _by_skeleton(code).get(_skeleton(w), ()):
+            z = freq[c]
+            if z >= 3.0 and abs(len(c) - len(w)) <= 2:
+                scored[c] = z
     if not scored:
         return ()
     cands = sorted(((z, c) for c, z in scored.items()), reverse=True)
@@ -514,6 +537,17 @@ def typo_hints(text: str, lang: str | None) -> list[tuple[str, list[str]]]:
             continue
         if (raw, picks) not in hints:
             hints.append((raw, picks))
+    # A space typed one letter early or late: "tha tis" -> "that is".
+    for m in re.finditer(r"(?=\b([^\W\d_]{2,}) ([^\W\d_]{2,})\b( [^\W\d_]+)?)", text):
+        a, b, after = m.group(1), m.group(2), m.group(3) or ""
+        al, bl = a.lower(), b.lower()
+        if freq.get(al, 0) >= 4.5 or freq.get(bl, 0) >= 4.5:
+            continue
+        for x, y in ((al + bl[0], bl[1:]), (al[:-1], al[-1] + bl)):
+            if freq.get(x, 0) >= 5 and freq.get(y, 0) >= 5:
+                # with the next word, so the model doesn't take the fix as license to drop it
+                hints.append((f"{a} {b}{after}", [f"{x} {y}{after}"]))
+                break
     return hints
 
 

@@ -5,6 +5,7 @@ import gc
 import glob
 import os
 import re
+from difflib import SequenceMatcher
 import time
 from collections import OrderedDict
 
@@ -17,6 +18,7 @@ REPO = "LiquidAI/LFM3-1.7B-MLX-4bit"
 # logit bonus for input tokens, by humanize step (off / natural / casual)
 COPY_BIAS = [float(x) for x in os.environ.get("RINSEWRITE_COPY_BIAS", "0,0,0").split(",")]
 HINT_BIAS = float(os.environ.get("RINSEWRITE_HINT_BIAS", "1.5"))  # logit bonus for spelling suggestions
+KEEP_BIAS = float(os.environ.get("RINSEWRITE_KEEP_BIAS", "4.0"))  # retry bonus for dropped words
 GUARD_BIAS = [float(x) for x in os.environ.get("RINSEWRITE_GUARD_BIAS", "3.0,5.0").split(",")]  # retries on drift
 
 
@@ -155,6 +157,7 @@ class Engine:
     def _drift(src: str, out: str, lang: str | None = None) -> int:
         d = (len(prompts.novel_words(src, out)) + len(prompts.dropped_words(src, out))
              + 2 * prompts.person_changed(src, out))
+        d += sum(1 for c in "%$€£#@" if c in out and c not in src)  # "100h" -> "100%"
         n_src, n_out = len(src.split()), len(out.split())
         if n_out > 1.8 * n_src + 3:  # runaway output / commentary
             d += 10
@@ -173,10 +176,26 @@ class Engine:
         # Casual humanize may rephrase freely and polished/formal may reword a little;
         # all modes are guarded against flipping who's speaking.
         allowed = (1 if h == 2 else 0) + (1 if g >= 3 else 0)
-        if not flipped and d <= allowed:
+        # A skipped word is lost meaning even within the allowance; anything else within it is fine.
+        if not flipped and d <= allowed and not prompts.dropped_words(text, r["text"]):
             return r
         best, best_d, tokens = r, d, r["tokens"]
-        for b in GUARD_BIAS:
+        # Only skipped a word or two: ask again for those words alone, which keeps the
+        # spelling fixes a blanket copy bias would undo.
+        dropped = list(dict.fromkeys(prompts.dropped_words(text, r["text"])))
+        if dropped and not flipped and not prompts.novel_words(text, r["text"]):
+            for round_ in range(2):  # a second, stronger round if a word is still missing
+                r1 = self._correct_one(text, level, lang, keep=dropped, keep_bias=KEEP_BIAS * (1 + 0.75 * round_))
+                tokens += r1["tokens"]
+                d1 = self._drift(text, r1["text"], lang)
+                if d1 < best_d:
+                    best, best_d = r1, d1
+                    best["fallback"] = "keep_words"
+                still = prompts.dropped_words(text, r1["text"])
+                if not still or prompts.novel_words(text, r1["text"]):
+                    break
+                dropped = list(dict.fromkeys(dropped + still))
+        for b in GUARD_BIAS if best_d > allowed else ():
             r2 = self._correct_one(text, level, lang, bias=b)
             tokens += r2["tokens"]
             d2 = self._drift(text, r2["text"], lang)
@@ -202,7 +221,8 @@ class Engine:
         got, conf = prompts.detect(out)
         return got is None or got == src_lang or conf < 0.6
 
-    def _correct_one(self, text: str, level: int, lang: str | None, bias: float | None = None) -> dict:
+    def _correct_one(self, text: str, level: int, lang: str | None, bias: float | None = None,
+                     keep: list[str] | None = None, keep_bias: float = 0.0) -> dict:
         t0 = time.time()
         lead = text[: len(text) - len(text.lstrip())]
         trail = text[len(text.rstrip()) :]
@@ -223,15 +243,20 @@ class Engine:
         delta = bias if bias is not None else COPY_BIAS[prompts.split_mode(level)[1]]
         hint_words = [c for _, cs in prompts.typo_hints(core, lang) for c in cs]
         self._bias = None
-        if delta or (hint_words and HINT_BIAS):
+        if delta or keep or (hint_words and HINT_BIAS):
             vec = mx.zeros((logits.shape[-1],), dtype=logits.dtype)
             if hint_words and HINT_BIAS:
                 vec[mx.array(sorted(self._word_token_ids(" ".join(hint_words))))] = HINT_BIAS
             if delta:
                 vec[mx.array(sorted(self._word_token_ids(core)))] = delta
+            if keep:  # words a first attempt dropped: pull just those back in
+                vec[mx.array(sorted(self._word_token_ids(" ".join(keep))))] = keep_bias or KEEP_BIAS
             self._bias = vec
         y = int(mx.argmax(self._biased(logits), axis=-1).item())
-        if self.speculative:
+        anchors = self._keep_anchors(core, keep) if keep else []
+        if anchors:
+            out = self._decode_plain(y, cache, max_new, anchors)
+        elif self.speculative:
             out = self._decode_spec(y, cache, max_new, src_ids + self.close_seq)
         else:
             out = self._decode_plain(y, cache, max_new)
@@ -262,14 +287,42 @@ class Engine:
         o = self.model(mx.array(ids)[None], cache=cache)
         return getattr(o, "logits", o)[0]
 
-    def _decode_plain(self, y: int, cache, max_new: int) -> list[int]:
+    def _decode_plain(self, y: int, cache, max_new: int, anchors: list | None = None) -> list[int]:
         out: list[int] = []
         while len(out) < max_new and y not in self.stop_ids:
             out.append(y)
             if self._done(out):
                 break
             y = int(mx.argmax(self._biased(self._logits([y], cache)[-1])).item())
+            if anchors:
+                y = self._reinsert(out, y, anchors)
         return out
+
+    @staticmethod
+    def _keep_anchors(core: str, keep: list[str]) -> list[list]:
+        """For each dropped word: the two input words before it, and the word itself."""
+        words = re.findall(r"[\wÀ-ÿ']+", core)
+        wanted = {w.lower() for w in keep}
+        return [[[prompts._norm(x) for x in words[i - 2 : i]], w, False]
+                for i, w in enumerate(words) if i >= 2 and w.lower() in wanted]
+
+    def _reinsert(self, out: list[int], y: int, anchors: list) -> int:
+        """Put a dropped word back where it was: when the output's last two words match the
+        two input words before it and the model starts a different word, start that one."""
+        piece = self.tok.decode([y])
+        if not piece.startswith(" "):
+            return y
+        tail = [prompts._norm(w) for w in re.findall(r"[\wÀ-ÿ']+", self.tok.decode(out))[-2:]]
+        for a in anchors:
+            before, word, used = a
+            if used or len(tail) < 2:
+                continue
+            if all(SequenceMatcher(None, t, b).ratio() >= 0.6 for t, b in zip(tail, before)):
+                a[2] = True
+                if prompts._norm(piece.strip()) and prompts._norm(word).startswith(prompts._norm(piece.strip())):
+                    return y  # the model is already writing it
+                return self._encode(" " + word)[0]
+        return y
 
     # -- speculative decoding with the input text as the draft ("prompt lookup") ------
     # A correction mostly copies its input, so we propose the next few input tokens and
@@ -372,7 +425,13 @@ class Engine:
         out = re.sub(r"\s*\((?:or\b|alternatively\b|[^()]*\b(?:typo|I'll|I will|keep it|original|corrected|translation|note)\b)[^()]*\)\s*$", "", out, flags=re.I)
         if not out:
             return src
-        return out
+        # A number the model gave a unit it never had ("100h" -> "100%"): put the original back.
+        def unit(m: re.Match) -> str:
+            if m.group(0) in src:
+                return m.group(0)
+            orig = re.search(rf"(?<![\w.]){m.group(1)}[^\W\d_]+", src)
+            return orig.group(0) if orig else m.group(0)
+        return re.sub(r"(?<![\w.])(\d+)[%$€£]", unit, out)
 
 
 def _patch_short_conv():
