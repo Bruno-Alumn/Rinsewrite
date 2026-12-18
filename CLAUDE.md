@@ -61,8 +61,9 @@ name. Details: `docs/RELEASING.md`.
 - LoRA fine-tune, paused by the user: `make train` (about 75 minutes, no
   resume), then `finetune/eval_valid.py` (prompt-only baseline F1 0.824) and
   `make eval`. Copy the adapter to `engine/adapter/` only if it beats the
-  baseline on every check. An older step-100 checkpoint is in
-  `~/Projects/textfix/finetune/adapter`.
+  baseline on every check. `finetune/adapter` (gitignored) holds the
+  step-100 checkpoint from the first run, with its log in
+  `finetune/train-step100.log`; `make train` overwrites it.
 - Known model limits: real-word errors ("form" for "from", "peor"/"pero"),
   Spanish tense ("ayer yo voy"), and occasional extra small words the drift
   check ignores ("that is this good").
