@@ -3,54 +3,58 @@
 What changed for people using Rinsewrite. The full list of pull requests is
 on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
-## Unreleased
+## 1.1.0
 
-- New in Settings: **Words**, a list of names and terms Rinsewrite never
-  changes, apart from giving them the capitals you chose.
-- Rinses are 1.3 to 1.7 times faster. Rinsewrite guesses the corrected text
-  first, so the model checks many words at once instead of writing them one
-  by one.
-- Rinsing a whole field starts up to 0.15 seconds sooner in apps that say
-  whether something is selected, and in those apps a slow copy no longer
-  makes it rinse the whole field instead of your selection.
-- You can rinse again right away, without waiting for your clipboard to be
-  put back. Something you copy in that moment is no longer overwritten.
+New
+
+- **Words** in Settings: names and terms Rinsewrite leaves as you write them,
+  apart from giving them the capitals you chose.
+- Installing the engine no longer needs Python or anything else on your Mac
+  first; Install Engine… gets what it needs.
+- **Try Again** in the menu when the engine has stopped, and **Reinstall
+  Engine…** in Settings.
+
+Faster
+
+- Rinses are 1.3 to 1.7 times faster: Rinsewrite guesses the corrected text
+  first, so the model checks many words at once.
 - Going back to a recent slider setting is instant, and the first rinse after
   freeing the model's memory takes about 0.2 seconds instead of 2.
+- You can rinse again right away, without waiting for your clipboard.
+
+Better corrections
+
+- Typos with a letter or an accent missing find the right word more often
+  ("invoce" becomes "invoice", not "invite").
 - Links, email addresses, @names, #tags, file names and code stay exactly as
-  you typed them. Before, the model could "fix" an address into one that
-  doesn't exist. Messages with links are also rinsed faster.
-- Humanize no longer removes sentences you wrote yourself, like "Let me know
-  if you want to come" or "Want me to pick you up?". It removes them only
-  from text that shows other signs of AI writing.
-- Humanize keeps ranges ("9–5", "Mon–Fri") and words like "foster dog", and
-  writes "an important step" instead of "a important step".
-- Lists keep their bullets, numbers and indents, tables keep their tabs, and
-  code blocks and "> " quotes are left alone.
-- Emoji the model drops are put back where they were, and a result with a
-  number you didn't type is tried again.
-- If you switch apps while a rinse is running, nothing is pasted, instead of
-  the text landing in the wrong app.
-- The menu bar icon shows when a rinse is running and when one failed.
-- If the engine gets stuck, Rinsewrite restarts it on its own.
-- The engine no longer writes files into the app, which could break its code
-  signature.
-- Spelling suggestions are found faster, so messages with typos take less time.
+  you typed them. So do list bullets, indents, tables, code blocks, "> "
+  quotes, emoji and text in brackets at the end of a line.
+- Rinsewrite keeps who a message is for: "me avisas" no longer turns into
+  "te aviso".
+- Humanize leaves your own sentences ("Let me know if you want to come"),
+  names ("Jodie Foster") and ranges ("$5–$10", "9am - 5pm") alone.
+
+Safer
+
 - Works on AZERTY, Dvorak and other keyboard layouts. On AZERTY, rinsing a
   whole field could quit the app you were typing in.
-- After a rinse with nothing to change, or one that failed, the field no
-  longer stays selected, so the next key you type can't replace your text.
-- Password fields are left alone, and quitting right after a rinse puts your
-  clipboard back.
-- Text in brackets at the end of a line ("at 6 (or 7)") is no longer dropped,
-  and lines after a one-line code snippet are rinsed too.
-- Humanize leaves names ("Jodie Foster") and price or time ranges ("$5–$10",
-  "9am - 5pm") as they are.
-- If installing the engine is interrupted, Rinsewrite offers Install Engine…
-  again instead of getting stuck.
+- When there's nothing to change, the field no longer stays selected, so the
+  next key you type can't replace your text. The cursor goes back to where it
+  was in apps that allow it.
+- In apps that are slow to copy, a rinse no longer replaces the whole field
+  with your selection, and nothing is pasted if you switch apps meanwhile.
+- Your clipboard comes back complete, also when you quit during a rinse.
+- Password fields are left alone, and so are terminals, where pasting can run
+  a command.
+
+Also
+
+- The menu bar icon shows when a rinse is running and when one failed, and
+  the menu says why.
+- A stuck engine restarts on its own, and an interrupted install can be
+  continued.
 - An update that was found stays on offer when a later check fails.
-- VoiceOver reads the menu sliders by step name, and says when Rinsewrite
-  isn't ready.
+- VoiceOver reads the menu sliders by step name.
 
 ## 1.0.1
 

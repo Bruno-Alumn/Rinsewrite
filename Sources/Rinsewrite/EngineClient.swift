@@ -74,7 +74,7 @@ final class EngineClient {
 
     /// The engine found other versions of its packages than this version of
     /// the app needs (see `outdated` in main.py); the installer updates them.
-    static var isOutdated: Bool { (try? String(contentsOf: installMarker)) == "outdated" }
+    static var isOutdated: Bool { (try? String(contentsOf: installMarker, encoding: .utf8)) == "outdated" }
 
     /// Runs the bundled setup_engine.sh in Terminal, where its progress and
     /// any error stay visible. The app starts the engine once it's done.

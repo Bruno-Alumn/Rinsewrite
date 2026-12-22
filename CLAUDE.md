@@ -28,9 +28,9 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
 - `make install`: build, sign, replace /Applications/Rinsewrite.app, open it.
 - `make test`: Swift unit tests, the engine's rule tests and a launch check.
 - `make eval`: typo, language, drift and keep evals (needs the engine
-  installed). Baselines: typo word accuracy 0.912, Spanish drift 4/75,
+  installed). Baselines: typo word accuracy 0.919, Spanish drift 2/75,
   English 0/20, French 0/10, language problems 0/330, keep 0/285 lost.
-  Look at the keep eval's unchanged results too (`-v`, about 7): a broken
+  Look at the keep eval's unchanged results too (`-v`, about 8): a broken
   check makes the engine leave text alone, which counts as nothing lost.
 - `make engine`: Python venv with MLX in
   `~/Library/Application Support/Rinsewrite/venv`, plus the model. Only
@@ -78,13 +78,15 @@ DMG the way the updater does and publishes it. The in-app updater needs the
 ## Paused work
 
 - LoRA fine-tune, paused by the user: `make train` (about 75 minutes, no
-  resume), then `finetune/eval_valid.py` (prompt-only baseline F1 0.824) and
+  resume), then `finetune/eval_valid.py` (prompt-only baseline F1 0.829; Formal alone 0.72 to 0.75, where near-ties
+  decide) and
   `make eval`. Copy the adapter to `engine/adapter/` only if it beats the
   baseline on every check. `finetune/adapter` (gitignored) holds the
   step-100 checkpoint from the first run, with its log in
   `finetune/train-step100.log`; `make train` overwrites it.
 - Known model limits: real-word errors ("form" for "from", "peor"/"pero"),
   Spanish tense ("ayer yo voy"), and occasional extra small words the drift
-  check ignores ("that is this good"). It also misses dropped 3-letter words
+  check ignores ("that is this good"). Three-letter typos get no hint and
+  can turn into another word ("wor" -> "home"). It also misses dropped 3-letter words
   ("cal mom" -> "mom"); counting those was tried and undid more fixes
   ("buy" -> "bought") than it saved.

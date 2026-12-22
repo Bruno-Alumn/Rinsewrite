@@ -60,8 +60,10 @@ if [ -z "$UV" ]; then
             echo "The download isn't the file uv published (its SHA-256 differs), so it wasn't used."
             exit 1
         fi
+        # Unpacked elsewhere and moved, so an interrupted one doesn't leave half a uv behind.
+        tar -xzf "$TMP/uv.tar.gz" -C "$TMP" --strip-components 1
         mkdir -p "$SUPPORT/uv"
-        tar -xzf "$TMP/uv.tar.gz" -C "$SUPPORT/uv" --strip-components 1
+        mv "$TMP/uv" "$UV"
         rm -rf "$TMP"
     else
         echo "1/4 uv is already here."
