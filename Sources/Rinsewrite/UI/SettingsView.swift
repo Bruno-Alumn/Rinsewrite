@@ -157,35 +157,44 @@ private struct RinsePage: View {
 private struct WordsPage: View {
     @ObservedObject var state: AppState
     @State private var typed = ""
+    @FocusState private var typing: Bool
 
     var body: some View {
         Form {
             AttentionSection(state: state)
+            // The explanation stays with the field: under a long list it
+            // would be out of sight.
             Section {
                 HStack {
                     TextField("New word", text: $typed, prompt: Text("A name or term, like “Siobhan”"))
                         .labelsHidden()
+                        .focused($typing)
                         .onSubmit(add)
                     Button("Add", action: add)
                         .disabled(typed.allSatisfy(\.isWhitespace))
                 }
-                ForEach(state.words, id: \.self) { word in
-                    HStack {
-                        Text(word)
-                        Spacer()
-                        Button {
-                            state.removeWord(word)
-                        } label: {
-                            Image(systemName: "minus.circle.fill")
-                                .foregroundStyle(.secondary)
+            } footer: {
+                formFooter("Rinsewrite leaves these alone. Type one in any capitals and it comes out as written here. Only this exact spelling is recognized, so a mistyped name is still corrected like any other word.")
+            }
+            if !state.words.isEmpty {
+                Section(state.words.count == 1 ? "1 Word" : "\(state.words.count) Words") {
+                    ForEach(state.words, id: \.self) { word in
+                        HStack {
+                            Text(word)
+                                .textSelection(.enabled)
+                            Spacer()
+                            Button {
+                                state.removeWord(word)
+                            } label: {
+                                Image(systemName: "minus.circle.fill")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.borderless)
+                            .help("Remove \(word)")
+                            .accessibilityLabel("Remove \(word)")
                         }
-                        .buttonStyle(.borderless)
-                        .help("Remove \(word)")
-                        .accessibilityLabel("Remove \(word)")
                     }
                 }
-            } footer: {
-                formFooter("Rinsewrite never changes these words. It only fixes their capitals to match the list.")
             }
         }
     }
@@ -193,6 +202,8 @@ private struct WordsPage: View {
     private func add() {
         state.addWord(typed)
         typed = ""
+        // Ready for the next word, also after a click on Add.
+        typing = true
     }
 }
 
@@ -275,12 +286,10 @@ private struct GeneralPage: View {
             Section {
                 Toggle("Open Rinsewrite at login", isOn: $state.opensAtLogin)
                 LabeledContent("Accessibility access") {
-                    if state.accessibilityTrusted {
-                        Label("Allowed", systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Button("Open System Settings") { Permissions.openSystemSettings() }
-                    }
+                    // The button for this is in the banner above.
+                    Label(state.accessibilityTrusted ? "Allowed" : "Not allowed",
+                          systemImage: state.accessibilityTrusted ? "checkmark.circle.fill" : "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
                 }
             }
             Section {
@@ -299,11 +308,16 @@ private struct GeneralPage: View {
                     formFooter("After updating, macOS may ask you to allow Accessibility access again.")
                 }
             }
+            // A row each: side by side, their titles were cut off in a
+            // narrow window.
             Section {
-                HStack {
-                    Button("Show Welcome Window") { WelcomeWindow.shared.show() }
-                    Spacer()
-                    Button("Open Log") { NSWorkspace.shared.open(EngineClient.logURL) }
+                LabeledContent("Welcome window") {
+                    Button("Show") { WelcomeWindow.shared.show() }
+                }
+                LabeledContent("Engine log") {
+                    Button("Open") { NSWorkspace.shared.open(EngineClient.logURL) }
+                }
+                LabeledContent("Something not working?") {
                     Button("Report a Problem…", action: report)
                 }
             }
