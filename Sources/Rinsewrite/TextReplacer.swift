@@ -22,6 +22,12 @@ enum TextReplacer {
             return ClipboardSnapshot(items: items, changeCount: changeCount)
         }
 
+        /// False if the app that copied it didn't hand over the data, or was
+        /// still writing it: putting this back would empty the clipboard.
+        var isWhole: Bool {
+            items.isEmpty ? (pasteboard.types ?? []).isEmpty : !items.contains(where: \.isEmpty)
+        }
+
         func restore() {
             guard pasteboard.changeCount != changeCount else { return } // nothing was copied
             pasteboard.clearContents()
@@ -30,7 +36,7 @@ enum TextReplacer {
                 for (type, data) in types { item.setData(data, forType: type) }
                 return item
             }
-            if !objects.isEmpty { pasteboard.writeObjects(objects) }
+            if !objects.isEmpty, !pasteboard.writeObjects(objects) { rlog.error("couldn't put the clipboard back") }
             // The clipboard now holds this again, so the next rinse needn't read it.
             cached = ClipboardSnapshot(items: items, changeCount: pasteboard.changeCount)
         }
@@ -155,7 +161,7 @@ enum TextReplacer {
         case text(String), nothing
         /// The app answered a ⌘C too late to tell what it copied.
         case late
-        /// The clipboard took too long to read, so nothing was pressed.
+        /// The clipboard couldn't be read, or not in time, so nothing was pressed.
         case clipboardBusy
     }
 
@@ -169,7 +175,10 @@ enum TextReplacer {
             guard let snapshot else { return completion(.clipboardBusy) }
             // From here on, quitting puts it back.
             unrestored = (snapshot, nil, nil)
-            copy(wholeField: wholeField, app: frontApp, completion: completion)
+            copy(wholeField: wholeField, app: frontApp) { copied in
+                noticeCopies()
+                completion(copied)
+            }
         }
     }
 
@@ -192,11 +201,11 @@ enum TextReplacer {
             selectedAll = (cursor, false)
             // ⌘C too soon after ⌘A copies nothing, so give the app a moment,
             // or less if it says the text is selected.
-            wait(upTo: 0.03, until: { cursor != nil && selection() == .text }) { _ in
+            wait(upTo: 0.03, until: { cursor != nil && selection() == .text }) { isSelected in
                 // The first ⌘C was answered after all: something was selected,
                 // and ⌘A has taken the selection away.
                 guard pasteboard.changeCount == start else { return isLate() }
-                copyOnce(timeout: 0.35) { text, _ in
+                copyOnce(timeout: isSelected ? 1.5 : 0.35) { text, _ in
                     guard let text else { return completion(.nothing) }
                     selectedAll?.isText = true
                     // Without the app's word for it, this may still be that first ⌘C.
@@ -215,7 +224,9 @@ enum TextReplacer {
         let field = focusedField()
         switch field.map(selection(in:)) ?? .unknown {
         case .text:
-            copyOnce(timeout: 0.5) { text, _ in completion(text.map(Copied.text) ?? .nothing) }
+            // There is something to copy, so a slow app gets the time. Its
+            // answer after that would stay on your clipboard.
+            copyOnce(timeout: 1.5) { text, _ in completion(text.map(Copied.text) ?? .nothing) }
         case .nothing where wholeField:
             copyAll(cursor: field.flatMap { field in selectedRange(in: field).map { (field, $0.value) } })
         case .nothing, .secure:
@@ -293,15 +304,31 @@ enum TextReplacer {
 
     // MARK: Paste
 
-    /// The clipboard from before the rinse, until it's put back. After the
-    /// paste, `changeCount` is the clipboard with the rinsed text on it:
-    /// something you copy after that stays.
-    static var unrestored: (snapshot: ClipboardSnapshot, changeCount: Int?, restore: DispatchWorkItem?)?
+    /// The clipboard from before the rinse, until it's put back. Something
+    /// you copy after `changeCount` stays. `later` sets that count during a
+    /// long rinse, and puts the clipboard back after the paste.
+    static var unrestored: (snapshot: ClipboardSnapshot, changeCount: Int?, later: DispatchWorkItem?)?
+
+    /// A long rinse leaves you time to copy something else. Before that, a
+    /// new clipboard is a clipboard tool's work, or a ⌘C answered late.
+    static func noticeCopies(after delay: TimeInterval = 1) {
+        let work = DispatchWorkItem { unrestored?.changeCount = pasteboard.changeCount }
+        unrestored?.later = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    /// You copied something else during the rinse, so what's selected now
+    /// may not be the text that was rinsed.
+    static var hasNewCopy: Bool {
+        guard let changeCount = unrestored?.changeCount else { return false }
+        return pasteboard.changeCount != changeCount
+    }
 
     /// Pastes over the selection that's still active. The clipboard is put
     /// back a little later, once the app has read the text from it.
     static func paste(_ text: String) {
         guard let snapshot = unrestored?.snapshot else { return }
+        unrestored?.later?.cancel()
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
         // Transient, so clipboard managers don't keep it.
@@ -314,7 +341,7 @@ enum TextReplacer {
     /// paste, and when quitting, which would leave your text on it.
     static func restoreNow() {
         guard let pending = unrestored else { return }
-        pending.restore?.cancel()
+        pending.later?.cancel()
         unrestored = nil
         if pending.changeCount == nil || pasteboard.changeCount == pending.changeCount { pending.snapshot.restore() }
     }
@@ -335,11 +362,14 @@ enum TextReplacer {
     /// one has put it back.
     private static func knownSnapshot() -> ClipboardSnapshot? {
         let pending = unrestored
-        pending?.restore?.cancel()
+        pending?.later?.cancel()
         unrestored = nil
         let now = pasteboard.changeCount
         if let pending, pending.changeCount == now { return pending.snapshot }
-        return cached?.changeCount == now ? cached : nil
+        // An app clears the clipboard, then writes to it without a new count:
+        // read in between, it's empty.
+        guard let cached, cached.changeCount == now, !cached.items.isEmpty else { return nil }
+        return cached
     }
 
     static func takeSnapshot() -> ClipboardSnapshot {
@@ -367,9 +397,9 @@ enum TextReplacer {
             DispatchQueue.main.async {
                 isReading = false
                 // Not if the clipboard changed while it was read.
-                let isCurrent = snapshot.changeCount == pasteboard.changeCount
-                if isCurrent { cached = snapshot }
-                waiting?(isCurrent ? snapshot : nil)
+                let isGood = snapshot.changeCount == pasteboard.changeCount && snapshot.isWhole
+                if isGood { cached = snapshot }
+                waiting?(isGood ? snapshot : nil)
                 waiting = nil
             }
         }

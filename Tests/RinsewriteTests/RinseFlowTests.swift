@@ -112,6 +112,62 @@ final class RinseFlowTests: XCTestCase {
         XCTAssertEqual(text, "slow")
     }
 
+    /// Lists a type and never hands over its data, like an app that has quit.
+    private final class NoCopy: NSObject, NSPasteboardItemDataProvider {
+        func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {}
+    }
+
+    func testClipboardThatCannotBeReadStopsTheRinse() {
+        let none = NoCopy()
+        let item = NSPasteboardItem()
+        item.setDataProvider(none, forTypes: [.string])
+        TextReplacer.pasteboard.clearContents()
+        TextReplacer.pasteboard.writeObjects([item])
+        XCTAssertNil(snapshot(within: 2))
+    }
+
+    /// An app clears the clipboard, then writes to it without a new count.
+    func testClipboardReadWhileItWasClearedIsReadAgain() {
+        TextReplacer.pasteboard.clearContents()
+        XCTAssertNotNil(snapshot(within: 2))
+        TextReplacer.pasteboard.setString("yours", forType: .string)
+        let snapshot = snapshot(within: 2)
+        write("rinsed")
+        snapshot?.restore()
+        XCTAssertEqual(text, "yours")
+    }
+
+    private func startLongRinse() {
+        TextReplacer.unrestored = (TextReplacer.takeSnapshot(), nil, nil)
+        write("the text being rinsed")
+        TextReplacer.noticeCopies(after: 0.05)
+    }
+
+    private func pause() {
+        let passed = expectation(description: "a moment")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { passed.fulfill() }
+        wait(for: [passed], timeout: 2)
+    }
+
+    func testSomethingYouCopyDuringALongRinseStays() {
+        startLongRinse()
+        pause()
+        XCTAssertFalse(TextReplacer.hasNewCopy)
+        write("newer")
+        XCTAssertTrue(TextReplacer.hasNewCopy)
+        TextReplacer.restoreNow()
+        XCTAssertEqual(text, "newer")
+    }
+
+    func testClipboardToolRewritingTheCopiedTextIsNotANewCopy() {
+        startLongRinse()
+        write("the text being rinsed, tidied")
+        pause()
+        XCTAssertFalse(TextReplacer.hasNewCopy)
+        TextReplacer.restoreNow()
+        XCTAssertEqual(text, "yours")
+    }
+
     private func isConfirmed() -> Bool {
         let answered = expectation(description: "confirmed")
         var isConfirmed = false

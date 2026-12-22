@@ -43,7 +43,8 @@ Safer
   was in apps that allow it.
 - In apps that are slow to copy, a rinse no longer replaces the whole field
   with your selection, and nothing is pasted if you switch apps meanwhile.
-- Your clipboard comes back complete, also when you quit during a rinse.
+- Your clipboard comes back complete, also when you quit during a rinse, and
+  something you copy during a long rinse stays.
 - Password fields are left alone, and so are terminals, where pasting can run
   a command.
 

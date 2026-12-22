@@ -175,7 +175,7 @@ final class AppState: ObservableObject {
             guard case .text(let text) = copied else {
                 putBack()
                 switch copied {
-                case .clipboardBusy: return self.fail("Your clipboard is large. Try again in a moment")
+                case .clipboardBusy: return self.fail("Couldn't read your clipboard. Try again, or copy something else")
                 case .late: return self.fail(copiedLate)
                 default: return self.fail(self.wholeField ? "No text found here" : "Nothing selected")
                 }
@@ -197,6 +197,9 @@ final class AppState: ObservableObject {
                             // ⌘V would land in whatever is in front now.
                             putBack()
                             self.fail("You switched apps, so nothing was pasted")
+                        } else if TextReplacer.hasNewCopy {
+                            TextReplacer.restoreNow() // which keeps the new copy
+                            self.fail("You copied something else, so nothing was pasted")
                         } else if !isConfirmed {
                             putBack()
                             self.fail(copiedLate)

@@ -60,6 +60,27 @@ final class EngineProcessTests: XCTestCase {
         wait(for: [ready], timeout: 10)
     }
 
+    /// The first engine answers its end with an error, after the second has started.
+    func testAnEngineThatWasReplacedIsIgnored() throws {
+        try write("""
+        if [ -e "$(dirname "$0")/second" ]; then echo '{"event": "ready"}'; read line; exit; fi
+        touch "$(dirname "$0")/second"
+        trap 'sleep 0.3; echo "{\\"event\\": \\"fatal\\"}"; touch "$(dirname "$0")/ended"; exit' TERM
+        echo '{"event": "ready"}'
+        while :; do sleep 0.05; done
+        """, to: "engine.sh")
+        let first = state("ready") { $0 == .ready }
+        client.start(grammar: 0.5, humanize: 0.5)
+        wait(for: [first], timeout: 10)
+
+        let failed = state("failed", Self.isFailed)
+        failed.isInverted = true
+        client.restart()
+        wait(for: [failed], timeout: 1.5)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file("ended").path))
+        XCTAssertEqual(client.state, .ready)
+    }
+
     /// An engine that stops reading: the pipe fills and the write waits, which
     /// used to hold up everything else the client does, `pid` on the main
     /// thread included, for good.

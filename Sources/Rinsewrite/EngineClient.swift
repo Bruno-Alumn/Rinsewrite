@@ -33,6 +33,8 @@ final class EngineClient {
     private var process: Process?
     private var stdin: FileHandle?
     private var buffer = Data()
+    /// Counts the engines started. What an earlier one still writes is ignored.
+    private var launches = 0
     private var nextID = 1
     private var pending: [Int: (Result<String, Error>) -> Void] = [:]
     private let queue = DispatchQueue(label: "rinsewrite.engine")
@@ -126,6 +128,7 @@ final class EngineClient {
     func reinstall() {
         queue.async {
             self.forgetProcess()
+            self.launches += 1
             try? FileManager.default.removeItem(at: Self.supportDirectory.appendingPathComponent("venv"))
             self.state = .notInstalled
             DispatchQueue.main.async { Self.openInstaller() }
@@ -147,6 +150,8 @@ final class EngineClient {
     private func launch(grammar: Double, humanize: Double) {
         lastSliders = (grammar, humanize)
         buffer.removeAll()
+        launches += 1
+        let launch = launches
         guard Self.isInstalled else {
             state = .notInstalled
             return
@@ -177,7 +182,7 @@ final class EngineClient {
         output.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
             guard !data.isEmpty else { handle.readabilityHandler = nil; return }
-            self?.queue.async { self?.consume(data) }
+            self?.queue.async { if self?.launches == launch { self?.consume(data) } }
         }
         p.terminationHandler = { [weak self] proc in
             self?.queue.async { self?.handleExit(proc) }
