@@ -1,7 +1,8 @@
 """Held-out eval: messages never trained on, corrupted with a fixed seed, scored per grammar level.
 
-  RINSEWRITE_ADAPTER=0 .venv/bin/python finetune/eval_valid.py      # current app (few-shot prompt)
-  .venv/bin/python finetune/eval_valid.py                         # with finetune/adapter
+  PY="$HOME/Library/Application Support/Rinsewrite/venv/bin/python"
+  RINSEWRITE_ADAPTER=0 "$PY" finetune/eval_valid.py      # current app (few-shot prompt)
+  "$PY" finetune/eval_valid.py                         # with finetune/adapter
 Score = exact match after normalizing case/punctuation, and word-level F1 vs the target.
 """
 import os, random, re, sys, time
@@ -11,6 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "engine"))
 sys.path.insert(0, HERE)
 os.environ.setdefault("RINSEWRITE_ADAPTER", os.path.join(HERE, "adapter"))
+os.environ.setdefault("RINSEWRITE_CACHE", "")  # leaves the app's saved prompts alone
 import build_dataset as bd  # noqa: E402
 import prompts  # noqa: E402
 from engine import Engine  # noqa: E402

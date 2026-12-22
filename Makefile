@@ -5,7 +5,7 @@ BUNDLE := dist/$(NAME).app
 VERSION := $(shell /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resources/Info.plist)
 ZIP := dist/$(NAME)-$(VERSION).zip
 DMG := dist/$(NAME)-$(VERSION).dmg
-ENGINE_FILES := engine/main.py engine/engine.py engine/prompts.py engine/requirements.txt engine/words_en.tsv engine/words_es.tsv engine/words_fr.tsv
+ENGINE_FILES := engine/main.py engine/engine.py engine/prompts.py engine/draft.py engine/keep.py engine/requirements.txt engine/words_en.tsv engine/words_es.tsv engine/words_fr.tsv
 SDK_VERSION := $(shell xcrun --sdk macosx --show-sdk-version)
 VENV := $(HOME)/Library/Application Support/Rinsewrite/venv/bin/python
 # How builds are signed (see docs/RELEASING.md): the maintainer's Developer
@@ -57,7 +57,8 @@ install: bundle
 	-pkill -x $(APP)
 	rm -rf /Applications/$(NAME).app
 	ditto $(BUNDLE) /Applications/$(NAME).app
-	open /Applications/$(NAME).app
+	# macOS refuses to open it (error -600) while the old copy is still quitting.
+	for i in 1 2 3 4; do sleep 1; open /Applications/$(NAME).app 2>/dev/null && exit 0; done; sleep 1; open /Applications/$(NAME).app
 
 run: bundle
 	open $(BUNDLE)
@@ -65,14 +66,17 @@ run: bundle
 # Unit tests, then a check that the launched app settles down.
 test: bundle
 	swift test
+	python3 engine/tests/test_rules.py
 	scripts/launch_check.sh $(BUNDLE)
 
 # Quality checks against the real model (needs `make engine`): typos,
-# language and meaning drift (finetune/eval_valid.py scores the held-out set).
+# language, meaning drift and links or lists kept as typed (finetune/eval_valid.py scores the held-out set).
+eval: export RINSEWRITE_CACHE =
 eval:
 	"$(VENV)" engine/tests/test_typos.py 0.5
 	"$(VENV)" engine/tests/test_language.py
 	"$(VENV)" engine/tests/test_drift.py
+	"$(VENV)" engine/tests/test_keep.py
 
 # Fine-tune the LoRA adapter (about 75 minutes on an M1 Max); see finetune/.
 train:
@@ -101,7 +105,7 @@ dmg: bundle
 
 # Publish the disk image as GitHub release v<version>.
 release: dmg
-	@if [ "$(CODESIGN_ID)" = "-" ]; then echo "refusing to release an ad-hoc build; the Developer ID isn't in this Mac's keychain (docs/RELEASING.md)"; exit 1; fi
+	@if [ "$(CODESIGN_ID)" != "$(DEVELOPER_ID)" ]; then echo "refusing to release a build that isn't signed with the Developer ID, so isn't notarized (docs/RELEASING.md)"; exit 1; fi
 	gh release create v$(VERSION) $(DMG) --title "Rinsewrite $(VERSION)" --notes-file dist/notes.md
 
 clean:

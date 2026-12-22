@@ -1,3 +1,4 @@
+"""Speed of guessing ahead against writing one token at a time, and that both write the same."""
 import os
 import sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -21,7 +22,7 @@ for name, txt in [("short", SHORT), ("med", MED), ("long", LONG)]:
             for _ in range(3):
                 t = time.time(); r = e.correct(txt, s, 0); ts.append((time.time() - t) * 1000)
             dt = sorted(ts)[1]
-            res[spec] = (r, dt, dict(e.last_stats) if spec else {})
+            res[spec] = (r, dt, f"passes={e.passes}" if spec else "")
         same = res[False][0]["text"] == res[True][0]["text"]
         print(f"{name:5} s={s} plain={res[False][1]:.0f}ms spec={res[True][1]:.0f}ms "
               f"x{res[False][1]/res[True][1]:.2f} tokens={res[True][0]['tokens']} {res[True][2]} same={same}")

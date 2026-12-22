@@ -1,6 +1,7 @@
 """Rinsewrite inference server: JSON lines over stdin/stdout, model kept warm.
 
 Request:  {"id": 1, "text": "...", "grammar": 0.5, "humanize": 0.5}   (both 0…1)
+          with "words": ["Siobhan", ...] for words that must stay exactly like that
 Commands: {"cmd": "warm", "grammar": g, "humanize": h}  pre-fill that mode (loads model if needed)
           {"cmd": "unload"}                             free the model; next request reloads it
 Response: {"id": 1, "text": "...", "ms": 210, ...}   or   {"id": 1, "error": "..."}
@@ -29,6 +30,7 @@ def send(obj):
 def main():
     t = time.time()
     try:
+        import prompts
         from engine import Engine
 
         engine = Engine()
@@ -37,7 +39,8 @@ def main():
         engine.correct("warm up", g, h)
     except Exception as e:  # noqa: BLE001
         traceback.print_exc()
-        send({"event": "fatal", "error": f"{type(e).__name__}: {e}"})
+        # A missing package means the install never finished; the app offers it again.
+        send({"event": "fatal", "error": f"{type(e).__name__}: {e}", "unfinished": isinstance(e, ImportError)})
         return 1
     send({"event": "ready", "load_ms": round((time.time() - t) * 1000)})
 
@@ -60,13 +63,15 @@ def main():
                 send({"event": "unloaded"})
             else:
                 was_loaded = engine.loaded
-                r = engine.correct(req["text"], g, h)
+                r = engine.correct(req["text"], g, h, req.get("words") or ())
                 r["id"] = rid
                 r["reloaded"] = not was_loaded
                 send(r)
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()
             send({"id": rid, "error": f"{type(e).__name__}: {e}"})
+        finally:
+            prompts.forget()
     return 0
 
 

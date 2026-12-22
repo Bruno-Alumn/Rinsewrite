@@ -6,9 +6,12 @@ message as material to edit rather than something to reply to. Generation stops 
 Humanize rules are a lean distillation of github.com/blader/humanizer (SKILL.md v3.1, MIT).
 """
 
+from __future__ import annotations
+
 import os
 import re
 import unicodedata
+from collections import Counter
 from difflib import SequenceMatcher
 from functools import lru_cache
 
@@ -212,6 +215,12 @@ def detect_lang(text: str) -> str | None:
     return detect(text)[0]
 
 
+def forget() -> None:
+    """The caches save work within one rinse. Nothing you typed is kept after it."""
+    detect.cache_clear()
+    _word_cands.cache_clear()
+
+
 OPEN_ASSISTANT = "<|im_start|>assistant\n<think></think><text>\n"
 STOP = "</text>"
 
@@ -257,16 +266,19 @@ def _lang(lang: str) -> str:
     return f"Language: {lang}. Write the result in {lang}."
 
 
-def suffix(text: str, lang: str | None) -> str:
+def suffix(text: str, lang: str | None, hints: list | None = None) -> str:
     hint = _lang(lang) if lang else "Language: the same language as the text. Do not translate."
-    return f"{text}\n</text>\n{hint_line(text, lang)}{hint}<|im_end|>\n{OPEN_ASSISTANT}"
+    return f"{text}\n</text>\n{hint_line(text, lang, hints)}{hint}<|im_end|>\n{OPEN_ASSISTANT}"
 
 
+# Stock phrases chatbots add. People write most of them too ("let me know if u wanna come"),
+# so they're only removed from text that shows other signs of AI writing (looks_ai).
+_REST = r"(?:[^.!?]|\.(?=(?-i:[a-z\d])))*[.!?]*"  # to the sentence's end; the dot in "2.5" or a link isn't one
 _RESIDUE = re.compile(
-    r"(?i)(^|(?<=[.!?]) )("
+    r"(?i)(^|(?<=[.!?]) |(?<=[.!?] ))("  # the last one: right after another stock phrase
     r"great question[!.]?|certainly[!.]|of course[!.]|absolutely[!.]|"
-    r"i hope (this|that) helps[^.!?]*[.!?]?|"
-    r"(please )?(feel free to |don't hesitate to )?let me know if [^.!?]*[.!?]?|"
+    rf"i hope (this|that) helps{_REST}|"
+    rf"(please )?(feel free to |don't hesitate to )?let me know if {_REST}|"
     r"(would you like|want me to|should i continue)[^.!?]*\?"
     r")\s*"
 )
@@ -284,28 +296,86 @@ _BUZZ = {  # English AI words → plain words (applied only when humanize is on)
     "vibrant": "lively", "in today's fast-paced world": "these days",
 }
 _BUZZ_RE = re.compile(r"(?i)\b(" + "|".join(sorted(map(re.escape, _BUZZ), key=len, reverse=True)) + r")(?=\W|$)")
+# Nouns that aren't the buzzword: "my foster dog", "no leverage", "an underscore".
+_NOUN_BUZZ = {"foster", "leverage", "showcase", "showcases", "underscore", "underscores"}
+_NOUN_BEFORE = re.compile(
+    r"(?i)\b(?:an?|the|my|your|his|her|its|our|their|this|that|these|those|no|any|some|more|less|much|enough|"
+    r"of|for|with|in|into|as|have|has|had|two|three)\s+$")
+_FOSTER_NOUN = re.compile(r"(?i)\s+(?:care|home|parent|famil|kid|child|dog|cat|pupp|kitten|mom|dad|mother|father|"
+                          r"brother|sister|son|daughter|animal|pet)")
 _CONNECTOR_RE = re.compile(r"(?i)\b(ultimately|additionally|furthermore|moreover),\s*(\w)")
+
+
+_CLAUSE_END = re.compile(r"\s*(?:[.,;:!?)—–]|$)")
 
 
 def _swap(m: re.Match) -> str:
     w = m.group(0)
+    before = m.string[: m.start()]
+    last = before.rstrip()[-1:]
+    # A capital in the middle of a sentence is a name: "Jodie Foster", "order from Seamless".
+    if w[0].isupper() and not w.isupper() and before != before.rstrip() and (last.isalnum() or last in (",", ";")):
+        return w
+    # With nothing after it, it's the noun too: "that gives us leverage."
+    if w.lower() in _NOUN_BUZZ and (_NOUN_BEFORE.search(before) or _CLAUSE_END.match(m.string, m.end())
+                                    or w.lower() == "foster" and _FOSTER_NOUN.match(m.string[m.end() :])):
+        return w
     rep = _BUZZ[w.lower()]
     return rep[:1].upper() + rep[1:] if w[:1].isupper() and rep else rep
 
 
-def humanize_post(text: str, lang: str | None = "English") -> str:
-    """Deterministic clean-up for the tells a 1.7B model reliably misses."""
+def _swap_buzz(text: str) -> str:
+    """Buzzwords to plain words, with a/an kept right ("a crucial step" -> "an important step")."""
+    out, end = "", 0
+    for m in _BUZZ_RE.finditer(text):
+        rep = _swap(m)
+        before = text[end : m.start()]
+        art = re.search(r"(?i)\b(an?)(\s+)$", before)
+        if art and (m.group(0)[0].lower() in "aeiou") != (rep[0].lower() in "aeiou"):
+            fixed = art.group(1)[0] + ("n" if rep[0].lower() in "aeiou" else "")
+            before = before[: art.start()] + fixed + art.group(2)
+        out += before + rep
+        end = m.end()
+    return out + text[end:]
+
+
+_AI_TELLS = [re.compile(p) for p in (
+    r"—", r"\*\*.+?\*\*", _BUZZ_RE.pattern, _CONNECTOR_RE.pattern,
+    r"(?i)\bgreat question\b", r"(?i)(?:^|[.!?]\s+)(?:certainly|absolutely|of course)[!.]", r"(?i)\bi hope (?:this|that) helps\b",
+    r"(?i)\b(?:feel free to|don't hesitate to|as an ai|reach(?:ing)? out)\b",
+    r"(?i)\b(?:not just|isn't just|not only|more than just)\b",
+    r"(?i)\b(?:any (?:other |further |more )?questions|anything else|would you like me to|want me to (?:also )?(?:draft|"
+    r"write|expand|adjust|tailor|revise|create|generate|summarize))\b",
+)]
+
+
+def looks_ai(text: str) -> bool:
+    """Two or more different signs of AI writing. One alone is something people do too."""
+    text = text.replace("’", "'")  # "don’t hesitate to", as macOS types it
+    return sum(bool(p.search(text)) for p in _AI_TELLS) >= 2
+
+
+_NUM = r"(?:(?<=\d)|(?<=\d[%$€£])|(?<=\d[aApP][mM])|(?<=\d [aApP][mM]))"  # after a number: 5, 5%, 9am, 9 AM
+_NO_END = r"(?<![.!?])(?<![.!?][\"'”’»)])"  # not after a sentence: "Thanks! — Bob" gets no comma
+
+
+def humanize_post(text: str, lang: str | None = "English", src: str | None = None) -> str:
+    """Deterministic clean-up for the tells a 1.7B model reliably misses. src is what the
+    writer typed, which decides whether stock phrases are theirs or a chatbot's."""
     if lang == "English":
-        text = _BUZZ_RE.sub(_swap, text)
+        text = _swap_buzz(text)
         text = _CONNECTOR_RE.sub(lambda m: m.group(2).upper() if m.start() < 2 or text[m.start() - 2] in ".!?"
                                  else m.group(2), text)
-    t = re.sub(r"\s*[—–]\s*", ", ", text)          # em/en dashes → comma
-    t = re.sub(r"\s+-\s+", ", ", t)                  # spaced hyphen used as dash
+    t = re.sub(rf"{_NUM}\s*[—–]\s*(?=[$€£]?\d)|(?<=\w)–(?=\w)", "-", text)  # ranges: 9–5, $5–$10, Mon–Fri
+    t = re.sub(rf"(?<=\S){_NO_END}\s*[—–]\s*(?=\S)", ", ", t)               # dashes → comma
+    t = re.sub(rf"(?<=\S){_NO_END}(?!{_NUM}\s+-\s+[$€£]?\d)\s+-\s+(?=\S)", ", ", t)  # spaced hyphen used as dash
     t = t.replace("“", '"').replace("”", '"').replace("‘", "'").replace("’", "'")
     t = re.sub(r"\*\*(.+?)\*\*", r"\1", t)           # bold
-    t = _RESIDUE.sub(lambda m: m.group(1), t).strip()
+    if looks_ai(src if src is not None else text):
+        lead, trail = t[: len(t) - len(t.lstrip())], t[len(t.rstrip()) :]
+        t = lead + _RESIDUE.sub(lambda m: m.group(1), t.strip()).strip() + trail
     t = re.sub(r",\s*,", ",", t)
-    return t or text
+    return t if t.strip() else text
 
 
 def strip_inverted(out: str, src: str) -> str:
@@ -360,17 +430,23 @@ def person_changed(src: str, out: str) -> bool:
     return (s_me and not s_you and o_you and not o_me) or (s_you and not s_me and o_me and not o_you)
 
 
+def content_words(text: str) -> list[str]:
+    """The words that carry the meaning: no short, stop or slang words, no numbers."""
+    return [w for w in re.findall(r"[\wÀ-ÿ']+", text)
+            if len(n := _norm(w)) >= 4 and n not in _STOP and n not in _SLANG and not n.isdigit()]
+
+
 def dropped_words(src: str, out: str) -> list[str]:
     """Content words of src with nothing resembling them in out (the model skipped a word)."""
     ow = {_norm(w) for w in re.findall(r"[\wÀ-ÿ']+", out)}
-    dropped = []
-    for w in re.findall(r"[\wÀ-ÿ']+", src):
-        n = _norm(w)
-        if len(n) < 4 or n in _STOP or n in _SLANG or n.isdigit() or n in ow:
-            continue
-        if not any(SequenceMatcher(None, n, o).ratio() >= 0.5 for o in ow):
-            dropped.append(w)
-    return dropped
+    return [w for w in content_words(src)
+            if _norm(w) not in ow and not any(SequenceMatcher(None, _norm(w), o).ratio() >= 0.5 for o in ow)]
+
+
+def novel_numbers(src: str, out: str) -> list[str]:
+    """Numbers in out that src doesn't have ("3:30" -> "1:30"). "3pm" -> "3:00 PM" is fine."""
+    digits = re.sub(r"\D", "", src)
+    return [n for n in re.findall(r"\d+", out) if n not in digits and n != "00"]
 
 
 def novel_words(src: str, out: str) -> list[str]:
@@ -450,6 +526,12 @@ def _freqs(code: str) -> dict[str, float]:
     return _WORDS[code]
 
 
+def with_apostrophe(w: str, lang: str | None) -> str | None:
+    """"cant" -> "can't", if that's what the lowercase word w most likely is."""
+    code = _CODES.get(lang or "", "")
+    return _DISPLAY.get((code, w)) if code and _freqs(code) else None
+
+
 def _edits1(w: str, alpha: str) -> set[str]:
     splits = [(w[:i], w[i:]) for i in range(len(w) + 1)]
     out = {a + b[1:] for a, b in splits if b}
@@ -474,6 +556,36 @@ def _by_skeleton(code: str) -> dict[str, tuple[str, ...]]:
     return {k: tuple(v) for k, v in index.items()}
 
 
+@lru_cache(maxsize=None)
+def _common(code: str) -> tuple[dict[str, list[tuple[str, Counter]]], dict[str, list[str]]]:
+    """Common words by first letter (with their letter counts) and by sorted letters."""
+    by_first: dict[str, list[tuple[str, Counter]]] = {}
+    by_letters: dict[str, list[str]] = {}
+    for w, z in _freqs(code).items():
+        if z >= 4.0 and 2 <= len(w) <= 10:
+            by_first.setdefault(w[0], []).append((w, Counter(w)))
+            by_letters.setdefault("".join(sorted(w)), []).append(w)
+    return by_first, by_letters
+
+
+def _two_edits(w: str, code: str, e1: set[str], alpha: str) -> list[tuple[str, bool]]:
+    """Common words two keystrokes from w that share its first letter or all its letters.
+    Tests the few words with nearly the same letters instead of building every two-edit
+    string (about 100,000 per word)."""
+    by_first, by_letters = _common(code)
+    letters, counts = "".join(sorted(w)), Counter(w)
+    out = []
+    for c, cc in by_first.get(w[0], ()):
+        if "'" in c and "'" not in w:
+            continue  # alpha has no apostrophe to add
+        if (abs(len(c) - len(w)) <= 2 and sum((counts - cc).values()) <= 2 and sum((cc - counts).values()) <= 2
+                and not e1.isdisjoint(_edits1(c, alpha))):
+            out.append((c, "".join(sorted(c)) == letters))
+    out += [(c, True) for c in by_letters.get(letters, ())
+            if c[0] != w[0] and not e1.isdisjoint(_edits1(c, alpha))]
+    return out
+
+
 @lru_cache(maxsize=4096)
 def _word_cands(w: str, code: str) -> tuple[str, ...]:
     freq = _freqs(code)
@@ -492,16 +604,11 @@ def _word_cands(w: str, code: str) -> tuple[str, ...]:
             scored[c] = z + (c[0] == w[0]) * 1.0 + (c in swaps) * 0.5
     best2 = None
     if 4 <= len(w) <= 8:  # two keystrokes away ("reely" -> really), same first letter only
-        sw = sorted(w)
-        for c1 in e1:
-            for c in _edits1(c1, alpha):
-                z = freq.get(c, 0)
-                if z >= 4.0 and c not in scored:
-                    sc = sorted(c)
-                    if c[0] == w[0] or sc == sw:
-                        scored[c] = z - 0.5 + (sc == sw) * 1.0  # same letters, shuffled
-                        if best2 is None or scored[c] > scored[best2]:
-                            best2 = c
+        for c, same_letters in _two_edits(w, code, e1, alpha):
+            if c not in scored:
+                scored[c] = freq[c] - 0.5 + same_letters * 1.0  # same letters, shuffled
+                if best2 is None or (scored[c], c) > (scored[best2], best2):
+                    best2 = c
     if not scored and len(w) >= 7:  # long words with the vowels wrong ("compatance" -> competence)
         for c in _by_skeleton(code).get(_skeleton(w), ()):
             z = freq[c]
@@ -551,8 +658,8 @@ def typo_hints(text: str, lang: str | None) -> list[tuple[str, list[str]]]:
     return hints
 
 
-def hint_line(text: str, lang: str | None) -> str:
-    h = typo_hints(text, lang)
+def hint_line(text: str, lang: str | None, hints: list | None = None) -> str:
+    h = typo_hints(text, lang) if hints is None else hints
     if not h:
         return ""
     return "Likely typos: " + ", ".join(f"{w} → {' or '.join(c)}" for w, c in h) + "\n"

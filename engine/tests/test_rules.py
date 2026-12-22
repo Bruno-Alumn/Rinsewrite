@@ -1,0 +1,217 @@
+"""The engine's plain-text rules, without the model: runs anywhere (CI too) in a second."""
+import os
+import re
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import draft
+import keep
+import prompts
+
+
+class Guess(unittest.TestCase):
+    """The draft: what the engine expects the model to write (draft.py)."""
+
+    def test_follows_the_grammar_step(self):
+        text, hints = "hey i cant find teh keys, r u home", [("teh", ["the"])]
+        for grammar, want in [(0, "hey i cant find the keys, r u home"), (1, "hey i can't find the keys, r u home"),
+                              (2, "Hey I can't find the keys, r u home."), (3, "Hey I can't find the keys, are you home.")]:
+            self.assertEqual(draft.guess(text, "English", grammar, hints), want)
+        self.assertEqual(draft.guess("ola q tal", None, 3, []), "Ola q tal.")
+
+    def write(self, target, guess, prompt=45):
+        """Writes target the way engine._decode does, with a stand-in for the model that knows
+        it by heart. Returns the text and the number of tokens in each pass."""
+        ids, texts = {}, []
+
+        def tokens(text):
+            for t in re.findall(r"\n| ?\w+| ?[^\w\s]", text):
+                if t not in ids:
+                    ids[t] = len(texts)
+                    texts.append(t)
+                yield ids[t]
+
+        target, guess, end = list(tokens(target + "\n</x")), list(tokens(guess + "\n")), list(tokens("</x"))
+        ahead, out, passes, queued = draft.Draft(guess, end, texts.__getitem__), [], [], prompt
+        while True:
+            sent = ahead.next(queued, 200)
+            passes.append(queued + len(sent))
+            rest = target[len(out) :]
+            kept = 0
+            while kept < len(sent) and sent[kept] == rest[kept]:
+                kept += 1
+            # Past a wrong guess it goes on from the guessed word, or agrees if the text doesn't have it.
+            pred = rest[: kept + 1]
+            for i in range(kept, len(sent)):
+                near = [j for j in range(max(0, i - 3), len(rest) - 1) if rest[j] == sent[i]]
+                pred.append(rest[near[0] + 1] if near else (sent + end)[i + 1])
+            out += rest[: kept + 1]
+            if len(out) >= len(target):
+                return "".join(texts[t] for t in out[: -len(end) - 1]), passes
+            ahead.checked(len(sent), kept, pred)
+            queued = 1
+
+    def test_right_guess_takes_one_pass(self):
+        text = "Can you send me the address again?"
+        self.assertEqual(self.write(text, text), (text, [57]))
+
+    def test_recovers_from_a_wrong_word(self):
+        guess = "Hey we should go to the beech tomorrow if its not too cold, what do you think?"
+        for target in [guess.replace("beech", "beach"), guess.replace("Hey we", "Hey, we"), guess.replace("the ", ""),
+                       guess.replace("Hey we", "We"), guess.replace("go to", "all go to")]:
+            text, passes = self.write(target, guess)
+            self.assertEqual(text, target)
+            self.assertLessEqual(len(passes), 4, (target, passes))
+
+    def test_stops_guessing_when_the_text_is_rewritten(self):
+        target = "Our new app makes it easier for teams to work together and get more done."
+        text, passes = self.write(target, "Great question - this isn't a tool, its a robust solution that empowers people")
+        self.assertEqual(text, target)
+        self.assertLess(sum(passes[1:]), 60)
+
+    def test_pass_sizes(self):
+        ahead = draft.Draft(list(range(200)), [], lambda t: f" w{t}")
+        self.assertEqual(45 + len(ahead.next(45, 500)), 64)  # the rest of the prompt's last block
+        self.assertEqual(64 + len(ahead.next(64, 500)), 96)
+        self.assertEqual(len(ahead.next(45, 3)), 3)
+        self.assertLessEqual(1 + len(ahead.next(1, 500)), 32)
+
+
+class Mask(unittest.TestCase):
+    def kept(self, text):
+        masked, kept = keep.mask(text)
+        self.assertEqual(keep.unmask(masked, kept), text)
+        return list(kept.values())
+
+    def test_finds_what_must_not_change(self):
+        for text, want in [
+            ("see https://github.com/a/b?tab=coments pls", ["https://github.com/a/b?tab=coments"]),
+            ("(see https://en.wikipedia.org/wiki/Foo_(bar)).", ["https://en.wikipedia.org/wiki/Foo_(bar)"]),
+            ("www.tiktok.com/@userr/video/7 lol", ["www.tiktok.com/@userr/video/7"]),
+            ("goto youtu.be/abc and exmaple.com!", ["youtu.be/abc", "exmaple.com"]),
+            ("mail jhon.smtih@gmial-corp.com, ok?", ["jhon.smtih@gmial-corp.com"]),
+            ("ask @marcoss_dev in #relase-chanel", ["@marcoss_dev", "#relase-chanel"]),
+            ("run `git psuh` or getUserNmae() or my_vaar", ["`git psuh`", "getUserNmae()", "my_vaar"]),
+            ("its in ~/Projcts/mian.swift or v2.final.pdf.", ["~/Projcts/mian.swift", "v2.final.pdf"]),
+            ("Https://marca.es/a and Www.marca.es ok", ["Https://marca.es/a", "Www.marca.es"]),
+            ("mira google.com.mx y bbc.co.uk.", ["google.com.mx", "bbc.co.uk"]),
+        ]:
+            self.assertEqual(self.kept(text), want, text)
+        self.assertEqual(keep.mask("mira google.com.mx")[0], "mira https://a1.com")
+
+    def test_keeps_words_on_the_list(self):
+        words = ["Siobhan", "Acme  Corp", "Acme"]
+        masked, kept = keep.mask("ask siobhan's boss at ACME corp or acme, not siobhans", words)
+        self.assertEqual(masked, "ask `a1`'s boss at `a2` or `a3`, not siobhans")
+        self.assertEqual(keep.unmask(masked, kept), "ask Siobhan's boss at Acme Corp or Acme, not siobhans")
+        self.assertEqual(keep.mask("see acme.com/siobhan", words)[1], {"https://a1.com": "acme.com/siobhan"})
+        self.assertFalse(keep.has_words(keep.mask("siobhan!", words)[0]))
+
+    def test_words_typed_another_way(self):
+        def back(text, words):
+            return keep.unmask(*keep.mask(text, words))
+
+        # the apostrophe macOS types, and one typed on the list
+        self.assertEqual(back("ask o’brien or trader joe's", ["O'Brien", "Trader Joe’s"]), "ask O'Brien or Trader Joe’s")
+        # a word that is a file name, a site or a handle still gets its capitals
+        self.assertEqual(back("i use next.js, monday.com and @brunoc", ["Next.js", "Monday.com", "@BrunoC"]),
+                         "i use Next.js, Monday.com and @BrunoC")
+        text = "see next.js.org and acme.com/next.js and @brunoc"  # but not inside a longer link or handle
+        self.assertEqual(back(text, ["Next.js", "Acme.com", "BrunoC"]), text)
+
+    def test_leaves_prose_alone(self):
+        for text in ["no puedo.es que estoy malo", "ok.me too", "and/or w/ 24/7 on 12/04/2026", "we r #1 lol @ 5pm",
+                     "hello.How are you", "e.g. this", "my iPhone and GitHub", "3.5 million", "WHAT are u doing"]:
+            self.assertEqual(self.kept(text), [], text)
+
+    def test_lost(self):
+        src = "check https://a1.com and @a2"
+        self.assertEqual(keep.lost(src, "Check https://a1.com. And @a2!"), 0)
+        self.assertEqual(keep.lost(src, "Did you check https://a1.com and @a2?"), 0)
+        self.assertEqual(keep.lost(src, "Check the link and @a2."), 1)
+        self.assertEqual(keep.lost(src, "Check https://a1.com/lol and @a2."), 1)
+        self.assertEqual(keep.lost(src, "Check https://a1.com, https://a1.com and @a2."), 1)
+
+    def test_nothing_to_correct(self):
+        for text in ["", "?", "👍", "555-0142", "https://example.com/teh"]:
+            self.assertFalse(keep.has_words(text), text)
+        self.assertTrue(keep.has_words("ok"))
+
+
+class Lines(unittest.TestCase):
+    def test_markers(self):
+        for line, want in [("  - buy milk", "  - "), ("1. fix", "1. "), ("• x", "• "), ("- [x] done", "- [x] "),
+                           ("— Hola", "— "), ("2026. it was", ""), ("-5 degrees", ""), ("hey - you", "")]:
+            self.assertEqual(keep.split_marker(line)[0], want, line)
+
+    def test_list_items_gain_no_period(self):
+        self.assertEqual(keep.tidy_item("Milk.", "mlik"), "Milk")
+        self.assertEqual(keep.tidy_item("Milk.", "mlik."), "Milk.")
+        self.assertEqual(keep.tidy_item("Fix it. Then ship.", "fix it then ship"), "Fix it. Then ship.")
+
+
+class Emoji(unittest.TestCase):
+    ENGLAND = "\U0001f3f4\U000e0067\U000e0062\U000e0065\U000e006e\U000e0067\U000e007f"  # a flag spelled in tag letters
+
+    def test_put_back_where_they_were(self):
+        for src, out, want in [
+            ("WHAT ARE U DOIGN 😭😭 stopp", "What are you doing? Stop.", "What are you doing? 😭😭 Stop."),
+            ("i waited 3 hours 😩", "I waited three hours.", "I waited three hours. 😩"),
+            ("👋 hi there", "Hi there.", "👋 Hi there."),
+            ("i luv it 😍 see https://a1.com 👀", "I love it. See https://a1.com.", "I love it. 😍 See https://a1.com. 👀"),
+            ("same 😛", "Same 😛.", "Same 😛."),
+            ("😭 ... ok", "Ok.", "😭 Ok."),
+            ("1\ufe0f\u20e3 buy milk 2\ufe0f\u20e3 eggs", "Buy milk, eggs.", "1\ufe0f\u20e3 Buy milk, 2\ufe0f\u20e3 eggs."),
+            ("\u23f0 wake up \u203c\ufe0f go \u2b06\ufe0f up", "Wake up. Go up.", "\u23f0 Wake up. \u203c\ufe0f Go \u2b06\ufe0f up."),
+            ("come on england " + self.ENGLAND, "Come on England.", "Come on England. " + self.ENGLAND),
+            ("name:  x   y 😀", "Name:  x   y", "Name:  x   y 😀"),  # the writer's own spacing stays
+        ]:
+            self.assertEqual(keep.restore_emoji(out, src), want)
+
+
+class Humanize(unittest.TestCase):
+    def test_keeps_what_people_write(self):
+        for text in ["I'm free at 5. Let me know if you want to come.", "Hey! Want me to pick you up?",
+                     "Dinner is at 8. Would you like to join us?", "Of course! See you there.",
+                     "It costs 5 - 10 dollars.", "My foster dog is so cute.", "We have no leverage here.",
+                     "  - buy milk", "   indented", "line\r",
+                     "I love Jodie Foster movies and order from Seamless.", "That gives us leverage.",
+                     "Open 9am - 5pm, $5 - $10.", "Thanks! — Bob", "Thanks! - Bob"]:
+            self.assertEqual(prompts.humanize_post(text), text)
+
+    def test_removes_ai_tells(self):
+        for text, want in [
+            ("Great question! It's a seamless tool. I hope this helps!", "It's a smooth tool."),
+            ("Our plan — robust and simple. Let me know if you have any questions.", "Our plan, solid and simple."),
+            ("Absolutely! I can help — just ask.", "I can help, just ask."),
+            ("We foster a robust culture and leverage AI.", "We build a solid culture and use AI."),
+            ("Our plan — simple. Certainly! Great question! Here it is.", "Our plan, simple. Here it is."),
+            ("Our plan — simple. I hope this helps! Let me know if you have any questions.", "Our plan, simple."),
+            ("Our plan — simple. I hope this helps with v2.0 of the app. More soon.", "Our plan, simple. More soon."),
+            ("Our plan — simple. Feel free to let me know if 2.5 works... Bye.", "Our plan, simple. Bye."),
+            ("It isn’t just a tool. I hope this helps!", "It isn't just a tool."),
+        ]:
+            self.assertEqual(prompts.humanize_post(text), want)
+
+    def test_ranges_and_articles(self):
+        self.assertEqual(prompts.humanize_post("Open 9–5, Mon–Fri."), "Open 9-5, Mon-Fri.")
+        self.assertEqual(prompts.humanize_post("9am – 5pm, 9 AM – 5 PM, $5–$10, 5%–10%."), "9am-5pm, 9 AM-5 PM, $5-$10, 5%-10%.")
+        self.assertEqual(prompts.humanize_post("It's a crucial step."), "It's an important step.")
+
+
+class Drift(unittest.TestCase):
+    def test_novel_numbers(self):
+        self.assertEqual(prompts.novel_numbers("call at 3:30pm", "Call at 1:30 pm."), ["1"])
+        self.assertEqual(prompts.novel_numbers("at 3pm, $1,249.99", "At 3:00 PM, $1249.99."), [])
+
+    def test_typo_hints(self):
+        hints = dict((w, c) for w, c in prompts.typo_hints("danm i reely wath compatance", "English"))
+        self.assertEqual(hints["danm"][0], "damn")
+        self.assertIn("really", hints["reely"])
+        self.assertIn("what", hints["wath"])
+        self.assertIn("competence", hints["compatance"])
+
+
+if __name__ == "__main__":
+    unittest.main()

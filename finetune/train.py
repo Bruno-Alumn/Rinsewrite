@@ -1,6 +1,6 @@
 """LoRA fine-tune LFM3-1.7B (4-bit) on the Rinsewrite correction task. Loss on the completion only.
 
-  .venv/bin/python finetune/train.py --epochs 2
+  "$HOME/Library/Application Support/Rinsewrite/venv/bin/python" finetune/train.py --epochs 2
 Writes finetune/adapter/adapters.safetensors (+ adapter_config.json), keeping the best
 validation checkpoint.
 """

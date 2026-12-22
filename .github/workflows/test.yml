@@ -40,12 +40,15 @@ jobs:
           MEASURE_SECONDS: 30
 
   engine:
-    name: Engine syntax
+    name: Engine rules
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Compile engine and fine-tuning scripts
         run: python3 -m py_compile engine/*.py engine/tests/*.py finetune/*.py
+      # The model isn't available here; `make eval` covers the rest locally.
+      - name: Text rules
+        run: python3 engine/tests/test_rules.py
 
   # Commits and the pull request description credit people only: no AI tool
   # as an author or co-author (merges use the PR title and description).
