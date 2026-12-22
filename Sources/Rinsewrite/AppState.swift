@@ -157,6 +157,7 @@ final class AppState: ObservableObject {
             return
         }
         guard status.canRinse else { return fail(nil) } // the status line already says why
+        guard !TextReplacer.frontIsTerminal else { return fail("Rinsing doesn't work in a terminal") }
         rinsing = true
         // Without this, macOS may slow down the timers of an app with no windows.
         activity = ProcessInfo.processInfo.beginActivity(
@@ -164,37 +165,48 @@ final class AppState: ObservableObject {
         let started = Date()
         let target = TextReplacer.frontApp
         // Puts things back as they were when there's nothing to paste.
-        func putBack(_ snapshot: TextReplacer.ClipboardSnapshot) {
-            snapshot.restore()
+        func putBack() {
+            TextReplacer.restoreNow()
             if TextReplacer.frontApp == target { TextReplacer.deselect() }
         }
-        TextReplacer.copy(wholeField: wholeField) { [weak self] text, snapshot in
+        let copiedLate = "This app was slow to copy, so nothing was changed. Try again"
+        TextReplacer.copy(wholeField: wholeField) { [weak self] copied in
             guard let self else { return }
-            guard let text else {
-                putBack(snapshot)
-                return self.fail(self.wholeField ? "No text found here" : "Nothing selected")
+            guard case .text(let text) = copied else {
+                putBack()
+                switch copied {
+                case .clipboardBusy: return self.fail("Your clipboard is large. Try again in a moment")
+                case .late: return self.fail(copiedLate)
+                default: return self.fail(self.wholeField ? "No text found here" : "Nothing selected")
+                }
             }
             guard text.count <= Self.maxCharacters else {
-                putBack(snapshot)
+                putBack()
                 return self.fail("Too long to rinse: \(text.count) characters, \(Self.maxCharacters) at most")
             }
             self.engine.rinse(text, grammar: self.grammar, humanize: self.humanize, words: self.words) { result in
                 switch result {
                 case .success(let rinsed):
                     let ms = Int(Date().timeIntervalSince(started) * 1000)
-                    if rinsed != text, TextReplacer.frontApp != target {
-                        // ⌘V would land in whatever is in front now.
-                        putBack(snapshot)
-                        self.fail("You switched apps, so nothing was pasted")
-                    } else if rinsed != text {
-                        TextReplacer.paste(rinsed, restoring: snapshot)
-                        self.finish(note: "rinsed in \(ms) ms")
-                    } else {
-                        putBack(snapshot)
-                        self.finish(note: "nothing to change (\(ms) ms)")
+                    guard rinsed != text else {
+                        putBack()
+                        return self.finish(note: "nothing to change (\(ms) ms)")
+                    }
+                    TextReplacer.confirmCopy { isConfirmed in
+                        if TextReplacer.frontApp != target {
+                            // ⌘V would land in whatever is in front now.
+                            putBack()
+                            self.fail("You switched apps, so nothing was pasted")
+                        } else if !isConfirmed {
+                            putBack()
+                            self.fail(copiedLate)
+                        } else {
+                            TextReplacer.paste(rinsed)
+                            self.finish(note: "rinsed in \(ms) ms")
+                        }
                     }
                 case .failure(let error):
-                    putBack(snapshot)
+                    putBack()
                     self.fail(error.localizedDescription)
                 }
             }
