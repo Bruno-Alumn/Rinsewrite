@@ -10,11 +10,21 @@ the next.
 ## Steps
 
 1. Bump `CFBundleShortVersionString` and `CFBundleVersion` in
-   `Resources/Info.plist`, and add the version to `CHANGELOG.md`.
-2. Write the release notes to `dist/notes.md`.
-3. `make release`: builds, signs, notarizes and staples the app and the
-   disk image, then publishes `Rinsewrite-<version>.dmg` as GitHub release
-   `v<version>`.
+   `Resources/Info.plist`, and rename `## Unreleased` in `CHANGELOG.md` to
+   `## <version>`. That section becomes the release notes.
+2. Get that commit onto GitHub's `main` and wait for its Test run to pass.
+3. `make release`, from a clean checkout of that commit: builds, signs,
+   notarizes and staples the app and the disk image, then publishes
+   `Rinsewrite-<version>.dmg` as GitHub release `v<version>`, tagged on that
+   commit.
+
+Before it builds, `scripts/check_release.sh` refuses when the checkout has
+uncommitted changes or isn't GitHub's `main`, when the version already has a
+tag or a release, when either version number isn't newer than the latest
+release's, when `CHANGELOG.md` has no section for the version or still has
+entries under `## Unreleased`, or when the Test workflow hasn't passed on the
+commit. It writes the notes to `dist/notes.md`. After the build,
+`scripts/check_dmg.sh` checks the disk image the way the updater will.
 
 Notarization uses the `notarytool` keychain profile in `NOTARY_PROFILE`
 (default `tuckaway-notary`), shared with the other Bruno-Alumn apps:

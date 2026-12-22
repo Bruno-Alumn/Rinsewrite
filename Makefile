@@ -42,6 +42,7 @@ bundle: build
 	cp scripts/setup_engine.sh $(BUNDLE)/Contents/Resources/engine/
 	@if [ -f engine/adapter/adapters.safetensors ]; then cp -R engine/adapter $(BUNDLE)/Contents/Resources/engine/; fi
 	cp CHANGELOG.md $(BUNDLE)/Contents/Resources/
+	scripts/check_engine_files.py $(BUNDLE)/Contents/Resources/engine
 	scripts/sign_app.sh $(BUNDLE) "$(CODESIGN_ID)"
 	@du -sh $(BUNDLE)
 	@if [ "$(CODESIGN_ID)" = "-" ]; then \
@@ -103,10 +104,17 @@ dmg: bundle
 	scripts/make_dmg.sh $(BUNDLE) $(DMG) "$(CODESIGN_ID)"
 	@if [ "$(CODESIGN_ID)" = "$(DEVELOPER_ID)" ]; then scripts/notarize.sh $(DMG); fi
 
-# Publish the disk image as GitHub release v<version>.
-release: dmg
+# Publish the disk image as GitHub release v<version>. The checks come
+# before the build, which takes minutes to notarize, and the tag goes on the
+# commit they checked, even if main has moved on by then.
+release:
 	@if [ "$(CODESIGN_ID)" != "$(DEVELOPER_ID)" ]; then echo "refusing to release a build that isn't signed with the Developer ID, so isn't notarized (docs/RELEASING.md)"; exit 1; fi
-	gh release create v$(VERSION) $(DMG) --title "Rinsewrite $(VERSION)" --notes-file dist/notes.md
+	@mkdir -p dist
+	scripts/check_release.sh dist/notes.md > dist/release-commit
+	# On a line of its own: make runs a line with $(MAKE) in it even for `make -n`.
+	$(MAKE) dmg
+	scripts/check_dmg.sh $(DMG) $(VERSION)
+	gh release create v$(VERSION) $(DMG) --title "Rinsewrite $(VERSION)" --notes-file dist/notes.md --target "$$(cat dist/release-commit)"
 
 clean:
 	rm -rf .build dist/$(NAME).app dist/$(NAME)-*.zip dist/$(NAME)-*.dmg
