@@ -174,6 +174,7 @@ final class Updater: ObservableObject {
         case .checking, .downloading, .installing: return
         default: break
         }
+        let previous = status
         status = .checking
         do {
             let release = try await fetchLatest()
@@ -185,8 +186,10 @@ final class Updater: ObservableObject {
             }
         } catch {
             rlog.error("update check failed: \(error.localizedDescription, privacy: .public)")
-            // A failed background check isn't worth showing; a manual one is.
-            status = userInitiated ? .failed(Self.checkFailure(error)) : .idle
+            // A failed background check isn't worth showing, and leaves what
+            // was there (an update found earlier stays on offer); a manual
+            // one is.
+            status = userInitiated ? .failed(Self.checkFailure(error)) : previous
         }
     }
 
@@ -238,6 +241,9 @@ final class Updater: ObservableObject {
         status = .downloading
         do {
             let (download, response) = try await session.download(from: archive.downloadURL)
+            // URLSession leaves the file for the caller to remove; it's
+            // still there when a step before the move below fails.
+            defer { try? FileManager.default.removeItem(at: download) }
             guard (response as? HTTPURLResponse)?.statusCode == 200 else {
                 throw UpdateError("The download failed.")
             }

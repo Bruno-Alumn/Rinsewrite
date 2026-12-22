@@ -65,10 +65,11 @@ final class MenuSliderItem: NSObject {
     private func sync() {
         if unsaved == nil { slider.doubleValue = get() }
         label.stringValue = Levels.name(slider.doubleValue, in: names)
+        slider.setAccessibilityValueDescription(label.stringValue)
     }
 
     private func makeItem() {
-        slider = NSSlider(value: get(), minValue: 0, maxValue: 1, target: self, action: #selector(slid(_:)))
+        slider = NSSlider(value: unsaved ?? get(), minValue: 0, maxValue: 1, target: self, action: #selector(slid(_:)))
         slider.numberOfTickMarks = names.count
         slider.allowsTickMarkValuesOnly = true
         slider.isContinuous = true

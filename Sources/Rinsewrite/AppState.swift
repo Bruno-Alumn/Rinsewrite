@@ -15,6 +15,8 @@ final class AppState: ObservableObject {
     @Published var humanize: Double { didSet { defaults.set(humanize, forKey: "humanize"); slidersChanged() } }
     /// With nothing selected, select the whole field (⌘A) and rinse all of it.
     @Published var wholeField: Bool { didSet { defaults.set(wholeField, forKey: "wholeField") } }
+    /// Names and terms to write exactly like this, in alphabetical order.
+    @Published private(set) var words: [String] { didSet { defaults.set(words, forKey: "words") } }
     /// Minutes without a rinse before the model is unloaded; 0 means never.
     @Published var idleUnloadMinutes: Int { didSet { defaults.set(idleUnloadMinutes, forKey: "idleUnloadMinutes"); resetIdleTimer() } }
     @Published var shortcut: Shortcut {
@@ -28,22 +30,26 @@ final class AppState: ObservableObject {
     @Published private(set) var engineState: EngineClient.State = .starting
     @Published private(set) var rinsing = false
     @Published private(set) var note: String?
+    /// The note says why a rinse failed; the menu bar icon shows a "!" with it.
+    @Published private(set) var noteIsProblem = false
     @Published private(set) var shortcutTaken = false
 
     private var hotKey: GlobalHotKey?
     private var idleTimer: Timer?
-    private var trustTimer: Timer?
+    private var setupTimer: Timer?
+    private var activity: NSObjectProtocol?
     private var warmWork: DispatchWorkItem?
     private var noteWork: DispatchWorkItem?
     private var pinnedForSnapshot = false
 
-    static let maxCharacters = 6000
+    nonisolated static let maxCharacters = 6000
 
     private init() {
         Self.migrateFromTextFix()
         grammar = defaults.object(forKey: "grammar") as? Double ?? 0.5
         humanize = defaults.object(forKey: "humanize") as? Double ?? 0.5
         wholeField = defaults.object(forKey: "wholeField") as? Bool ?? true
+        words = defaults.stringArray(forKey: "words") ?? []
         idleUnloadMinutes = defaults.integer(forKey: "idleUnloadMinutes")
         if let data = defaults.data(forKey: "shortcut"), let saved = try? JSONDecoder().decode(Shortcut.self, from: data) {
             shortcut = saved
@@ -66,8 +72,14 @@ final class AppState: ObservableObject {
 
     func startUp() {
         engine.onStateChange = { [weak self] state in
-            self?.engineState = state
-            if state == .ready { self?.resetIdleTimer() }
+            guard let self else { return }
+            self.engineState = state
+            if state == .ready {
+                self.resetIdleTimer()
+                // The "!" from pressing the shortcut too early.
+                if self.note == nil { self.noteIsProblem = false }
+            }
+            if state == .notInstalled { self.checkSetup() }
         }
         if CommandLine.arguments.contains("--health-check") {
             engineState = .notInstalled
@@ -75,22 +87,34 @@ final class AppState: ObservableObject {
             engine.start(grammar: grammar, humanize: humanize)
         }
         registerHotKey()
-        // macOS doesn't announce a new Accessibility grant; check until it arrives.
-        trustTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.refreshTrust()
-                self?.startEngineIfInstalled()
-            }
-        }
+        checkSetup()
     }
 
-    func shutDown() { engine.stop() }
+    /// Neither a new Accessibility grant nor a finished engine install is
+    /// announced, so this checks: often while one of them is missing, once a
+    /// minute otherwise.
+    private func checkSetup() {
+        refreshTrust()
+        startEngineIfInstalled()
+        let waiting = !accessibilityTrusted || engineState == .notInstalled
+        setupTimer?.invalidate()
+        setupTimer = Timer.scheduledTimer(withTimeInterval: waiting ? 2 : 60, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkSetup() }
+        }
+        setupTimer?.tolerance = waiting ? 0.5 : 30
+    }
+
+    func shutDown() {
+        TextReplacer.restoreNow()
+        engine.stop()
+    }
 
     /// Starts the engine once Install Engine… finishes; until then a rinse
     /// can't run, so there's nothing else to wait on.
     private func startEngineIfInstalled() {
         guard engineState == .notInstalled, !pinnedForSnapshot,
               !CommandLine.arguments.contains("--health-check"), EngineClient.isInstalled else { return }
+        engineState = .starting
         engine.start(grammar: grammar, humanize: humanize)
     }
 
@@ -104,7 +128,9 @@ final class AppState: ObservableObject {
     func refreshTrust() {
         guard !pinnedForSnapshot else { return }
         let trusted = Permissions.isTrusted
-        if trusted != accessibilityTrusted { accessibilityTrusted = trusted }
+        guard trusted != accessibilityTrusted else { return }
+        accessibilityTrusted = trusted
+        if !trusted, setupTimer != nil { checkSetup() } // watch for it coming back
     }
 
     private func registerHotKey() {
@@ -130,31 +156,45 @@ final class AppState: ObservableObject {
             Permissions.requestIfNeeded()
             return
         }
-        guard status.canRinse else { return fail(status.title) }
+        guard status.canRinse else { return fail(nil) } // the status line already says why
         rinsing = true
+        // Without this, macOS may slow down the timers of an app with no windows.
+        activity = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical], reason: "Rinsing")
         let started = Date()
+        let target = TextReplacer.frontApp
+        // Puts things back as they were when there's nothing to paste.
+        func putBack(_ snapshot: TextReplacer.ClipboardSnapshot) {
+            snapshot.restore()
+            if TextReplacer.frontApp == target { TextReplacer.deselect() }
+        }
         TextReplacer.copy(wholeField: wholeField) { [weak self] text, snapshot in
             guard let self else { return }
-            guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                snapshot.restore()
+            guard let text else {
+                putBack(snapshot)
                 return self.fail(self.wholeField ? "No text found here" : "Nothing selected")
             }
             guard text.count <= Self.maxCharacters else {
-                snapshot.restore()
+                putBack(snapshot)
                 return self.fail("Too long to rinse: \(text.count) characters, \(Self.maxCharacters) at most")
             }
-            self.engine.rinse(text, grammar: self.grammar, humanize: self.humanize) { result in
+            self.engine.rinse(text, grammar: self.grammar, humanize: self.humanize, words: self.words) { result in
                 switch result {
                 case .success(let rinsed):
                     let ms = Int(Date().timeIntervalSince(started) * 1000)
-                    if rinsed != text {
-                        TextReplacer.paste(rinsed, restoring: snapshot) { self.finish(note: "rinsed in \(ms) ms") }
+                    if rinsed != text, TextReplacer.frontApp != target {
+                        // ⌘V would land in whatever is in front now.
+                        putBack(snapshot)
+                        self.fail("You switched apps, so nothing was pasted")
+                    } else if rinsed != text {
+                        TextReplacer.paste(rinsed, restoring: snapshot)
+                        self.finish(note: "rinsed in \(ms) ms")
                     } else {
-                        snapshot.restore()
+                        putBack(snapshot)
                         self.finish(note: "nothing to change (\(ms) ms)")
                     }
                 case .failure(let error):
-                    snapshot.restore()
+                    putBack(snapshot)
                     self.fail(error.localizedDescription)
                 }
             }
@@ -163,7 +203,7 @@ final class AppState: ObservableObject {
 
     /// Rinses text typed into the settings window's Try It field.
     func rinsePreview(_ text: String, completion: @escaping (String) -> Void) {
-        engine.rinse(text, grammar: grammar, humanize: humanize) { result in
+        engine.rinse(text, grammar: grammar, humanize: humanize, words: words) { result in
             switch result {
             case .success(let rinsed): completion(rinsed)
             case .failure(let error): completion("(\(error.localizedDescription))")
@@ -171,23 +211,45 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Adds a word, or changes its capitals if it's already on the list.
+    func addWord(_ typed: String) {
+        let word = typed.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard !word.isEmpty else { return }
+        words = (words.filter { $0.lowercased() != word.lowercased() } + [word])
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    func removeWord(_ word: String) {
+        words.removeAll { $0 == word }
+    }
+
     private func finish(note: String) {
-        rinsing = false
+        stopRinsing()
         show(note)
+    }
+
+    private func stopRinsing() {
+        rinsing = false
+        activity.map(ProcessInfo.processInfo.endActivity)
+        activity = nil
         resetIdleTimer()
     }
 
-    private func fail(_ message: String) {
-        rinsing = false
+    private func fail(_ message: String?) {
+        stopRinsing()
         NSSound.beep()
-        show(message)
+        show(message, isProblem: true)
     }
 
     /// A short note on the status line that fades after a while.
-    private func show(_ text: String) {
+    private func show(_ text: String?, isProblem: Bool = false) {
         note = text
+        noteIsProblem = isProblem
         noteWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.note = nil }
+        let work = DispatchWorkItem { [weak self] in
+            self?.note = nil
+            self?.noteIsProblem = false
+        }
         noteWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: work)
     }

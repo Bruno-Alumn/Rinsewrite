@@ -4,13 +4,14 @@ import SwiftUI
 /// The settings window's pages, one per sidebar row (see MainWindow). Each is
 /// a grouped Form of standard controls.
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case rinse, shortcut, memory, general
+    case rinse, words, shortcut, memory, general
 
     var id: Self { self }
 
     var title: String {
         switch self {
         case .rinse: "Rinse"
+        case .words: "Words"
         case .shortcut: "Shortcut"
         case .memory: "Memory"
         case .general: "General"
@@ -20,6 +21,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     var sidebarSymbol: String {
         switch self {
         case .rinse: "drop.fill"
+        case .words: "character.book.closed.fill"
         case .shortcut: "keyboard.fill"
         case .memory: "memorychip.fill"
         case .general: "gearshape.fill"
@@ -30,7 +32,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     /// work, green for resources, gray for the rest.
     var color: Color {
         switch self {
-        case .rinse: .rinseBlue
+        case .rinse, .words: .rinseBlue
         case .shortcut: .gray
         case .memory: .green
         case .general: .gray
@@ -46,6 +48,7 @@ struct SettingsPageView: View {
         Group {
             switch page {
             case .rinse: RinsePage(state: state)
+            case .words: WordsPage(state: state)
             case .shortcut: ShortcutPage(state: state)
             case .memory: MemoryPage(state: state)
             case .general: GeneralPage(state: state)
@@ -142,6 +145,50 @@ private struct RinsePage: View {
     }
 }
 
+// MARK: - Words
+
+private struct WordsPage: View {
+    @ObservedObject var state: AppState
+    @State private var typed = ""
+
+    var body: some View {
+        Form {
+            AttentionSection(state: state)
+            Section {
+                HStack {
+                    TextField("New word", text: $typed, prompt: Text("A name or term, like “Siobhan”"))
+                        .labelsHidden()
+                        .onSubmit(add)
+                    Button("Add", action: add)
+                        .disabled(typed.allSatisfy(\.isWhitespace))
+                }
+                ForEach(state.words, id: \.self) { word in
+                    HStack {
+                        Text(word)
+                        Spacer()
+                        Button {
+                            state.removeWord(word)
+                        } label: {
+                            Image(systemName: "minus.circle.fill")
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Remove \(word)")
+                        .accessibilityLabel("Remove \(word)")
+                    }
+                }
+            } footer: {
+                formFooter("Rinsewrite never changes these words. It only fixes their capitals to match the list.")
+            }
+        }
+    }
+
+    private func add() {
+        state.addWord(typed)
+        typed = ""
+    }
+}
+
 // MARK: - Shortcut
 
 private struct ShortcutPage: View {
@@ -161,7 +208,7 @@ private struct ShortcutPage: View {
                 } else if state.shortcutTaken {
                     formFooter("Another app already uses \(state.shortcut.display). Choose different keys.")
                 } else {
-                    formFooter("Works in any app, with text selected or not. Undo with ⌘Z in that app.")
+                    formFooter("Works in any app, \(state.wholeField ? "with text selected or not" : "on the text you select"). Undo with ⌘Z in that app.")
                 }
             }
         }
@@ -196,7 +243,7 @@ private struct MemoryPage: View {
                         .disabled(state.engineState != .ready)
                 }
             } footer: {
-                formFooter("While loaded the model uses about 1.5 GB. Freed, Rinsewrite uses about 0.3 GB, and the next rinse takes about 1.5 seconds while the model loads again.")
+                formFooter("While loaded the model uses about 1.5 GB. Freed, Rinsewrite uses about 0.3 GB, and the next rinse takes a moment longer while the model loads again.")
             }
         }
         .task {

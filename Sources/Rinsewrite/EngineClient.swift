@@ -39,6 +39,10 @@ final class EngineClient {
     private var restarts = 0
     private var stopping = false
 
+    /// How long a rinse may take before the engine counts as stuck and is
+    /// restarted: far longer than a slow Mac needs, loading the model included.
+    var timeout: (_ characters: Int) -> TimeInterval = { 30 + Double($0) / 40 }
+
     static var supportDirectory: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Rinsewrite")
@@ -54,12 +58,14 @@ final class EngineClient {
             ?? Bundle.main.resourceURL!.appendingPathComponent("engine/main.py").path
     }
 
-    /// Python is there and setup_engine.sh isn't still adding packages to it
-    /// (it holds an `installing` marker while it runs).
+    /// Python is there and setup_engine.sh has finished adding packages to it
+    /// (it leaves an `installing` marker until the install is complete).
     static var isInstalled: Bool {
         FileManager.default.isExecutableFile(atPath: pythonPath)
-            && !FileManager.default.fileExists(atPath: supportDirectory.appendingPathComponent("installing").path)
+            && !FileManager.default.fileExists(atPath: installMarker.path)
     }
+
+    private static var installMarker: URL { supportDirectory.appendingPathComponent("installing") }
 
     /// Runs the bundled setup_engine.sh in Terminal, where its progress and
     /// any error stay visible. The app starts the engine once it's done.
@@ -74,6 +80,7 @@ final class EngineClient {
     }
 
     static var logURL: URL {
+        if let path = ProcessInfo.processInfo.environment["RINSEWRITE_LOG"] { return URL(fileURLWithPath: path) }
         let dir = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Logs")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -112,6 +119,9 @@ final class EngineClient {
         env["TOKENIZERS_PARALLELISM"] = "false"
         env["TRANSFORMERS_VERBOSITY"] = "error"
         env["PYTHONWARNINGS"] = "ignore"
+        // Python would write __pycache__ next to the engine, inside the app,
+        // which breaks the app's code signature.
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
         p.environment = env
         let input = Pipe(), output = Pipe()
         p.standardInput = input
@@ -148,6 +158,7 @@ final class EngineClient {
         pending.removeAll()
         if stopping { return }
         if case .failed = state { return } // a fatal error was already reported
+        if state == .notInstalled { return }
         restarts += 1
         rlog.error("engine exited with status \(status), restart \(self.restarts)")
         if restarts > 5 {
@@ -168,6 +179,10 @@ final class EngineClient {
                 switch event {
                 case "ready", "warmed": restarts = 0; state = .ready
                 case "unloaded": state = .unloaded
+                case "fatal" where object["unfinished"] as? Bool == true:
+                    // Python is there but not all its packages: back to Install Engine….
+                    FileManager.default.createFile(atPath: Self.installMarker.path, contents: nil)
+                    state = .notInstalled
                 case "fatal": state = .failed(object["error"] as? String ?? "The engine couldn't start")
                 default: break
                 }
@@ -194,8 +209,9 @@ final class EngineClient {
         return true
     }
 
-    /// Rinses `text`. The completion runs on the main queue.
-    func rinse(_ text: String, grammar: Double, humanize: Double,
+    /// Rinses `text`, leaving `words` exactly as given. The completion runs
+    /// on the main queue.
+    func rinse(_ text: String, grammar: Double, humanize: Double, words: [String] = [],
                completion: @escaping (Result<String, Error>) -> Void) {
         queue.async {
             let done: (Result<String, Error>) -> Void = { result in DispatchQueue.main.async { completion(result) } }
@@ -206,9 +222,17 @@ final class EngineClient {
             let id = self.nextID
             self.nextID += 1
             self.pending[id] = done
-            if !self.send(["id": id, "text": text, "grammar": grammar, "humanize": humanize]) {
+            if !self.send(["id": id, "text": text, "grammar": grammar, "humanize": humanize, "words": words]) {
                 self.pending[id] = nil
                 done(.failure(EngineError(message: "The engine isn't running")))
+                return
+            }
+            let asked = self.process
+            self.queue.asyncAfter(deadline: .now() + self.timeout(text.count)) {
+                guard let callback = self.pending.removeValue(forKey: id) else { return }
+                rlog.error("no answer to a rinse in time, restarting the engine")
+                callback(.failure(EngineError(message: "The engine got stuck and is restarting")))
+                asked?.terminate() // handleExit starts a new one
             }
         }
     }

@@ -77,17 +77,19 @@ final class SettingsNavigation: ObservableObject {
     private let defaults: UserDefaults
 
     @Published var page: SettingsPage {
-        didSet {
-            if let index = SettingsPage.allCases.firstIndex(of: page) {
-                defaults.set(index, forKey: Self.lastPageKey)
-            }
-        }
+        didSet { defaults.set(page.rawValue, forKey: Self.lastPageKey) }
     }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let last = defaults.integer(forKey: Self.lastPageKey)
-        page = SettingsPage.allCases.indices.contains(last) ? SettingsPage.allCases[last] : .rinse
+        // Saved by name. Up to 1.0.1 it was a number, counting these four pages.
+        let numbered: [SettingsPage] = [.rinse, .shortcut, .memory, .general]
+        if let saved = (defaults.object(forKey: Self.lastPageKey) as? String).flatMap(SettingsPage.init(rawValue:)) {
+            page = saved
+        } else {
+            let last = defaults.integer(forKey: Self.lastPageKey)
+            page = numbered.indices.contains(last) ? numbered[last] : .rinse
+        }
     }
 }
 

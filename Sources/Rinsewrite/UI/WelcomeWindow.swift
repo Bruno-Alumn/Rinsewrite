@@ -93,7 +93,7 @@ struct WelcomeView: View {
                         }
                     } label: {
                         Label { Text("Accessibility access") } icon: {
-                            SettingsIcon(symbol: "accessibility", color: .blue)
+                            SettingsIcon(symbol: accessSymbol, color: .blue)
                         }
                     }
                 } footer: {
@@ -110,15 +110,19 @@ struct WelcomeView: View {
                         }
                     }
                     LabeledContent {
-                        Text(state.status.canRinse ? "Ready" : state.status.title)
-                            .foregroundStyle(.secondary)
+                        if model == .notInstalled {
+                            Button("Install Engine…") { EngineClient.openInstaller() }
+                        } else {
+                            Text(model.title)
+                                .foregroundStyle(.secondary)
+                        }
                     } label: {
                         Label { Text("Language model") } icon: {
                             SettingsIcon(symbol: SettingsPage.memory.sidebarSymbol, color: SettingsPage.memory.color)
                         }
                     }
                 } footer: {
-                    formFooter("Select text, or click into a text field, and press \(state.shortcut.display). Undo with ⌘Z.")
+                    formFooter("\(state.wholeField ? "Select text, or click into a text field," : "Select text") and press \(state.shortcut.display). Undo with ⌘Z.")
                 }
             }
             .formStyle(.grouped)
@@ -141,5 +145,22 @@ struct WelcomeView: View {
         }
         .frame(width: 460)
         .onAppear { state.refreshTrust() }
+    }
+
+    /// "accessibility" came with macOS 14; before that the figure had no circle.
+    private var accessSymbol: String {
+        if #available(macOS 14, *) { return "accessibility" }
+        return "figure.arms.open"
+    }
+
+    /// The model's own state: `state.status` says only that access is missing
+    /// until it's granted.
+    private var model: Status {
+        switch state.engineState {
+        case .notInstalled: .notInstalled
+        case .starting: .loading
+        case .failed(let message): .failed(message)
+        case .ready, .unloaded: state.rinsing ? .rinsing : .ready(note: nil)
+        }
     }
 }

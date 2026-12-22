@@ -70,6 +70,159 @@ final class StatusTests: XCTestCase {
     }
 }
 
+/// Choosing between ⌘C and ⌘A, and putting the clipboard back, on a
+/// clipboard of its own.
+final class TextReplacerTests: XCTestCase {
+    override func setUp() {
+        TextReplacer.pasteboard = NSPasteboard.withUniqueName()
+        write("yours")
+    }
+
+    override func tearDown() {
+        TextReplacer.pasteboard.releaseGlobally()
+        TextReplacer.pasteboard = .general
+    }
+
+    private func write(_ text: String) {
+        TextReplacer.pasteboard.clearContents()
+        TextReplacer.pasteboard.setString(text, forType: .string)
+    }
+
+    private var text: String? { TextReplacer.pasteboard.string(forType: .string) }
+
+    private func pause(_ seconds: TimeInterval) {
+        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
+    }
+
+    func testNothingSelectedCountsOnlyInATextFieldWithText() {
+        XCTAssertEqual(TextReplacer.selection(length: 4, role: "AXWebArea", characters: nil), .text)
+        XCTAssertEqual(TextReplacer.selection(length: 0, role: "AXTextArea", characters: 20), .nothing)
+        XCTAssertEqual(TextReplacer.selection(length: 0, role: "AXTextArea", characters: 0), .unknown)
+        XCTAssertEqual(TextReplacer.selection(length: 0, role: "AXWebArea", characters: 20), .unknown)
+        XCTAssertEqual(TextReplacer.selection(length: 0, role: nil, characters: nil), .unknown)
+    }
+
+    func testClipboardIsPutBack() {
+        let snapshot = TextReplacer.takeSnapshot()
+        write("rinsed")
+        TextReplacer.restoreLater(snapshot, after: 0.05)
+        XCTAssertEqual(text, "rinsed")
+        pause(0.2)
+        XCTAssertEqual(text, "yours")
+    }
+
+    func testUntouchedClipboardIsNotRewritten() {
+        let before = TextReplacer.pasteboard.changeCount
+        TextReplacer.takeSnapshot().restore()
+        XCTAssertEqual(TextReplacer.pasteboard.changeCount, before)
+    }
+
+    func testSomethingYouCopiedMeanwhileStays() {
+        let snapshot = TextReplacer.takeSnapshot()
+        write("rinsed")
+        TextReplacer.restoreLater(snapshot, after: 0.05)
+        write("newer")
+        pause(0.2)
+        XCTAssertEqual(text, "newer")
+    }
+
+    func testAnotherRinseRightAwayKeepsYourClipboard() {
+        let first = TextReplacer.takeSnapshot()
+        write("rinsed")
+        TextReplacer.restoreLater(first, after: 0.05)
+        let second = TextReplacer.takeSnapshot()
+        write("rinsed again")
+        pause(0.2)
+        XCTAssertEqual(text, "rinsed again") // the first one's restore is off
+        TextReplacer.restoreLater(second, after: 0.05)
+        pause(0.2)
+        XCTAssertEqual(text, "yours")
+    }
+}
+
+/// EngineClient against a stand-in engine: a shell script instead of Python.
+final class EngineClientTests: XCTestCase {
+    private var directory: URL!
+    private var client: EngineClient!
+
+    override func setUpWithError() throws {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        setenv("RINSEWRITE_PYTHON", "/bin/sh", 1)
+        setenv("RINSEWRITE_ENGINE", directory.appendingPathComponent("engine.sh").path, 1)
+        setenv("RINSEWRITE_LOG", directory.appendingPathComponent("log").path, 1)
+        client = EngineClient()
+    }
+
+    override func tearDownWithError() throws {
+        client.stop()
+        for name in ["RINSEWRITE_PYTHON", "RINSEWRITE_ENGINE", "RINSEWRITE_LOG"] { unsetenv(name) }
+        try FileManager.default.removeItem(at: directory)
+    }
+
+    private func start(_ script: String, readyTimes: Int = 1) throws -> XCTestExpectation {
+        try script.write(to: directory.appendingPathComponent("engine.sh"), atomically: true, encoding: .utf8)
+        let ready = expectation(description: "engine ready")
+        ready.expectedFulfillmentCount = readyTimes
+        client.onStateChange = { if $0 == .ready { ready.fulfill() } }
+        client.start(grammar: 0.5, humanize: 0.5)
+        return ready
+    }
+
+    func testAnswers() throws {
+        let ready = try start("""
+        echo '{"event": "ready"}'
+        read line
+        echo '{"id": 1, "text": "Hello."}'
+        read line
+        """)
+        wait(for: [ready], timeout: 10)
+        let answered = expectation(description: "answered")
+        client.rinse("helo", grammar: 0.5, humanize: 0.5) { result in
+            XCTAssertEqual(try? result.get(), "Hello.")
+            answered.fulfill()
+        }
+        wait(for: [answered], timeout: 10)
+    }
+
+    /// Python must not write __pycache__ into the signed app.
+    func testEngineWritesNoBytecode() throws {
+        unsetenv("PYTHONDONTWRITEBYTECODE")
+        let ready = try start("""
+        [ "$PYTHONDONTWRITEBYTECODE" = 1 ] && echo '{"event": "ready"}'
+        read line
+        """)
+        wait(for: [ready], timeout: 10)
+    }
+
+    func testStuckEngineFailsTheRinseAndRestarts() throws {
+        client.timeout = { _ in 0.3 }
+        let ready = expectation(description: "ready the first time")
+        let restarted = try start("""
+        echo '{"event": "ready"}'
+        read line
+        exec sleep 60
+        """, readyTimes: 2)
+        let watch = client.onStateChange
+        var seen = false
+        client.onStateChange = { state in
+            watch?(state)
+            if state == .ready, !seen { seen = true; ready.fulfill() }
+        }
+        wait(for: [ready], timeout: 10)
+        let failed = expectation(description: "failed")
+        client.rinse("helo", grammar: 0.5, humanize: 0.5) { result in
+            if case .failure = result { failed.fulfill() }
+        }
+        wait(for: [failed, restarted], timeout: 10)
+    }
+
+    func testTimeoutGrowsWithTheText() {
+        XCTAssertGreaterThanOrEqual(client.timeout(0), 30)
+        XCTAssertGreaterThan(client.timeout(AppState.maxCharacters), client.timeout(100))
+    }
+}
+
 final class UpdaterTests: XCTestCase {
     func testVersionComparison() {
         XCTAssertTrue(AppVersion.isNewer("1.10", than: "1.9"))

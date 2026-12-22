@@ -9,9 +9,15 @@ struct RinsewriteApp: App {
         MenuBarExtra {
             MenuView(state: state)
         } label: {
-            Image(nsImage: state.status.canRinse || state.status == .rinsing ? MenuBarIcon.ready : MenuBarIcon.waiting)
+            Image(nsImage: icon)
         }
         .menuBarExtraStyle(.menu)
+    }
+
+    private var icon: NSImage {
+        if state.status == .rinsing { return MenuBarIcon.rinsing }
+        if state.noteIsProblem { return MenuBarIcon.problem }
+        return state.status.canRinse ? MenuBarIcon.ready : MenuBarIcon.waiting
     }
 }
 

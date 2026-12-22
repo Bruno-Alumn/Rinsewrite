@@ -30,7 +30,7 @@ enum Status: Equatable {
         case .notInstalled:
             "Choose Install Engine… to set up Python with MLX and download the model, about 1 GB, once. It runs in Terminal so you can follow along."
         case .unloaded:
-            "The next rinse takes about 1.5 seconds while the model loads again."
+            "The next rinse takes a moment longer while the model loads again."
         case .failed(let message): message
         default: nil
         }
