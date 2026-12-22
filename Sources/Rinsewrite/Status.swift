@@ -34,7 +34,7 @@ enum Status: Equatable {
         case .unloaded:
             "The next rinse takes a moment longer while the model loads again."
         case .failed(let message):
-            "\(message) Try Again starts the engine again. If it keeps stopping, Reinstall Engine… in Settings sets up its Python packages again and keeps the model."
+            "\(message)\n\nTry Again starts the engine again. If it keeps stopping, Reinstall Engine… in Settings sets up its Python packages again and keeps the model."
         default: nil
         }
     }
