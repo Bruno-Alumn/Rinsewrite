@@ -111,7 +111,13 @@ struct WelcomeView: View {
                     }
                     LabeledContent {
                         if model == .notInstalled {
-                            Button("Install Engine…") { EngineClient.openInstaller() }
+                            installButton
+                        } else if model == .loading {
+                            HStack(spacing: 6) {
+                                ProgressView().controlSize(.small)
+                                Text("Loading…")
+                                    .foregroundStyle(.secondary)
+                            }
                         } else {
                             Text(model.title)
                                 .foregroundStyle(.secondary)
@@ -122,7 +128,12 @@ struct WelcomeView: View {
                         }
                     }
                 } footer: {
-                    formFooter("\(state.wholeField ? "Select text, or click into a text field," : "Select text") and press \(state.shortcut.display). Undo with ⌘Z.")
+                    VStack(spacing: 6) {
+                        if model == .notInstalled {
+                            formFooter("Install Engine… sets up Python with MLX and downloads the model, about 1 GB, once. It runs in Terminal so you can follow along.")
+                        }
+                        formFooter("\(state.wholeField ? "Select text, or click into a text field," : "Select text") and press \(state.shortcut.display). Undo with ⌘Z.")
+                    }
                 }
             }
             .formStyle(.grouped)
@@ -145,6 +156,16 @@ struct WelcomeView: View {
         }
         .frame(width: 460)
         .onAppear { state.refreshTrust() }
+    }
+
+    /// The next step once access is granted, so that's when it stands out.
+    @ViewBuilder private var installButton: some View {
+        if state.accessibilityTrusted {
+            Button("Install Engine…") { EngineClient.openInstaller() }
+                .buttonStyle(.borderedProminent)
+        } else {
+            Button("Install Engine…") { EngineClient.openInstaller() }
+        }
     }
 
     /// "accessibility" came with macOS 14; before that the figure had no circle.
