@@ -138,7 +138,9 @@ private struct SettingsSidebarHeader: View {
                 Text(state.status.title)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                    // As many lines as it takes: a note about a rinse that
+                    // failed is no use cut off. Sidebar rows default to one.
+                    .lineLimit(nil)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
