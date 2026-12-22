@@ -61,6 +61,7 @@ final class StatusTests: XCTestCase {
     func testReadyNoteJoinsTitle() {
         XCTAssertEqual(Status.ready(note: "rinsed in 210 ms").title, "Ready — rinsed in 210 ms")
         XCTAssertEqual(Status.ready(note: nil).title, "Ready")
+        XCTAssertEqual(Status.ready(note: "Nothing selected", isProblem: true).title, "Nothing selected")
     }
 
     func testAttention() {

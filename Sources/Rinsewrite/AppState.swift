@@ -66,7 +66,7 @@ final class AppState: ObservableObject {
         case .starting: return .loading
         case .unloaded: return .unloaded
         case .failed(let message): return .failed(message)
-        case .ready: return .ready(note: note)
+        case .ready: return .ready(note: note, isProblem: noteIsProblem)
         }
     }
 

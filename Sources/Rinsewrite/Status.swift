@@ -6,7 +6,8 @@ enum Status: Equatable {
     case needsAccess
     case notInstalled
     case loading
-    case ready(note: String?)
+    /// `isProblem`: the note says why the last rinse failed.
+    case ready(note: String?, isProblem: Bool = false)
     case rinsing
     case unloaded
     case failed(String)
@@ -16,7 +17,8 @@ enum Status: Equatable {
         case .needsAccess: "Needs Accessibility access"
         case .notInstalled: EngineClient.isOutdated ? "Engine needs an update" : "Engine not installed"
         case .loading: "Loading the language model…"
-        case .ready(let note): note.map { "Ready — \($0)" } ?? "Ready"
+        case .ready(let note?, isProblem: true): note
+        case .ready(let note, _): note.map { "Ready — \($0)" } ?? "Ready"
         case .rinsing: "Rinsing…"
         case .unloaded: "Ready — model unloaded to save memory"
         case .failed: "The engine stopped"
