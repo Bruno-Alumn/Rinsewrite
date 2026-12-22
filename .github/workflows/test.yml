@@ -3,7 +3,10 @@ name: Test
 on:
   push:
     branches: [main]
+  # "edited" too: the description is checked for AI credits, and editing it
+  # doesn't otherwise start a run.
   pull_request:
+    types: [opened, synchronize, reopened, edited]
 
 # A new push to a pull request cancels that PR's older run. Pushes to main
 # each get their own group, so they never queue behind or cancel each other.
@@ -28,6 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
+      # Also checks that the bundle has every file the engine imports.
       - name: Build app bundle
         run: make bundle
 
@@ -50,8 +54,8 @@ jobs:
       - name: Text rules
         run: python3 engine/tests/test_rules.py
 
-  # Commits and the pull request description credit people only: no AI tool
-  # as an author or co-author (merges use the PR title and description).
+  # Commits and the pull request's title and description credit people only:
+  # no AI tool as an author or co-author (merges use the title and description).
   credits:
     name: No AI credits
     if: github.event_name == 'pull_request'
@@ -63,7 +67,9 @@ jobs:
 
       - name: Check commits and description
         env:
-          BODY: ${{ github.event.pull_request.body }}
+          BODY: |
+            ${{ github.event.pull_request.title }}
+            ${{ github.event.pull_request.body }}
         run: >
           scripts/check_no_ai_credit.sh
           ${{ github.event.pull_request.base.sha }}
