@@ -7,6 +7,9 @@
 # app's settings and Accessibility grant are never touched, and the copy
 # neither starts the engine nor asks for Accessibility access.
 set -eu
+# awk writes "3,2" where the locale's decimal mark is a comma, and the CPU
+# check below can't read that.
+export LC_ALL=C
 
 BUNDLE=$1
 ID=io.github.bruno-alumn.rinsewrite.healthcheck

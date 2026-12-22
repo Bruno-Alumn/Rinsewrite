@@ -11,25 +11,37 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
   rinse, `TextReplacer` does ⌘C/⌘A/⌘V with the clipboard restored,
   `EngineClient` talks JSON lines to the engine, `Updater` checks GitHub
   releases. UI in `UI/`.
-- `engine/`: the Python engine on mlx-vlm. `engine.py` (decoding, prefix caches,
-  speculative decoding with cache rewind, the meaning-drift guard and retries),
-  `prompts.py` (prompts, language detection, typo hints, drift checks),
-  `main.py` (stdin/stdout loop). `tests/` are evals against the real model.
+- `engine/`: the Python engine on mlx-vlm. `engine.py` (decoding with cache
+  rewind, prefix caches in memory and in `~/Library/Caches/Rinsewrite`, the
+  meaning-drift guard and retries), `draft.py` (guesses the output so one pass
+  checks many tokens), `prompts.py` (prompts, language detection, typo hints,
+  drift checks), `keep.py` (links, emails, code, list markers, emoji and the
+  user's own word list kept as typed), `main.py` (stdin/stdout loop). `tests/` are evals against the real model,
+  except `test_rules.py`, which needs no model and runs in CI. A new engine
+  file must be added to `ENGINE_FILES` in the Makefile.
 - `finetune/`: LoRA training data and scripts. `packaging/`, `scripts/`:
   signing, notarization, DMG, engine setup, icon.
 
 ## Commands
 
 - `make install`: build, sign, replace /Applications/Rinsewrite.app, open it.
-- `make test`: Swift unit tests and a launch check.
-- `make eval`: typo, language and drift evals (needs the engine installed).
-  Baselines: typo word accuracy 0.912, Spanish drift 5/75, English 0/20,
-  French 0/10, language problems 0/330.
+- `make test`: Swift unit tests, the engine's rule tests and a launch check.
+- `make eval`: typo, language, drift and keep evals (needs the engine
+  installed). Baselines: typo word accuracy 0.912, Spanish drift 4/75,
+  English 0/20, French 0/10, language problems 0/330, keep 0/285 lost.
+  Look at the keep eval's unchanged results too (`-v`, about 7): a broken
+  check makes the engine leave text alone, which counts as nothing lost.
 - `make engine`: Python venv with MLX in
   `~/Library/Application Support/Rinsewrite/venv`, plus the model.
 - Engine experiments: run with
   `"$HOME/Library/Application Support/Rinsewrite/venv/bin/python"`, with
   `engine/` on `sys.path`, and `Engine().correct(text, grammar, humanize)`.
+- Speed: MLX multiplies in blocks of 32 rows, so a pass over 7 tokens costs
+  what one over 32 does (`COST` in `draft.py`). `RINSEWRITE_SPEC=0` writes one
+  token at a time. Tokens that share a pass round differently, which flips
+  near-ties: about 6% of outputs differ from one-at-a-time decoding, and
+  Spanish drift moves by 1 or 2 with it. `mx.fast.rope` instead of mlx-vlm's
+  rotary code was 4% faster but drifted 6/75, so it was left out.
 
 ## Rules
 
@@ -66,4 +78,6 @@ name. Details: `docs/RELEASING.md`.
   `finetune/train-step100.log`; `make train` overwrites it.
 - Known model limits: real-word errors ("form" for "from", "peor"/"pero"),
   Spanish tense ("ayer yo voy"), and occasional extra small words the drift
-  check ignores ("that is this good").
+  check ignores ("that is this good"). It also misses dropped 3-letter words
+  ("cal mom" -> "mom"); counting those was tried and undid more fixes
+  ("buy" -> "bought") than it saved.

@@ -2,7 +2,7 @@
 
 Releases are signed with the maintainer's Developer ID
 (`Developer ID Application: Bruno Cassina (22R95V8NA5)`) and notarized by
-Apple, the app and the disk image both. Every build carries the designated
+Apple, the app and the disk image both. Every build signed with it carries the designated
 requirement in `packaging/designated_requirement.txt` (the bundle ID and the
 Developer ID team), so macOS keeps the Accessibility grant from one build to
 the next.

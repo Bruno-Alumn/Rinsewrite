@@ -52,13 +52,15 @@ writing, and nothing you type ever leaves your Mac.
   buzzwords, "Great question!") without changing what you said.
 - English, Spanish and French. Rinsewrite keeps your language and never
   translates.
+- Links, email addresses, @names, code, lists and emoji stay as you typed
+  them, and so do the names and terms you add in **Settings › Words**.
 - Built for fast typing: "danm i reely wany know" becomes "Damn, I really
   want to know."
 
 **On your Mac only**
 
 - Runs LiquidAI's LFM3 1.7B with Apple's MLX. No account, no cloud, no API key.
-- About 0.1 to 0.5 seconds for a typical message, about 1.5 GB of memory
+- About 0.1 to 0.4 seconds for a typical message, about 1.5 GB of memory
   while loaded, and an option to free it when you're not using it.
 
 ## Install
@@ -92,7 +94,8 @@ permissions carry over from one version to the next.
 | <kbd>⌘</kbd><kbd>Z</kbd> in the app | Undo a rinse |
 
 The first line of the menu always says what Rinsewrite is doing: ready,
-loading the model, or what it needs from you.
+loading the model, or what it needs from you. The menu bar icon turns into a
+ring during a rinse, and shows a "!" for a few seconds if one didn't work.
 
 <details>
 <summary><strong>The sliders, step by step</strong></summary>
@@ -159,7 +162,10 @@ Rinsewrite and macOS versions filled in. **Open Log** shows the engine's log.
 
 Rinsewrite has no accounts, analytics or telemetry, and it never sends what
 you type anywhere. The text you rinse goes from the app to the engine
-process on your Mac and back; neither keeps it.
+process on your Mac and back; neither keeps it. The engine saves its own
+instructions for the model, already processed, in `~/Library/Caches/Rinsewrite`
+so it starts faster; nothing you type is in there. Your **Words** list is
+stored with the app's settings.
 
 Its only network requests are installing the engine (Python packages from
 PyPI and the model from Hugging Face) and checking GitHub for a new release
@@ -169,7 +175,7 @@ once a day, which you can turn off in Settings › General.
 
 | Permission | Why it's needed |
 |:--|:--|
-| **Accessibility** | Lets Rinsewrite press ⌘C and ⌘V for you, to copy your text and paste the rinsed version back. |
+| **Accessibility** | Lets Rinsewrite ask the app in front whether text is selected and press ⌘C and ⌘V for you, to copy your text and paste the rinsed version back. |
 
 ## Contribute
 
@@ -198,7 +204,7 @@ make install   # build, copy to /Applications and open
 
 ```sh
 make test         # unit tests and a launch check
-make eval         # typo, language and meaning-drift checks against the real model
+make eval         # typo, language, meaning-drift and links-kept checks against the real model
 make train        # fine-tune the LoRA adapter (about 75 minutes on an M1 Max)
 make icon         # rebuild the app icon from packaging/icon-source.png
 make screenshots  # render the settings window for this README
@@ -214,19 +220,25 @@ How releases are signed and notarized: [docs/RELEASING.md](docs/RELEASING.md).
 <br>
 
 - The app (`Sources/Rinsewrite`) is SwiftUI. `AppState` holds the settings
-  and runs a rinse: `TextReplacer` presses ⌘C (and ⌘A when nothing is
-  selected), `EngineClient` sends the text to the engine, and the result is
+  and runs a rinse: `TextReplacer` asks the app in front whether something
+  is selected and presses ⌘C (after ⌘A when nothing is), `EngineClient` sends the text to the engine, and the result is
   pasted back with your clipboard restored.
 - The engine (`engine/`) is a Python process on MLX that keeps the model
   loaded and talks JSON lines over stdin and stdout.
 - Each of the 15 slider combinations has its own prompt. The current and
-  previous ones stay pre-filled, so a rinse only processes your text.
-- Decoding uses your own words as a draft and checks several tokens per
-  step. LFM3's convolution and sliding-window caches are rewound by hand
-  when a draft is rejected, so the output matches plain decoding.
+  previous ones stay pre-filled, and the last four are kept on disk, so a
+  rinse only processes your text.
+- The engine guesses the corrected text (`engine/draft.py`) and has the model
+  check up to 32 tokens per pass, in the same pass that reads your message
+  where possible. LFM3's convolution and sliding-window caches are rewound by
+  hand where a guess is wrong, so apart from rounding the output matches
+  writing one token at a time.
+- Links, email addresses, @names, code and your own words are swapped for short stand-ins
+  the model copies reliably, and put back afterwards (`engine/keep.py`). A
+  line that would lose one is left as you typed it.
 - Before the model sees your text, rare words get spelling suggestions from
   a 50,000-word list per language. Afterwards, a check catches invented
-  words, a swapped speaker and a changed language, and retries.
+  words and numbers, a swapped speaker and a changed language, and retries.
 
 </details>
 
@@ -238,11 +250,11 @@ Measured on an M1 Max:
 
 | Metric | Value |
 |---|---|
-| Typical message | about 0.1 to 0.5 s |
-| 800-character message | about 1 to 1.5 s |
+| Typical message | about 0.1 to 0.4 s |
+| 600-character message | about 0.7 to 1 s |
 | Memory, model loaded | about 1.5 GB |
 | Memory, model freed | about 0.3 GB |
-| App, without the engine | about 80 MB, 2.7 MB on disk |
+| App, without the engine | about 80 MB, 3.1 MB on disk |
 
 </details>
 
@@ -250,7 +262,7 @@ Measured on an M1 Max:
 <summary><strong>Fine-tuning</strong></summary>
 <br>
 
-`finetune/` holds about 560 hand-written chat messages in English, Spanish
+`finetune/` holds about 520 hand-written chat messages in English, Spanish
 and French, each with its correction at every Grammar step, plus 40
 AI-sounding texts with natural and casual rewrites. `build_dataset.py` adds
 fast-typing typos and renders them in the app's prompt; `train.py` trains a
