@@ -8,6 +8,7 @@ a2@a.com, @a3), and unmask() puts the originals back. Plain text rules only, no 
 
 from __future__ import annotations
 
+import itertools
 import re
 
 _TOKEN = re.compile(
@@ -42,10 +43,8 @@ def _trim(token: str) -> str:
 
 
 def mask(text: str, words: list[str] | tuple = ()) -> tuple[str, dict[str, str]]:
-    """(text with stand-ins, {stand-in: original}). Text already holding a stand-in is left alone.
+    """(text with stand-ins, {stand-in: original}).
     `words` are kept too, in any capitals, and come back spelled as they are on the list."""
-    if _STAND_IN.search(text):
-        return text, {}
     found = []  # (start, end, kind, what to put back)
     for m in _TOKEN.finditer(text):
         token = m.group(0) if m.lastgroup in ("code", "tag") else _trim(m.group(0))
@@ -54,10 +53,13 @@ def mask(text: str, words: list[str] | tuple = ()) -> tuple[str, dict[str, str]]
     if words:
         own = _own_words(text, words, found)  # a word that is a whole link or file name ("Next.js") replaces it
         found = sorted([f for f in found if not any(s <= f[0] and f[1] <= e for s, e, *_ in own)] + own)
+    # Not the number of something typed that looks like a stand-in ("#a1").
+    typed = {int(n[:9]) for s in _STAND_IN.findall(text) for n in re.findall(r"\d+", s)}
+    numbers = (n for n in itertools.count(1) if n not in typed)
     kept: dict[str, str] = {}
     out, end = [], 0
     for start, stop, kind, token in found:
-        n = len(kept) + 1
+        n = next(numbers)
         stand_in = {"mail": f"a{n}@a.com", "tag": f"{token[0]}a{n}",
                     "link": f"https://a{n}.com", "domain": f"https://a{n}.com"}.get(kind, f"`a{n}`")
         kept[stand_in] = token

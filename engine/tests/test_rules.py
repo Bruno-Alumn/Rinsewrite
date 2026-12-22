@@ -120,6 +120,13 @@ class Mask(unittest.TestCase):
         text = "see next.js.org and acme.com/next.js and @brunoc"  # but not inside a longer link or handle
         self.assertEqual(back(text, ["Next.js", "Acme.com", "BrunoC"]), text)
 
+    def test_typed_text_that_looks_like_a_stand_in(self):
+        text = "price a1@a.com and https://real.com/secret, see #a2 or `a10`"
+        self.assertEqual(self.kept(text), ["a1@a.com", "https://real.com/secret", "#a2", "`a10`"])
+        masked, _ = keep.mask(text)
+        self.assertEqual(masked, "price a3@a.com and https://a4.com, see #a5 or `a6`")
+        self.assertEqual(keep.lost(masked, masked.replace("https://a4.com", "it")), 1)
+
     def test_leaves_prose_alone(self):
         for text in ["no puedo.es que estoy malo", "ok.me too", "and/or w/ 24/7 on 12/04/2026", "we r #1 lol @ 5pm",
                      "hello.How are you", "e.g. this", "my iPhone and GitHub", "3.5 million", "WHAT are u doing"]:
