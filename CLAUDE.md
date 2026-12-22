@@ -18,7 +18,8 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
   drift checks), `keep.py` (links, emails, code, list markers, emoji and the
   user's own word list kept as typed), `main.py` (stdin/stdout loop). `tests/` are evals against the real model,
   except `test_rules.py`, which needs no model and runs in CI. A new engine
-  file must be added to `ENGINE_FILES` in the Makefile.
+  file must be added to `ENGINE_FILES` in the Makefile; `make bundle` fails
+  if one is missing.
 - `finetune/`: LoRA training data and scripts. `packaging/`, `scripts/`:
   signing, notarization, DMG, engine setup, icon.
 
@@ -32,7 +33,11 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
   Look at the keep eval's unchanged results too (`-v`, about 7): a broken
   check makes the engine leave text alone, which counts as nothing lost.
 - `make engine`: Python venv with MLX in
-  `~/Library/Application Support/Rinsewrite/venv`, plus the model.
+  `~/Library/Application Support/Rinsewrite/venv`, plus the model. Only
+  `mlx-vlm` is pinned, so a new install can get a newer MLX than this Mac has;
+  before a release, run the evals on a fresh venv too (`make eval VENV=...`).
+  Changing a pin in `engine/requirements.txt` makes the app ask everyone to
+  run Install Engine… again.
 - Engine experiments: run with
   `"$HOME/Library/Application Support/Rinsewrite/venv/bin/python"`, with
   `engine/` on `sys.path`, and `Engine().correct(text, grammar, humanize)`.
@@ -61,12 +66,14 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
 ## Releasing
 
 Bump `CFBundleShortVersionString` and `CFBundleVersion` in
-`Resources/Info.plist`, add a `CHANGELOG.md` section, write it to
-`dist/notes.md`, then `make dmg` (signs and notarizes the app and the DMG with
-the `tuckaway-notary` profile) and
-`gh release create v<version> dist/Rinsewrite-<version>.dmg --title "Rinsewrite <version>" --notes-file dist/notes.md --target main`.
-The in-app updater needs the `v<version>` tag and the `Rinsewrite-<version>.dmg`
-name. Details: `docs/RELEASING.md`.
+`Resources/Info.plist`, rename `## Unreleased` in `CHANGELOG.md` to
+`## <version>` (it becomes the release notes), get that commit onto GitHub's
+`main`, wait for its Test run to pass, then `make release` from a clean
+checkout. It refuses anything else (`scripts/check_release.sh`), signs and
+notarizes the app and the DMG with the `tuckaway-notary` profile, checks the
+DMG the way the updater does and publishes it. The in-app updater needs the
+`v<version>` tag and the `Rinsewrite-<version>.dmg` name. Details:
+`docs/RELEASING.md`.
 
 ## Paused work
 

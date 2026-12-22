@@ -57,6 +57,13 @@ writing, and nothing you type ever leaves your Mac.
 - Built for fast typing: "danm i reely wany know" becomes "Damn, I really
   want to know."
 
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/words-dark.png">
+    <img src="docs/screenshots/words-light.png" width="520" alt="Rinsewrite's Words settings: a field to add a name or term, and a list of five words that are kept as written">
+  </picture>
+</div>
+
 **On your Mac only**
 
 - Runs LiquidAI's LFM3 1.7B with Apple's MLX. No account, no cloud, no API key.
@@ -69,10 +76,9 @@ writing, and nothing you type ever leaves your Mac.
    [latest release](https://github.com/Bruno-Alumn/Rinsewrite/releases/latest).
 2. Open it and drag **Rinsewrite** into **Applications**.
 3. Launch it, grant the [Accessibility permission](#permissions) it asks
-   for, and choose **Install Engine…** in the menu. It sets up Python with
-   MLX and downloads the model, about 1 GB, once, in a Terminal window.
-   Install [uv](https://docs.astral.sh/uv/) first if you don't have
-   Python 3.10 or later.
+   for, and choose **Install Engine…** in the menu. It sets up its own
+   Python with MLX and downloads the model, about 1 GB, once, in a Terminal
+   window. You don't need to install anything else first.
 
 Rinsewrite runs on Apple silicon Macs with macOS 13 or later and updates
 itself from new releases.
@@ -130,15 +136,27 @@ System Settings › Privacy & Security › Accessibility but the menu still asks
 for access, open Settings and click **Reset…**, then allow it again.
 
 If Settings › Shortcut says another app uses the keys, choose different ones.
+
+Rinsing doesn't work in Terminal, iTerm2 and other terminals: they have no
+text field to replace, and pasting there can run a command.
 </details>
 
 <details>
-<summary><strong>"Engine not installed"</strong></summary>
+<summary><strong>"Engine not installed" or "Engine needs an update"</strong></summary>
 
 Choose **Install Engine…** in the menu (or run `make engine` in a clone of
 the repository). It sets up Python with MLX in
-`~/Library/Application Support/Rinsewrite` and downloads the model. If it
-stops with an error, the Terminal window says why.
+`~/Library/Application Support/Rinsewrite` and downloads the model, or
+updates what's there. If it stops with an error, the Terminal window says
+why; choose it again to continue where it stopped.
+</details>
+
+<details>
+<summary><strong>"The engine stopped"</strong></summary>
+
+Choose **Try Again** in the menu. If it keeps stopping, open Settings and
+click **Reinstall Engine…**: it sets up the Python packages again and keeps
+the model.
 </details>
 
 <details>
@@ -155,7 +173,7 @@ wrong.
 <summary><strong>Something else</strong></summary>
 
 **Settings › General › Report a Problem…** opens a new issue with your
-Rinsewrite and macOS versions filled in. **Open Log** shows the engine's log.
+Rinsewrite and macOS versions filled in. **Engine log** is on the same page.
 </details>
 
 ## Privacy
@@ -167,15 +185,16 @@ instructions for the model, already processed, in `~/Library/Caches/Rinsewrite`
 so it starts faster; nothing you type is in there. Your **Words** list is
 stored with the app's settings.
 
-Its only network requests are installing the engine (Python packages from
-PyPI and the model from Hugging Face) and checking GitHub for a new release
-once a day, which you can turn off in Settings › General.
+Its only network requests are installing the engine (uv and Python from
+GitHub, Python packages from PyPI and the model from Hugging Face) and
+checking GitHub for a new release once a day, which you can turn off in
+Settings › General.
 
 ### Permissions
 
 | Permission | Why it's needed |
 |:--|:--|
-| **Accessibility** | Lets Rinsewrite ask the app in front whether text is selected and press ⌘C and ⌘V for you, to copy your text and paste the rinsed version back. |
+| **Accessibility** | Lets Rinsewrite see whether text is selected and press ⌘C and ⌘V for you, to copy your text and paste the rinsed version back. |
 
 ## Contribute
 
@@ -193,7 +212,7 @@ about what you tested.
 <summary><strong>Build from source</strong></summary>
 <br>
 
-You need the Xcode command line tools and uv.
+You need the Xcode command line tools.
 
 ```sh
 git clone https://github.com/Bruno-Alumn/Rinsewrite.git
@@ -221,8 +240,9 @@ How releases are signed and notarized: [docs/RELEASING.md](docs/RELEASING.md).
 
 - The app (`Sources/Rinsewrite`) is SwiftUI. `AppState` holds the settings
   and runs a rinse: `TextReplacer` asks the app in front whether something
-  is selected and presses ⌘C (after ⌘A when nothing is), `EngineClient` sends the text to the engine, and the result is
-  pasted back with your clipboard restored.
+  is selected and presses ⌘C (after ⌘A when nothing is), `EngineClient`
+  sends the text to the engine, and the result is pasted back with your
+  clipboard restored.
 - The engine (`engine/`) is a Python process on MLX that keeps the model
   loaded and talks JSON lines over stdin and stdout.
 - Each of the 15 slider combinations has its own prompt. The current and
