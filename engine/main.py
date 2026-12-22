@@ -19,7 +19,8 @@ _proto = os.fdopen(os.dup(1), "w", buffering=1)
 os.dup2(2, 1)
 sys.stdout = sys.stderr
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 
 
 def send(obj):
@@ -27,8 +28,36 @@ def send(obj):
     _proto.flush()
 
 
+def outdated():
+    """Whether a package pinned in requirements.txt (name==version) is installed
+    in another version or not at all: the app was updated, its packages weren't."""
+    from importlib.metadata import PackageNotFoundError, version
+
+    try:
+        with open(os.path.join(HERE, "requirements.txt")) as f:
+            pins = [line.split("#")[0].strip().split("==") for line in f if "==" in line]
+        return any(version(name) != pinned for name, pinned in pins)
+    except PackageNotFoundError:
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def log_error(e):
+    """Where an error happened and its type, without its message: a library's
+    message can quote the text being rinsed, and that is never kept."""
+    while e is not None:
+        traceback.print_tb(e.__traceback__)
+        print(type(e).__name__, file=sys.stderr)
+        e = e.__cause__ or e.__context__
+
+
 def main():
     t = time.time()
+    if outdated():
+        # The app offers the installer, which brings the packages up to date.
+        send({"event": "fatal", "error": "The engine's packages are out of date", "unfinished": True, "outdated": True})
+        return 1
     try:
         import prompts
         from engine import Engine
@@ -38,7 +67,7 @@ def main():
         engine.warm(g, h)
         engine.correct("warm up", g, h)
     except Exception as e:  # noqa: BLE001
-        traceback.print_exc()
+        traceback.print_exc()  # nothing typed has been read yet, so the message can stay
         # A missing package means the install never finished; the app offers it again.
         send({"event": "fatal", "error": f"{type(e).__name__}: {e}", "unfinished": isinstance(e, ImportError)})
         return 1
@@ -68,7 +97,7 @@ def main():
                 r["reloaded"] = not was_loaded
                 send(r)
         except Exception as e:  # noqa: BLE001
-            traceback.print_exc()
+            log_error(e)
             send({"id": rid, "error": f"{type(e).__name__}: {e}"})
         finally:
             prompts.forget()

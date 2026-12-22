@@ -1,0 +1,148 @@
+import XCTest
+@testable import Rinsewrite
+
+/// Recovering from an engine that failed or got stuck, and engine/main.py
+/// itself with stand-ins for the model. Everything lives in a temporary
+/// folder; the real Application Support folder is never read or written.
+final class EngineProcessTests: XCTestCase {
+    private var directory: URL!
+    private var client: EngineClient!
+    private let variables = ["RINSEWRITE_PYTHON", "RINSEWRITE_ENGINE", "RINSEWRITE_LOG", "RINSEWRITE_SUPPORT"]
+
+    override func setUpWithError() throws {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        setenv("RINSEWRITE_PYTHON", "/bin/sh", 1)
+        setenv("RINSEWRITE_ENGINE", file("engine.sh").path, 1)
+        setenv("RINSEWRITE_LOG", file("log").path, 1)
+        setenv("RINSEWRITE_SUPPORT", directory.path, 1)
+        client = EngineClient()
+    }
+
+    override func tearDownWithError() throws {
+        client.stop()
+        for name in variables { unsetenv(name) }
+        try FileManager.default.removeItem(at: directory)
+    }
+
+    private func file(_ name: String) -> URL { directory.appendingPathComponent(name) }
+
+    private func write(_ text: String, to name: String) throws {
+        try text.write(to: file(name), atomically: true, encoding: .utf8)
+    }
+
+    /// Fulfilled the first time the engine's state passes `test`.
+    private func state(_ description: String, _ test: @escaping (EngineClient.State) -> Bool) -> XCTestExpectation {
+        let reached = expectation(description: description)
+        reached.assertForOverFulfill = false
+        client.onStateChange = { if test($0) { reached.fulfill() } }
+        return reached
+    }
+
+    private static func isFailed(_ state: EngineClient.State) -> Bool {
+        if case .failed = state { return true }
+        return false
+    }
+
+    func testTryAgainStartsAFailedEngine() throws {
+        try write("""
+        if [ -e "$(dirname "$0")/fixed" ]; then echo '{"event": "ready"}'; read line; exit; fi
+        echo '{"event": "fatal", "error": "No model"}'
+        exit 1
+        """, to: "engine.sh")
+        let failed = state("failed", Self.isFailed)
+        client.start(grammar: 0.5, humanize: 0.5)
+        wait(for: [failed], timeout: 10)
+
+        try write("", to: "fixed")
+        let ready = state("ready") { $0 == .ready }
+        client.restart()
+        wait(for: [ready], timeout: 10)
+    }
+
+    /// An engine that stops reading: the pipe fills and the write waits, which
+    /// used to hold up everything else the client does, `pid` on the main
+    /// thread included, for good.
+    func testFullPipeHoldsNothingUp() throws {
+        try write("""
+        echo '{"event": "ready"}'
+        exec sleep 60
+        """, to: "engine.sh")
+        client.timeout = { _ in 0.5 }
+        let ready = state("ready") { $0 == .ready }
+        client.start(grammar: 0.5, humanize: 0.5)
+        wait(for: [ready], timeout: 10)
+
+        let failed = expectation(description: "the rinse failed")
+        let restarted = state("ready again") { $0 == .ready }
+        // Far more than a pipe holds.
+        client.rinse(String(repeating: "word ", count: 200_000), grammar: 0.5, humanize: 0.5) { result in
+            if case .failure = result { failed.fulfill() }
+        }
+        let asked = Date()
+        XCTAssertNotNil(client.pid)
+        XCTAssertLessThan(Date().timeIntervalSince(asked), 0.3)
+        wait(for: [failed, restarted], timeout: 10)
+    }
+
+    // MARK: main.py
+
+    /// Runs the real engine/main.py with these files next to it, on the Python
+    /// that comes with Apple's developer tools.
+    private func startMain(requirements: String, engine: String) throws {
+        let python = "/usr/bin/python3"
+        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: python), "no \(python)")
+        let main = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("engine/main.py")
+        try FileManager.default.copyItem(at: main, to: file("main.py"))
+        try write(requirements, to: "requirements.txt")
+        try write(engine, to: "engine.py")
+        try write("def forget(): pass\n", to: "prompts.py")
+        setenv("RINSEWRITE_PYTHON", python, 1)
+        setenv("RINSEWRITE_ENGINE", file("main.py").path, 1)
+        client.start(grammar: 0.5, humanize: 0.5)
+    }
+
+    private let standIn = """
+    class Engine:
+        loaded = True
+        def warm(self, g, h): pass
+        def correct(self, text, g, h, words=()):
+            if text != "warm up": raise ValueError("bad input: " + text)
+            return {"text": text}
+    """
+
+    func testOutdatedPackagesAskForTheInstaller() throws {
+        XCTAssertFalse(EngineClient.isOutdated)
+        let asked = state("not installed") { $0 == .notInstalled }
+        try startMain(requirements: "rinsewrite-no-such-package==1.0\n", engine: standIn)
+        wait(for: [asked], timeout: 20)
+        XCTAssertTrue(EngineClient.isOutdated)
+        XCTAssertFalse(EngineClient.isInstalled)
+        XCTAssertEqual(Status.notInstalled.title, "Engine needs an update")
+    }
+
+    func testUnpinnedPackagesAreNotChecked() throws {
+        let ready = state("ready") { $0 == .ready }
+        try startMain(requirements: "rinsewrite-no-such-package\n", engine: standIn)
+        wait(for: [ready], timeout: 20)
+    }
+
+    /// The README says typed text isn't kept, and the log is a file.
+    func testAnErrorsMessageStaysOutOfTheLog() throws {
+        let ready = state("ready") { $0 == .ready }
+        try startMain(requirements: "", engine: standIn)
+        wait(for: [ready], timeout: 20)
+
+        let failed = expectation(description: "the rinse failed")
+        client.rinse("my secret", grammar: 0.5, humanize: 0.5) { result in
+            if case .failure = result { failed.fulfill() }
+        }
+        wait(for: [failed], timeout: 10)
+        let log = try String(contentsOf: file("log"))
+        XCTAssertTrue(log.contains("ValueError"), log)
+        XCTAssertTrue(log.contains("engine.py"), log)
+        XCTAssertFalse(log.contains("secret"), log)
+    }
+}

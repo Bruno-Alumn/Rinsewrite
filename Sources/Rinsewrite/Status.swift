@@ -14,7 +14,7 @@ enum Status: Equatable {
     var title: String {
         switch self {
         case .needsAccess: "Needs Accessibility access"
-        case .notInstalled: "Engine not installed"
+        case .notInstalled: EngineClient.isOutdated ? "Engine needs an update" : "Engine not installed"
         case .loading: "Loading the language model…"
         case .ready(let note): note.map { "Ready — \($0)" } ?? "Ready"
         case .rinsing: "Rinsing…"
@@ -27,11 +27,14 @@ enum Status: Equatable {
         switch self {
         case .needsAccess:
             "Rinsewrite copies your text and pastes the rinsed version back, which macOS allows only with Accessibility access."
+        case .notInstalled where EngineClient.isOutdated:
+            "This version of Rinsewrite needs newer Python packages. Choose Install Engine… to update them in Terminal; the model isn't downloaded again."
         case .notInstalled:
             "Choose Install Engine… to set up Python with MLX and download the model, about 1 GB, once. It runs in Terminal so you can follow along."
         case .unloaded:
             "The next rinse takes a moment longer while the model loads again."
-        case .failed(let message): message
+        case .failed(let message):
+            "\(message) Try Again starts the engine again. If it keeps stopping, Reinstall Engine… in Settings sets up its Python packages again and keeps the model."
         default: nil
         }
     }

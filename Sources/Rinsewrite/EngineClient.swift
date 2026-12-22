@@ -36,6 +36,10 @@ final class EngineClient {
     private var nextID = 1
     private var pending: [Int: (Result<String, Error>) -> Void] = [:]
     private let queue = DispatchQueue(label: "rinsewrite.engine")
+    /// Writing to the engine has its own queue. A stuck engine stops reading,
+    /// its pipe fills up and the next write waits; on `queue` that would also
+    /// hold up the timeout that ends a stuck engine, and `pid` on the main thread.
+    private let writer = DispatchQueue(label: "rinsewrite.engine.write")
     private var restarts = 0
     private var stopping = false
 
@@ -44,7 +48,8 @@ final class EngineClient {
     var timeout: (_ characters: Int) -> TimeInterval = { 30 + Double($0) / 40 }
 
     static var supportDirectory: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        if let path = ProcessInfo.processInfo.environment["RINSEWRITE_SUPPORT"] { return URL(fileURLWithPath: path) }
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Rinsewrite")
     }
 
@@ -66,6 +71,10 @@ final class EngineClient {
     }
 
     private static var installMarker: URL { supportDirectory.appendingPathComponent("installing") }
+
+    /// The engine found other versions of its packages than this version of
+    /// the app needs (see `outdated` in main.py); the installer updates them.
+    static var isOutdated: Bool { (try? String(contentsOf: installMarker)) == "outdated" }
 
     /// Runs the bundled setup_engine.sh in Terminal, where its progress and
     /// any error stay visible. The app starts the engine once it's done.
@@ -100,6 +109,37 @@ final class EngineClient {
             stopping = true
             process?.terminate()
         }
+    }
+
+    /// Try Again, after the engine failed: starts it as if for the first time.
+    func restart() {
+        queue.async {
+            self.forgetProcess()
+            self.restarts = 0
+            let (g, h) = self.lastSliders
+            self.launch(grammar: g, humanize: h)
+        }
+    }
+
+    /// For an engine that still won't start: removes its Python environment
+    /// and opens the installer, which builds a new one. The model is kept.
+    func reinstall() {
+        queue.async {
+            self.forgetProcess()
+            try? FileManager.default.removeItem(at: Self.supportDirectory.appendingPathComponent("venv"))
+            self.state = .notInstalled
+            DispatchQueue.main.async { Self.openInstaller() }
+        }
+    }
+
+    /// Ends the engine, if one runs, without the restart `handleExit` would
+    /// give it, and fails what was waiting for it.
+    private func forgetProcess() {
+        process?.terminate()
+        process = nil
+        stdin = nil
+        for (_, callback) in pending { callback(.failure(EngineError(message: "The engine stopped"))) }
+        pending.removeAll()
     }
 
     private var lastSliders = (0.5, 0.5)
@@ -140,7 +180,7 @@ final class EngineClient {
             self?.queue.async { self?.consume(data) }
         }
         p.terminationHandler = { [weak self] proc in
-            self?.queue.async { self?.handleExit(proc.terminationStatus) }
+            self?.queue.async { self?.handleExit(proc) }
         }
         do {
             try p.run()
@@ -151,11 +191,10 @@ final class EngineClient {
         }
     }
 
-    private func handleExit(_ status: Int32) {
-        process = nil
-        stdin = nil
-        for (_, callback) in pending { callback(.failure(EngineError(message: "The engine stopped"))) }
-        pending.removeAll()
+    private func handleExit(_ exited: Process) {
+        guard exited === process else { return } // one that restart() or reinstall() ended
+        let status = exited.terminationStatus
+        forgetProcess()
         if stopping { return }
         if case .failed = state { return } // a fatal error was already reported
         if state == .notInstalled { return }
@@ -166,7 +205,10 @@ final class EngineClient {
             return
         }
         let (g, h) = lastSliders
-        queue.asyncAfter(deadline: .now() + Double(restarts)) { self.launch(grammar: g, humanize: h) }
+        queue.asyncAfter(deadline: .now() + Double(restarts)) {
+            // Unless Try Again got there first.
+            if self.process == nil, self.state != .notInstalled { self.launch(grammar: g, humanize: h) }
+        }
     }
 
     private func consume(_ data: Data) {
@@ -180,8 +222,10 @@ final class EngineClient {
                 case "ready", "warmed": restarts = 0; state = .ready
                 case "unloaded": state = .unloaded
                 case "fatal" where object["unfinished"] as? Bool == true:
-                    // Python is there but not all its packages: back to Install Engine….
-                    FileManager.default.createFile(atPath: Self.installMarker.path, contents: nil)
+                    // Python is there but not all its packages, or not the
+                    // versions this app needs: back to Install Engine….
+                    let why = object["outdated"] as? Bool == true ? "outdated" : ""
+                    FileManager.default.createFile(atPath: Self.installMarker.path, contents: Data(why.utf8))
                     state = .notInstalled
                 case "fatal": state = .failed(object["error"] as? String ?? "The engine couldn't start")
                 default: break
@@ -198,15 +242,18 @@ final class EngineClient {
         }
     }
 
-    private func send(_ request: [String: Any]) -> Bool {
-        guard let stdin, let data = try? JSONSerialization.data(withJSONObject: request) else { return false }
+    /// `failed` runs on `queue` when the engine isn't there to read this.
+    private func send(_ request: [String: Any], failed: @escaping () -> Void = {}) {
+        guard let stdin, let data = try? JSONSerialization.data(withJSONObject: request) else { return failed() }
         var line = data
         line.append(0x0A)
-        do { try stdin.write(contentsOf: line) } catch {
-            rlog.error("engine write failed: \(error.localizedDescription, privacy: .public)")
-            return false
+        writer.async {
+            // Waits while the pipe is full; ending the engine ends the wait with an error.
+            do { try stdin.write(contentsOf: line) } catch {
+                rlog.error("engine write failed: \(error.localizedDescription, privacy: .public)")
+                self.queue.async(execute: failed)
+            }
         }
-        return true
     }
 
     /// Rinses `text`, leaving `words` exactly as given. The completion runs
@@ -222,10 +269,8 @@ final class EngineClient {
             let id = self.nextID
             self.nextID += 1
             self.pending[id] = done
-            if !self.send(["id": id, "text": text, "grammar": grammar, "humanize": humanize, "words": words]) {
-                self.pending[id] = nil
-                done(.failure(EngineError(message: "The engine isn't running")))
-                return
+            self.send(["id": id, "text": text, "grammar": grammar, "humanize": humanize, "words": words]) {
+                self.pending.removeValue(forKey: id)?(.failure(EngineError(message: "The engine isn't running")))
             }
             let asked = self.process
             self.queue.asyncAfter(deadline: .now() + self.timeout(text.count)) {
@@ -241,12 +286,12 @@ final class EngineClient {
     func warm(grammar: Double, humanize: Double) {
         queue.async {
             self.lastSliders = (grammar, humanize)
-            _ = self.send(["cmd": "warm", "grammar": grammar, "humanize": humanize])
+            self.send(["cmd": "warm", "grammar": grammar, "humanize": humanize])
         }
     }
 
     /// Frees the model's memory; the next rinse loads it again.
     func unload() {
-        queue.async { _ = self.send(["cmd": "unload"]) }
+        queue.async { self.send(["cmd": "unload"]) }
     }
 }
