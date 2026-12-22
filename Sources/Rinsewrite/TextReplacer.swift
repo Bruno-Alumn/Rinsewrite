@@ -9,16 +9,15 @@ enum TextReplacer {
     static var pasteboard = NSPasteboard.general { didSet { cached = nil } }
 
     /// Every item and type on the clipboard, so it can be put back as it was.
+    /// In order: an app lists its best type first, and some apps take the first.
     struct ClipboardSnapshot {
-        let items: [[NSPasteboard.PasteboardType: Data]]
+        let items: [[(type: NSPasteboard.PasteboardType, data: Data)]]
         let changeCount: Int
 
         static func take() -> ClipboardSnapshot {
             let changeCount = pasteboard.changeCount
             let items = (pasteboard.pasteboardItems ?? []).map { item in
-                var types: [NSPasteboard.PasteboardType: Data] = [:]
-                for type in item.types { if let data = item.data(forType: type) { types[type] = data } }
-                return types
+                item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
             }
             return ClipboardSnapshot(items: items, changeCount: changeCount)
         }

@@ -32,6 +32,22 @@ final class RinseFlowTests: XCTestCase {
         XCTAssertEqual(text, "yours")
     }
 
+    /// Some apps paste the first type on the clipboard that they can read.
+    func testTypesComeBackInOrder() throws {
+        let types = ["public.html", "public.rtf", "public.utf8-plain-text", "com.example.a", "com.example.b"]
+            .map { NSPasteboard.PasteboardType($0) }
+        let item = NSPasteboardItem()
+        for type in types { item.setData(Data(type.rawValue.utf8), forType: type) }
+        TextReplacer.pasteboard.clearContents()
+        TextReplacer.pasteboard.writeObjects([item])
+        let snapshot = TextReplacer.takeSnapshot()
+        write("rinsed")
+        snapshot.restore()
+        // macOS adds text encodings of its own to the list.
+        let back = try XCTUnwrap(TextReplacer.pasteboard.pasteboardItems?.first).types.filter(types.contains)
+        XCTAssertEqual(back, types)
+    }
+
     func testQuittingKeepsSomethingYouCopiedMeanwhile() {
         let snapshot = TextReplacer.takeSnapshot()
         write("rinsed")
