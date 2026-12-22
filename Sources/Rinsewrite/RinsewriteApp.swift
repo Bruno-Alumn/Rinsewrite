@@ -5,6 +5,10 @@ struct RinsewriteApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var state = AppState.shared
 
+    init() {
+        if Snapshot.isRequested { Snapshot.useSampleSettings() }
+    }
+
     var body: some Scene {
         MenuBarExtra {
             MenuView(state: state)
@@ -55,19 +59,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// Renders the settings window's pages to PNGs, in light and dark, for the
-/// README: `Rinsewrite --snapshot docs/screenshots`. Only the page itself:
-/// the Liquid Glass sidebar is composited by the window server and doesn't
-/// appear in an off-screen render.
+/// Renders settings pages to PNGs, in light and dark, for the README:
+/// `Rinsewrite --snapshot docs/screenshots`. Only the page itself: the Liquid
+/// Glass sidebar is composited by the window server and doesn't appear in an
+/// off-screen render.
 @MainActor
 enum Snapshot {
+    static var isRequested: Bool { CommandLine.arguments.contains("--snapshot") }
+
+    /// What the pages show, so the pictures don't depend on this Mac's
+    /// settings or show its owner's words.
+    static let settings: [String: Any] = [
+        "grammar": 0.5, "humanize": 0.5, "wholeField": true,
+        "words": ["kubectl", "MLX", "Nguyễn", "Rinsewrite", "Siobhan"],
+        "shortcut": (try? JSONEncoder().encode(Shortcut.standard)) ?? Data(),
+    ]
+
+    /// Before AppState reads its settings. Like `-key value` arguments, these
+    /// are read ahead of the saved settings and never saved.
+    static func useSampleSettings() {
+        UserDefaults.standard.setVolatileDomain(settings, forName: UserDefaults.argumentDomain)
+    }
+
     static func run(into directory: String) {
+        // No Dock icon for the moment this takes.
+        NSApp.setActivationPolicy(.accessory)
         let state = AppState.shared
         state.showReadyForSnapshot()
         let url = URL(fileURLWithPath: directory)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            for page in [SettingsPage.rinse] {
+            for page in [SettingsPage.rinse, .words] {
                 let host = NSHostingController(rootView: SettingsPageView(page: page, state: state)
                     .frame(width: 560, height: 430))
                 let window = NSWindow(contentViewController: host)
