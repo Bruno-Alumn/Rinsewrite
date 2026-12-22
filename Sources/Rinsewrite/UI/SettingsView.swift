@@ -79,6 +79,13 @@ private struct AttentionSection: View {
                     Button("Install Engine…") { EngineClient.openInstaller() }
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
+                if case .failed = status {
+                    HStack {
+                        Button("Reinstall Engine…") { state.engine.reinstall() }
+                        Button("Try Again") { state.engine.restart() }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                }
                 if status == .needsAccess {
                     HStack {
                         Button("Reset…", action: confirmAccessibilityReset)

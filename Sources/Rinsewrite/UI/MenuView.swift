@@ -16,6 +16,9 @@ struct MenuView: View {
         if status == .notInstalled {
             Button("Install Engine…") { EngineClient.openInstaller() }
         }
+        if case .failed = status {
+            Button("Try Again") { state.engine.restart() }
+        }
         if status.needsAttention, status != .needsAccess, status != .notInstalled {
             Button("What's Wrong?") { explain(status) }
         }
