@@ -2,7 +2,8 @@ import AppKit
 import XCTest
 @testable import Rinsewrite
 
-/// Quitting in the second between a paste and the clipboard coming back.
+/// Quitting during a rinse, a clipboard that's slow to read, and a copy
+/// answered late, on a clipboard of its own.
 final class RinseFlowTests: XCTestCase {
     override func setUp() {
         TextReplacer.pasteboard = NSPasteboard.withUniqueName()
@@ -10,6 +11,8 @@ final class RinseFlowTests: XCTestCase {
     }
 
     override func tearDown() {
+        TextReplacer.unrestored = nil
+        TextReplacer.unconfirmed = nil
         TextReplacer.pasteboard.releaseGlobally()
         TextReplacer.pasteboard = .general
     }
@@ -36,5 +39,90 @@ final class RinseFlowTests: XCTestCase {
         write("newer")
         TextReplacer.restoreNow()
         XCTAssertEqual(text, "newer")
+    }
+
+    func testQuittingBeforeTheEngineAnswersPutsTheClipboardBack() {
+        TextReplacer.unrestored = (TextReplacer.takeSnapshot(), nil, nil)
+        write("the text being rinsed")
+        TextReplacer.restoreNow()
+        XCTAssertEqual(text, "yours")
+    }
+
+    private func snapshot(within limit: TimeInterval) -> TextReplacer.ClipboardSnapshot? {
+        let answered = expectation(description: "snapshot")
+        var snapshot: TextReplacer.ClipboardSnapshot?
+        TextReplacer.takeSnapshot(within: limit) {
+            snapshot = $0
+            answered.fulfill()
+        }
+        wait(for: [answered], timeout: 5)
+        return snapshot
+    }
+
+    func testClipboardReadOffTheMainThreadIsPutBack() {
+        let snapshot = snapshot(within: 2)
+        write("rinsed")
+        snapshot?.restore()
+        XCTAssertEqual(text, "yours")
+    }
+
+    func testClipboardPutBackIsNotReadAgain() {
+        let snapshot = TextReplacer.takeSnapshot()
+        write("rinsed")
+        snapshot.restore()
+        var isKnown = false
+        TextReplacer.takeSnapshot(within: 2) { isKnown = $0 != nil }
+        XCTAssertTrue(isKnown) // answered at once
+    }
+
+    /// Hands over its data after a while, like a spreadsheet range.
+    private final class SlowCopy: NSObject, NSPasteboardItemDataProvider {
+        func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
+            Thread.sleep(forTimeInterval: 0.3)
+            item.setString("slow", forType: type)
+        }
+    }
+
+    func testSlowClipboardStopsTheRinseAndIsReadyForTheNext() {
+        let slow = SlowCopy()
+        let item = NSPasteboardItem()
+        item.setDataProvider(slow, forTypes: [.string])
+        TextReplacer.pasteboard.clearContents()
+        TextReplacer.pasteboard.writeObjects([item])
+        XCTAssertNil(snapshot(within: 0.05))
+        let snapshot = snapshot(within: 3)
+        write("rinsed")
+        snapshot?.restore()
+        XCTAssertEqual(text, "slow")
+    }
+
+    private func isConfirmed() -> Bool {
+        let answered = expectation(description: "confirmed")
+        var isConfirmed = false
+        TextReplacer.confirmCopy {
+            isConfirmed = $0
+            answered.fulfill()
+        }
+        wait(for: [answered], timeout: 2)
+        return isConfirmed
+    }
+
+    private func copied(_ text: String) {
+        write(text)
+        TextReplacer.unconfirmed = (text, TextReplacer.pasteboard.changeCount, Date(), nil)
+    }
+
+    func testLateAnswerToTheFirstCopyIsNotPastedOverTheWholeField() {
+        copied("the selection")
+        write("the whole field") // the answer to ⌘A, ⌘C arrives during the rinse
+        XCTAssertFalse(isConfirmed())
+    }
+
+    func testCopyOfTheWholeFieldIsConfirmed() {
+        copied("the whole field")
+        XCTAssertTrue(isConfirmed())
+        copied("the whole field")
+        write("the whole field") // a clipboard tool wrote it again
+        XCTAssertTrue(isConfirmed())
     }
 }
