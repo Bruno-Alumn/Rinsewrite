@@ -165,8 +165,15 @@ final class Updater: ObservableObject {
 
     private func checkIfDue() {
         let last = defaults.object(forKey: "lastUpdateCheck") as? Date ?? .distantPast
-        guard Date().timeIntervalSince(last) >= 86_400 else { return }
+        guard Self.isCheckDue(last: last, now: Date()) else { return }
         Task { await check(userInitiated: false) }
+    }
+
+    /// A last check in the future means the clock was set back since.
+    /// Waiting for that date to pass could mean no checks for years.
+    nonisolated static func isCheckDue(last: Date, now: Date) -> Bool {
+        let since = now.timeIntervalSince(last)
+        return since >= 86_400 || since < 0
     }
 
     func check(userInitiated: Bool) async {
@@ -238,6 +245,10 @@ final class Updater: ObservableObject {
             NSWorkspace.shared.open(release.pageURL)
             return
         }
+        if let reason = Self.cannotReplace(target) {
+            status = .installFailed(release, reason)
+            return
+        }
         status = .downloading
         do {
             let (download, response) = try await session.download(from: archive.downloadURL)
@@ -267,7 +278,7 @@ final class Updater: ObservableObject {
             do {
                 _ = try FileManager.default.replaceItemAt(target, withItemAt: newApp)
             } catch CocoaError.fileWriteNoPermission {
-                throw UpdateError("Rinsewrite doesn't have permission to replace itself in \(target.deletingLastPathComponent().lastPathComponent).")
+                throw UpdateError(Self.noPermission(target))
             }
             rlog.notice("updated to \(release.version, privacy: .public)")
             relaunch(target)
@@ -275,6 +286,23 @@ final class Updater: ObservableObject {
             rlog.error("update failed: \(error.localizedDescription, privacy: .public)")
             status = .installFailed(release, (error as? UpdateError)?.message ?? "The update couldn't be installed.")
         }
+    }
+
+    /// Why the app can't be replaced where it is, or nil when it can. Asked
+    /// before the download, so nobody waits for one that can't be installed.
+    nonisolated static func cannotReplace(_ app: URL) -> String? {
+        let folder = app.deletingLastPathComponent()
+        // Opened from the disk image, or from Downloads without being moved
+        // first: macOS then runs it from a read-only copy elsewhere.
+        if (try? folder.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly == true
+            || app.path.contains("/AppTranslocation/") {
+            return "Rinsewrite can't update itself from where it is. Move it to the Applications folder, open it from there and update again."
+        }
+        return FileManager.default.isWritableFile(atPath: folder.path) ? nil : noPermission(app)
+    }
+
+    nonisolated private static func noPermission(_ app: URL) -> String {
+        "Rinsewrite doesn't have permission to replace itself in \(app.deletingLastPathComponent().lastPathComponent)."
     }
 
     /// Ways to mount a disk image, tried in order. hdiutil works on every

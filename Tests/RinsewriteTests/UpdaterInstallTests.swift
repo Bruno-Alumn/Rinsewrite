@@ -47,4 +47,30 @@ final class UpdaterInstallTests: XCTestCase {
         await updater.check(userInitiated: false)
         XCTAssertEqual(updater.availableRelease?.version, "9.0.0")
     }
+
+    /// A Mac whose clock was set back has a last check in the future, and
+    /// would otherwise wait for that date before it checks again.
+    func testCheckIsDueAfterADayOrWhenTheClockWentBack() {
+        let now = Date()
+        XCTAssertFalse(Updater.isCheckDue(last: now.addingTimeInterval(-3600), now: now))
+        XCTAssertTrue(Updater.isCheckDue(last: now.addingTimeInterval(-86_400), now: now))
+        XCTAssertTrue(Updater.isCheckDue(last: now.addingTimeInterval(30 * 86_400), now: now))
+    }
+
+    /// An app that can't be replaced where it is says so before downloading.
+    func testAppThatCannotBeReplacedIsRefusedUpFront() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let app = folder.appendingPathComponent("Rinsewrite.app")
+        XCTAssertNil(Updater.cannotReplace(app))
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        XCTAssertEqual(Updater.cannotReplace(app)?.hasSuffix("replace itself in \(folder.lastPathComponent)."), true)
+        // Where macOS runs an app opened straight from Downloads.
+        let moved = URL(fileURLWithPath: "/private/var/folders/xx/T/AppTranslocation/\(UUID().uuidString)/d/Rinsewrite.app")
+        XCTAssertEqual(Updater.cannotReplace(moved)?.contains("Applications folder"), true)
+    }
 }
