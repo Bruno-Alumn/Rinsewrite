@@ -212,6 +212,19 @@ class Drift(unittest.TestCase):
         self.assertIn("what", hints["wath"])
         self.assertIn("competence", hints["compatance"])
 
+    def test_hints_prefer_fast_typing_mistakes(self):
+        if not prompts._freqs("en") or not prompts._freqs("fr"):
+            self.skipTest("no word lists")
+        first = {typed: fixes[0] for typed, fixes in prompts.typo_hints(
+            "send the invoce and the recipt, my walet is in the libary", "English")}
+        self.assertEqual(first, {"invoce": "invoice", "recipt": "receipt", "walet": "wallet", "libary": "library"})
+        # French words joined by an apostrophe are looked up apart: "j'ai" is no typo of "jean"
+        self.assertEqual(prompts.typo_hints("j'ai oublié de t'envoyer l'adresse, c'est bon", "French"), [])
+        self.assertEqual(prompts.typo_hints("j'ai un apel", "French")[0], ("apel", ["appel", "avec", "avez"]))
+        # a missing accent first, and the accented spelling before the bare one
+        fixes = dict(prompts.typo_hints("tu etais faché, prends la deuxiem", "French"))
+        self.assertEqual((fixes["faché"][0], fixes["deuxiem"][0]), ("fâché", "deuxième"))
+
     def test_who_is_speaking(self):
         for src, out, flipped, lost in [
             ("me avisas cuando llegues", "Te aviso cuando llegues.", True, ["me"]),

@@ -648,27 +648,37 @@ def _two_edits(w: str, code: str, e1: set[str], alpha: str) -> list[tuple[str, b
     return out
 
 
+def _within(w: str, c: str) -> bool:
+    """w's letters are all in c, in order."""
+    rest = iter(c)
+    return all(ch in rest for ch in w)
+
+
 @lru_cache(maxsize=4096)
 def _word_cands(w: str, code: str) -> tuple[str, ...]:
     freq = _freqs(code)
     alpha = _ALPHA[code].replace("'", "")
     e1 = _edits1(w, alpha)
-    # Rank by frequency, preferring what fast typing produces: same first letter,
-    # swapped neighbours, and one keystroke over two.
+    # Rank by frequency, preferring what fast typing produces: same first letter, a letter
+    # left out, swapped neighbours, a missing accent, and one keystroke over two.
     swaps = {w[:i] + w[i + 1] + w[i] + w[i + 2:] for i in range(len(w) - 1)}
     scored = {}
     # A long word one keystroke from a real word almost always meant it, even a
-    # rarer one ("indistiguishable" -> indistinguishable).
+    # rarer one ("indistiguishable" -> indistinguishable). So did a word with a letter or
+    # an accent missing, or two swapped ("invoce" -> invoice, not the more common invite).
     floor = 3.3 if len(w) < 9 else 2.5
+    plain = _norm(w)
     for c in e1:
         z = freq.get(c, 0)
-        if z >= floor:
-            scored[c] = z + (c[0] == w[0]) * 1.0 + (c in swaps) * 0.5
+        typical = (len(c) > len(w)) * 0.5 + (c in swaps or _norm(c) == plain) * 1.0
+        if z >= (min(floor, 3.0) if typical else floor):
+            scored[c] = z + (c[0] == w[0]) * 1.0 + typical
     best2 = None
     if 4 <= len(w) <= 8:  # two keystrokes away ("reely" -> really), same first letter only
         for c, same_letters in _two_edits(w, code, e1, alpha):
             if c not in scored:
-                scored[c] = freq[c] - 0.5 + same_letters * 1.0  # same letters, shuffled
+                # same letters, shuffled, or two left out ("rlly" -> really)
+                scored[c] = freq[c] - 0.5 + same_letters * 1.0 + (len(c) == len(w) + 2 and _within(w, c)) * 0.5
                 if best2 is None or (scored[c], c) > (scored[best2], best2):
                     best2 = c
     if not scored and len(w) >= 7:  # long words with the vowels wrong ("compatance" -> competence)
@@ -683,6 +693,10 @@ def _word_cands(w: str, code: str) -> tuple[str, ...]:
     keep = [c for z, c in cands if z >= top - 2.5][:3]
     if best2 and best2 not in keep:  # always offer the strongest two-keystroke fix ("wath" -> what)
         keep = keep[:2] + [best2]
+    for i in range(len(keep)):  # of two spellings an accent apart, the usual one first
+        for j in range(i + 1, len(keep)):
+            if _norm(keep[i]) == _norm(keep[j]) and freq[keep[j]] > freq[keep[i]]:
+                keep[i], keep[j] = keep[j], keep[i]
     return tuple(_DISPLAY.get((code, c), c) for c in keep)
 
 
@@ -697,6 +711,11 @@ def typo_hints(text: str, lang: str | None) -> list[tuple[str, list[str]]]:
     for m in re.finditer(r"[^\W\d_]+(?:'[^\W\d_]+)?", text):
         raw = m.group(0)
         w = raw.lower()
+        # French "l'ecole" is two words and the list has them apart: check the one after the
+        # apostrophe ("ecole"), or the whole thing reads as a typo of "locale".
+        if code == "fr" and "'" in w and w not in freq:
+            raw = raw[raw.index("'") + 1 :]
+            w = raw.lower()
         if len(w) < 3 or w in _SLANG or (raw[0].isupper() and m.start() > 0):
             continue  # short words, slang, and capitalized names are left to the model
         if freq.get(w, 0.0) >= 2.8:
