@@ -78,15 +78,15 @@ DMG the way the updater does and publishes it. The in-app updater needs the
 ## Paused work
 
 - LoRA fine-tune, paused by the user: `make train` (about 75 minutes, no
-  resume), then `finetune/eval_valid.py` (prompt-only baseline F1 0.829; Formal alone 0.72 to 0.75, where near-ties
-  decide) and
-  `make eval`. Copy the adapter to `engine/adapter/` only if it beats the
+  resume), then `finetune/eval_valid.py` (prompt-only baseline F1 0.829;
+  Formal alone moves between 0.72 and 0.75 on near-ties) and `make eval`. Copy the adapter to `engine/adapter/` only if it beats the
   baseline on every check. `finetune/adapter` (gitignored) holds the
   step-100 checkpoint from the first run, with its log in
   `finetune/train-step100.log`; `make train` overwrites it.
 - Known model limits: real-word errors ("form" for "from", "peor"/"pero"),
   Spanish tense ("ayer yo voy"), and occasional extra small words the drift
   check ignores ("that is this good"). Three-letter typos get no hint and
-  can turn into another word ("wor" -> "home"). It also misses dropped 3-letter words
+  can turn into another word ("wor" -> "home"). It also misses dropped
+  3-letter words
   ("cal mom" -> "mom"); counting those was tried and undid more fixes
   ("buy" -> "bought") than it saved.
