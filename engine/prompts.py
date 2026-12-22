@@ -387,6 +387,43 @@ def strip_inverted(out: str, src: str) -> str:
     return re.sub(r"^\s+", "", out)
 
 
+_NOTE = (r"\s*\((?:or\b|alternatively\b|[^()]*\b(?:typo|I'll|I will|keep it|original|corrected|translation|note)\b)"
+         r"[^()]*\)\s*$")
+
+
+def has_note(out: str, src: str) -> bool:
+    """The model opened a bracket the writer didn't: a comment on the text, not part of it."""
+    return "(" in out and "(" not in src
+
+
+def same_words(src: str, out: str) -> bool:
+    """Nothing changed but capitals, accents and punctuation."""
+    a, b = ([_norm(w.replace("'", "")) for w in re.findall(r"[\wÀ-ÿ']+", t)] for t in (src, out))
+    return a == b
+
+
+def clean(out: str, src: str) -> str:
+    """The model's output without the notes it sometimes adds, and with units it changed put back."""
+    out = strip_inverted(out.strip(), src)
+    # "(This seems like a typo; I'll keep it.)", which can run on to the end
+    if has_note(out, src):
+        out = out.split("(", 1)[0].rstrip()
+    elif not re.search(_NOTE, src, flags=re.I):  # the writer's own "at 6 (or 7)" isn't one
+        out = re.sub(_NOTE, "", out, flags=re.I)
+    if not out:
+        return src
+
+    # A number the model gave a unit it never had ("100h" -> "100%"): put the original back,
+    # unless it's still there ("100 percent sure, 100x better" -> "100% sure, 100x better").
+    def unit(m: re.Match) -> str:
+        if m.group(0) in src:
+            return m.group(0)
+        origs = [o for o in re.findall(rf"(?<![\w.]){m.group(1)}[^\W\d_]+", src) if o not in out]
+        return origs[0] if origs else m.group(0)
+
+    return re.sub(r"(?<![\w.])(\d+)[%$€£]", unit, out)
+
+
 # words that legitimately appear when abbreviations are written out (asap, cuz, xq, stp, ...)
 _EXPANSIONS = {
     "soon", "possible", "because", "tomorrow", "tonight", "you", "your", "you're", "please", "thanks",
@@ -408,26 +445,51 @@ def _norm(w: str) -> str:
 
 _PERSON = [  # pronoun groups; a change between groups flips who is speaking or addressed
     {"i", "me", "my", "mine", "myself", "yo", "mi", "mí", "conmigo", "je", "j", "moi", "mon", "ma", "mes"},
-    {"you", "your", "yours", "u", "ur", "tu", "tú", "te", "ti", "contigo", "toi", "ton", "ta", "tes"},
+    {"you", "your", "yours", "u", "ur", "tu", "tú", "te", "ti", "contigo", "toi", "ton", "ta", "tes",
+     "vous", "votre", "vos"},
 ]
 _PERSON_N = [{_norm(x) for x in g} for g in _PERSON]
+
+
+def _persons(text: str) -> set[str]:
+    ws = {_norm(w) for w in re.findall(r"[\wÀ-ÿ]+", text)}
+    # Spanish attached pronouns: mandarme, avisame, dime, decirte
+    for w in list(ws):
+        if len(w) > 4 and w.endswith(("rme", "ame", "eme", "ime")):
+            ws.add("me")
+        if len(w) > 4 and w.endswith(("rte", "ete")):
+            ws.add("te")
+    # French "tu m'aides", "je t'envoie"; not the t of "don't"
+    ws.update(m + "e" for m in re.findall(r"(?<![\w'’])([mt])['’](?=\w)", text.lower()))
+    return ws
 
 
 def person_changed(src: str, out: str) -> bool:
     """True if a speaker/addressee pronoun group appears in only one of the two texts,
     or the 'me' words became 'te' words (e.g. "me mandas" -> "te mando")."""
-    def groups(t):
-        ws = {_norm(w) for w in re.findall(r"[\wÀ-ÿ]+", t)}
-        # Spanish attached pronouns: mandarme, avisame, dime, decirte
-        for w in list(ws):
-            if len(w) > 4 and w.endswith(("rme", "ame", "eme", "ime")):
-                ws.add("me")
-            if len(w) > 4 and w.endswith(("rte", "ete")):
-                ws.add("te")
-        return [bool(ws & g) for g in _PERSON_N]
-    (s_me, s_you), (o_me, o_you) = groups(src), groups(out)
+    (s_me, s_you), (o_me, o_you) = ([bool(_persons(t) & g) for g in _PERSON_N] for t in (src, out))
     # a swap, not a removal: "me mandas" -> "te mando" counts; dropping "yo" in Spanish doesn't
     return (s_me and not s_you and o_you and not o_me) or (s_you and not s_me and o_me and not o_you)
+
+
+def _says(word: str) -> set[str]:
+    """The pronouns a typed word is or starts with: "me", "j'ai", "m'aides"."""
+    n = _norm(word).replace("’", "'")
+    head, elided, _ = n.partition("'")
+    return {n, head + "e" if elided and head in ("m", "t") else head}
+
+
+def person_words(src: str, out: str) -> list[str]:
+    """The words of src that say who something is for or whose it is, where out no longer
+    says it ("me debes una comida" -> "Debes una comida": ["me"])."""
+    o = _persons(out)
+    return [w for w in re.findall(r"[\wÀ-ÿ'’]+", src) if any(_says(w) & g and not o & g for g in _PERSON_N)]
+
+
+def person_dropped(src: str, out: str) -> bool:
+    """True if a person went missing. Spanish leaves out "yo" and "tú" all the time, so those
+    don't count."""
+    return any(_norm(w) not in ("yo", "tu") for w in person_words(src, out))
 
 
 def content_words(text: str) -> list[str]:

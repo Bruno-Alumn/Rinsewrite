@@ -32,6 +32,7 @@ STEP = 512  # most tokens of a prompt per pass
 # instructions and examples, never anything you typed. An empty RINSEWRITE_CACHE turns it off.
 CACHE_DIR = os.environ.get("RINSEWRITE_CACHE", os.path.expanduser("~/Library/Caches/Rinsewrite"))
 CACHED_PROMPTS = 4
+NOTE = 24  # tokens a "(This seems like a typo.)" may take
 
 
 def model_path() -> str:
@@ -85,6 +86,7 @@ class Engine:
         self.stop_ids = {ids("<|im_end|>"), ids("</think>"), ids("<|endoftext|>")}
         # "</text" token sequence — closing tag of the corrected text
         self.close_seq = self._encode(prompts.STOP)[:-1]
+        self.bracket_ids = {i for t, i in self.tok.get_vocab().items() if "(" in t}
         self.adapter = adapter
         self.model = model
         self.lm = model.language_model.model
@@ -197,6 +199,7 @@ class Engine:
             # "```ls```" opens and closes on its own line; the lines after it aren't code
             in_code ^= fence and "```" not in parts[i].lstrip().lstrip("`")
         r.pop("ids", None)
+        r.pop("note", None)
         r["text"] = "".join(parts)
         r["ms"] = round((time.time() - t0) * 1000)
         r["grammar_step"], r["humanize_step"] = prompts.split_mode(level)
@@ -246,7 +249,7 @@ class Engine:
     @staticmethod
     def _drift(src: str, out: str, lang: str | None = None) -> int:
         d = (len(prompts.novel_words(src, out)) + len(prompts.dropped_words(src, out))
-             + 2 * prompts.person_changed(src, out))
+             + 2 * (prompts.person_changed(src, out) or prompts.person_dropped(src, out)))
         d += sum(1 for c in "%$€£#@" if c in out and c not in src)  # "100h" -> "100%"
         d += 2 * len(prompts.novel_numbers(src, out)) + 3 * keep.lost(src, out)
         n_src, n_out = len(src.split()), len(out.split())
@@ -259,53 +262,69 @@ class Engine:
         return d
 
     def _guarded(self, text: str, level: int, lang: str | None) -> dict:
-        """If the result invents words or flips who's speaking, retry pinned to the input's words."""
+        """If the result invents words, flips who's speaking or leaves them out, retry pinned to
+        the input's words."""
+        def drift(r: dict) -> int:
+            # A long note means the model didn't know what it was reading. Trust nothing from
+            # that attempt but capitals, accents and punctuation.
+            unsure = r.get("note") and not prompts.same_words(text, r["text"])
+            return self._drift(text, r["text"], lang) + 10 * bool(unsure)
+
+        def person_off(r: dict) -> bool:
+            return prompts.person_changed(text, r["text"]) or prompts.person_dropped(text, r["text"])
+
+        def missing(r: dict) -> list[str]:
+            words = prompts.dropped_words(text, r["text"])
+            return list(dict.fromkeys(words + (prompts.person_words(text, r["text"]) if person_off(r) else [])))
+
         r = self._correct_one(text, level, lang)
-        d = self._drift(text, r["text"], lang)
+        d = drift(r)
         g, h = prompts.split_mode(level)
-        flipped = prompts.person_changed(text, r["text"])
         # Casual humanize may rephrase freely and polished/formal may reword a little;
         # all modes are guarded against flipping who's speaking.
         allowed = (1 if h == 2 else 0) + (1 if g >= 3 else 0)
         # A skipped word is lost meaning even within the allowance; anything else within it is fine.
-        if not flipped and d <= allowed and not prompts.dropped_words(text, r["text"]):
+        if not person_off(r) and d <= allowed and not prompts.dropped_words(text, r["text"]):
             return r
         best, best_d, tokens = r, d, r["tokens"]
-        # Only skipped a word or two: ask again for those words alone, which keeps the
-        # spelling fixes a blanket copy bias would undo.
-        dropped = list(dict.fromkeys(prompts.dropped_words(text, r["text"])))
-        if dropped and not flipped and not prompts.novel_words(text, r["text"]):
+        # Only skipped a word or two, or a "me" or "te": ask again for those words alone, which
+        # keeps the spelling fixes a blanket copy bias would undo.
+        wanted = missing(r)
+        if wanted and not prompts.novel_words(text, r["text"]):
             for round_ in range(2):  # a second, stronger round if a word is still missing
-                r1 = self._correct_one(text, level, lang, keep=dropped, keep_bias=KEEP_BIAS * (1 + 0.75 * round_),
+                r1 = self._correct_one(text, level, lang, keep=wanted, keep_bias=KEEP_BIAS * (1 + 0.75 * round_),
                                        last=best)
                 tokens += r1["tokens"]
-                d1 = self._drift(text, r1["text"], lang)
+                d1 = drift(r1)
                 if d1 < best_d:
                     best, best_d = r1, d1
                     best["fallback"] = "keep_words"
-                still = prompts.dropped_words(text, r1["text"])
+                still = missing(r1)
                 if not still or prompts.novel_words(text, r1["text"]):
                     break
-                dropped = list(dict.fromkeys(dropped + still))
-        for b in GUARD_BIAS if best_d > allowed else ():
+                wanted = list(dict.fromkeys(wanted + still))
+        # The wrong person can be within the allowance (Casual with Polished or Formal); it still gets a retry.
+        for b in GUARD_BIAS if best_d > allowed or person_off(best) else ():
             r2 = self._correct_one(text, level, lang, bias=b, last=best)
             tokens += r2["tokens"]
-            d2 = self._drift(text, r2["text"], lang)
+            d2 = drift(r2)
             if d2 < best_d:
                 best, best_d = r2, d2
                 best["fallback"] = f"copy_guard_{b:g}"
             if best_d == 0:
                 break
-        if best_d > allowed + 3 and h:  # still clearly wrong: try without humanizing
+        flipped = prompts.person_changed(text, best["text"])
+        if (best_d > allowed + 3 or flipped) and h:  # still clearly wrong: try without humanizing
             r3 = self._correct_one(text, g * prompts.H, lang)
             tokens += r3["tokens"]
-            d3 = self._drift(text, r3["text"], lang)
+            d3 = drift(r3)
             if d3 < best_d:
                 best, best_d = r3, d3
                 best["fallback"] = "humanize_off"
         content = prompts.content_words(text)
-        if best_d >= 10 or (content and len(prompts.dropped_words(text, best["text"])) == len(content)):
-            # translated, rambling or nothing left of it every time: leave the text alone
+        if (best_d >= 10 or prompts.person_changed(text, best["text"])
+                or (content and len(prompts.dropped_words(text, best["text"])) == len(content))):
+            # translated, rambling, the wrong person or nothing left of it every time: leave the text alone
             best = {"text": text, "fallback": "unchanged"}
         best["tokens"] = tokens
         return best
@@ -331,10 +350,13 @@ class Engine:
         guess = (last or {}).get("ids") or self._encode(draft.guess(core, lang, g, hints) + "\n")
         out = self._decode(self._encode(prompts.suffix(core, lang, hints)), guess, copy.deepcopy(self._prefix_for(level)),
                            max_new=int(len(self._encode(core)) * 1.6) + 32,
-                           anchors=self._keep_anchors(core, keep) if keep else [])
-        result = self._clean(self.tok.decode(out, skip_special_tokens=True), core)
+                           anchors=self._keep_anchors(core, keep) if keep else [],
+                           stop=() if "(" in core else self.bracket_ids)
+        written = self.tok.decode(out, skip_special_tokens=True)
         ids = out[: -len(self.close_seq)] if self._done(out) else out
-        return {"text": lead + result + trail, "tokens": len(out), "ids": ids}
+        # A note still going after NOTE tokens: the model is discussing the text, not correcting it.
+        return {"text": lead + self._clean(written, core) + trail, "tokens": len(out), "ids": ids,
+                "note": prompts.has_note(written, core) and not self._done(out)}
 
     def _bias_for(self, core: str, hints: list, copy_bias: float, keep: list[str] | None, keep_bias: float):
         """Nudges added to the model's scores, or None. Copy bias: toward tokens already in the
@@ -371,10 +393,11 @@ class Engine:
             logits = logits + self._bias
         return mx.argmax(logits, axis=-1).tolist()
 
-    def _decode(self, block: list[int], guess: list[int], cache, max_new: int, anchors: list) -> list[int]:
+    def _decode(self, block: list[int], guess: list[int], cache, max_new: int, anchors: list, stop=()) -> list[int]:
         """The model's most likely text after `block`, the rest of the prompt. Every pass also
         checks the next part of the guess (draft.py); what the model doesn't agree with is
-        rolled back, so the result is the same as writing one token at a time."""
+        rolled back, so the result is the same as writing one token at a time. A token in
+        `stop` opens a note, which gets NOTE more tokens to end; some run on for seconds."""
         for c in cache:
             if isinstance(c, ArraysCache):
                 c._tf_record = True  # let the conv patch keep inputs for _rewind
@@ -398,6 +421,8 @@ class Engine:
                 out.append(y)
                 if self._done(out):
                     return out
+                if y in stop:
+                    max_new, stop = min(max_new, len(out) + NOTE), ()
                 if n == len(sent) or sent[n] != y:
                     break
             self._rewind(cache, len(block) + len(sent), len(block) + n)
@@ -406,22 +431,30 @@ class Engine:
 
     @staticmethod
     def _keep_anchors(core: str, keep: list[str]) -> list[list]:
-        """For each dropped word: the two input words before it, and the word itself."""
+        """For each dropped word: the two input words before it, and the word itself. The
+        first word of all has none before it."""
         words = re.findall(r"[\wÀ-ÿ']+", core)
         wanted = {w.lower() for w in keep}
         return [[[prompts._norm(x) for x in words[i - 2 : i]], w, False]
-                for i, w in enumerate(words) if i >= 2 and w.lower() in wanted]
+                for i, w in enumerate(words) if i != 1 and w.lower() in wanted]
 
     def _reinsert(self, out: list[int], y: int, anchors: list) -> int:
         """Put a dropped word back where it was: when the output's last two words match the
         two input words before it and the model starts a different word, start that one."""
         piece = self.tok.decode([y])
+        if not out:  # the first word: "me debes una comida" came back as "Debes una comida"
+            for a in anchors:
+                if not a[0] and not a[2]:
+                    a[2] = True
+                    if not prompts._norm(a[1]).startswith(prompts._norm(piece.strip()) or " "):
+                        return self._encode(a[1] if piece[:1].islower() else a[1][:1].upper() + a[1][1:])[0]
+            return y
         if not piece.startswith(" "):
             return y
         tail = [prompts._norm(w) for w in re.findall(r"[\wÀ-ÿ']+", self.tok.decode(out))[-2:]]
         for a in anchors:
             before, word, used = a
-            if used or len(tail) < 2:
+            if used or not before or len(tail) < 2:
                 continue
             if all(SequenceMatcher(None, t, b).ratio() >= 0.6 for t, b in zip(tail, before)):
                 a[2] = True
@@ -454,22 +487,7 @@ class Engine:
 
     @staticmethod
     def _clean(out: str, src: str) -> str:
-        out = out.split("</text", 1)[0]
-        out = out.replace("<think>", "").replace("</think>", "").strip()
-        out = prompts.strip_inverted(out, src)
-        # drop meta notes the model sometimes appends: "(This seems like a typo; I'll keep it.)"
-        note = r"\s*\((?:or\b|alternatively\b|[^()]*\b(?:typo|I'll|I will|keep it|original|corrected|translation|note)\b)[^()]*\)\s*$"
-        if not re.search(note, src, flags=re.I):  # the writer's own "at 6 (or 7)" isn't one
-            out = re.sub(note, "", out, flags=re.I)
-        if not out:
-            return src
-        # A number the model gave a unit it never had ("100h" -> "100%"): put the original back.
-        def unit(m: re.Match) -> str:
-            if m.group(0) in src:
-                return m.group(0)
-            orig = re.search(rf"(?<![\w.]){m.group(1)}[^\W\d_]+", src)
-            return orig.group(0) if orig else m.group(0)
-        return re.sub(r"(?<![\w.])(\d+)[%$€£]", unit, out)
+        return prompts.clean(out.split("</text", 1)[0].replace("<think>", "").replace("</think>", ""), src)
 
 
 def _patch_short_conv():

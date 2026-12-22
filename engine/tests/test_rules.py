@@ -212,6 +212,44 @@ class Drift(unittest.TestCase):
         self.assertIn("what", hints["wath"])
         self.assertIn("competence", hints["compatance"])
 
+    def test_who_is_speaking(self):
+        for src, out, flipped, lost in [
+            ("me avisas cuando llegues", "Te aviso cuando llegues.", True, ["me"]),
+            ("me debes una comida", "Debes una comida.", False, ["me"]),
+            ("je te dois 20 euros", "Je dois 20 euros.", False, ["te"]),
+            ("me puedes ayudar", "Puedes ayudarme?", False, []),
+            ("can u call me", "Can you call me?", False, []),
+            ("me and him was late", "He and I were late.", False, []),
+            ("tu m'aides samedi", "Tu aide samedi.", False, ["m'aides"]),
+            ("elle t'attend", "Elle attend.", False, ["t'attend"]),
+            ("t'as besoin de moi", "Tu as besoin de moi.", False, []),
+            ("i don't know", "I do not know.", False, []),
+            ("tu peux venir", "Vous pouvez venir.", False, []),
+        ]:
+            self.assertEqual(prompts.person_changed(src, out), flipped, src)
+            self.assertEqual(prompts.person_words(src, out), lost, src)
+            self.assertEqual(prompts.person_dropped(src, out), bool(lost), src)
+        # Spanish leaves "yo" out all the time
+        self.assertFalse(prompts.person_dropped("yo voy al cine", "Voy al cine."))
+
+    def test_clean(self):
+        for out, src, want in [
+            ("100% sure, 100x better.", "100 percent sure, 100x better", "100% sure, 100x better."),
+            ("I worked 100% this month.", "i worked 100h this month", "I worked 100h this month."),
+            ("It's 50% off.", "its 50% off", "It's 50% off."),
+            # the model's notes, closed or cut short; the writer's own brackets stay
+            ("Voy al super necesitas algo? (This seems like a typo or incomplete sentence; I'll keep",
+             "voy al super necesitas algo", "Voy al super necesitas algo?"),
+            ("Ok. (This seems like a typo; I'll keep it.)", "ok", "Ok."),
+            ("See you at 6 (or 7).", "see u at 6 (or 7)", "See you at 6 (or 7)."),
+            ("¿Vienes?", "vienes?", "Vienes?"),
+        ]:
+            self.assertEqual(prompts.clean(out, src), want)
+        self.assertTrue(prompts.has_note("Ok. (This seems", "ok"))
+        self.assertFalse(prompts.has_note("At 6 (or 7).", "at 6 (or 7)"))
+        self.assertTrue(prompts.same_words("voy al super, necesitas algo", "Voy al súper. Necesitas algo?"))
+        self.assertFalse(prompts.same_words("voy al super", "Voy a super"))
+
 
 if __name__ == "__main__":
     unittest.main()
