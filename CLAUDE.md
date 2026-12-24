@@ -27,11 +27,12 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
 
 - `make install`: build, sign, replace /Applications/Rinsewrite.app, open it.
 - `make test`: Swift unit tests, the engine's rule tests and a launch check.
-- `make eval`: typo, language, drift and keep evals (needs the engine
+- `make eval`: typo, language, drift, keep and meaning evals (needs the engine
   installed). Baselines: typo word accuracy 0.919, Spanish drift 2/75,
   English 0/20, French 0/10, language problems 0/330, keep 0/285 lost.
   Look at the keep eval's unchanged results too (`-v`, about 8): a broken
   check makes the engine leave text alone, which counts as nothing lost.
+  Meaning: 220/228 and 195/204 right (1.1.0 had 159 and 156).
 - `make engine`: Python venv with MLX in
   `~/Library/Application Support/Rinsewrite/venv`, plus the model. Only
   `mlx-vlm` is pinned, so a new install can get a newer MLX than this Mac has;
@@ -78,15 +79,19 @@ DMG the way the updater does and publishes it. The in-app updater needs the
 ## Paused work
 
 - LoRA fine-tune, paused by the user: `make train` (about 75 minutes, no
-  resume), then `finetune/eval_valid.py` (prompt-only baseline F1 0.829;
-  Formal alone moves between 0.72 and 0.75 on near-ties) and `make eval`. Copy the adapter to `engine/adapter/` only if it beats the
-  baseline on every check. `finetune/adapter` (gitignored) holds the
-  step-100 checkpoint from the first run, with its log in
-  `finetune/train-step100.log`; `make train` overwrites it.
+  resume), then `finetune/eval_valid.py` (prompt-only baseline F1 0.840;
+  Formal alone moves between 0.72 and 0.75 on near-ties) and `make eval`.
+  Copy the adapter to `engine/adapter/` only if it beats the baseline on
+  every check. `finetune/adapter` (gitignored) holds the step-100 checkpoint
+  from the first run, with its log in `finetune/train-step100.log`;
+  `make train` overwrites it.
 - Known model limits: real-word errors ("form" for "from", "peor"/"pero"),
-  Spanish tense ("ayer yo voy"), and occasional extra small words the drift
-  check ignores ("that is this good"). Three-letter typos get no hint and
-  can turn into another word ("wor" -> "home"). It also misses dropped
-  3-letter words
-  ("cal mom" -> "mom"); counting those was tried and undid more fixes
-  ("buy" -> "bought") than it saved.
+  Spanish tense and person ("ayer yo voy", "que me llame" -> "que me
+  llamaré"), and occasional extra small words the drift check ignores ("that
+  is this good"). It misses dropped 3-letter words ("cal mom" -> "mom");
+  counting those was tried and undid more fixes ("buy" -> "bought") than it
+  saved.
+- `prompts.settle` corrects text without the model, so it may only hold what
+  is certain. Before adding to it, run it over the clean sentences in
+  `finetune/data` and the word lists: "tanné" and "lavant" looked like missing
+  apostrophes too.

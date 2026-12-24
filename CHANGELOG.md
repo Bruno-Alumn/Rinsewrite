@@ -3,6 +3,28 @@
 What changed for people using Rinsewrite. The full list of pull requests is
 on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
+## 1.1.1
+
+Better corrections
+
+- A "not" no longer gets lost: "jai pas compris" could come back as "J'ai
+  compris". When a result says the opposite of what you typed, Rinsewrite
+  tries again, and leaves your text alone if that doesn't help.
+- "could of told me" no longer turns into "could have told you".
+- French typed without apostrophes is understood: "tu mas pas repondu",
+  "tu peu macheter du pain", "je tapelle".
+- Short French messages no longer come back half in Spanish.
+- Spanish the way people text it ("te keremos mucho"), and words that sound
+  alike ("haber si nos vemos", "se me callo el celular").
+- Abbreviations like "tysm", "hbu" and "nvm" aren't taken for typos.
+- More short typos are fixed ("wor" becomes "work").
+
+Also
+
+- When the engine doesn't finish loading, the menu says so and offers
+  Try Again, instead of showing "Loading…" for good.
+- Rinsing is off in Warp, Tabby, Rio and Otty, as in other terminals.
+
 ## 1.1.0
 
 New
