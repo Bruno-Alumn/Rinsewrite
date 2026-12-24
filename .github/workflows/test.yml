@@ -15,8 +15,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  unit:
-    name: Unit tests
+  # One job, because GitHub is often out of Macs: a job that gets none within
+  # 15 minutes is cancelled, and two at once are twice as likely to be.
+  app:
+    name: App
     runs-on: macos-15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -25,14 +27,9 @@ jobs:
       - name: Unit tests
         run: swift test -Xswiftc -warnings-as-errors
 
-  app:
-    name: App bundle and launch check
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
       # Also checks that the bundle has every file the engine imports.
       - name: Build app bundle
+        if: success() || failure()
         run: make bundle
 
       # Launch the built app, interface and all, and fail on runaway CPU or
@@ -78,14 +75,13 @@ jobs:
   # The status check branch protection requires. It runs even when a job
   # above fails, and passes only if all of them did.
   test:
-    needs: [unit, app, engine, credits]
+    needs: [app, engine, credits]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: All jobs passed
         run: |
-          echo "unit: ${{ needs.unit.result }}, app: ${{ needs.app.result }}, engine: ${{ needs.engine.result }}, credits: ${{ needs.credits.result }}"
-          test "${{ needs.unit.result }}" = success
+          echo "app: ${{ needs.app.result }}, engine: ${{ needs.engine.result }}, credits: ${{ needs.credits.result }}"
           test "${{ needs.app.result }}" = success
           test "${{ needs.engine.result }}" = success
           test "${{ needs.credits.result }}" = success -o "${{ needs.credits.result }}" = skipped
