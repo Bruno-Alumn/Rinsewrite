@@ -3,7 +3,7 @@
 What changed for people using Rinsewrite. The full list of pull requests is
 on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
-## Unreleased
+## 1.1.2
 
 Better Spanish
 
