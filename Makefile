@@ -5,7 +5,7 @@ BUNDLE := dist/$(NAME).app
 VERSION := $(shell /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resources/Info.plist)
 ZIP := dist/$(NAME)-$(VERSION).zip
 DMG := dist/$(NAME)-$(VERSION).dmg
-ENGINE_FILES := engine/main.py engine/engine.py engine/prompts.py engine/draft.py engine/keep.py engine/requirements.txt engine/words_en.tsv engine/words_es.tsv engine/words_fr.tsv
+ENGINE_FILES := engine/main.py engine/engine.py engine/prompts.py engine/draft.py engine/keep.py engine/requirements.txt engine/words_en.tsv engine/words_es.tsv engine/words_fr.tsv engine/whole_fr.txt
 SDK_VERSION := $(shell xcrun --sdk macosx --show-sdk-version)
 VENV := $(HOME)/Library/Application Support/Rinsewrite/venv/bin/python
 # How builds are signed (see docs/RELEASING.md): the maintainer's Developer

@@ -662,16 +662,35 @@ def _contraction(w: str) -> str | None:
         return _CONTRACTED[w]
     freq = _freqs("fr")
     m = re.match(r"(qu|[jtmldsn])([aeiouyhàâéèêëîïôûœ][^\W\d_]{2,})$", w)
-    if not m or w in freq or w.startswith("tanné"):
+    if not m or w in freq or w in _whole_words() or _norm(w) in _unaccented("fr"):  # "metre" lacks an accent
         return None
     rest = m.group(2)
-    if freq.get(rest, 0.0) < 3.5:  # misspelled as well: an accent or one of two double letters missing
-        near = [c for c in _edits1(rest, _ALPHA["fr"].replace("'", ""))
-                if freq.get(c, 0.0) >= 4.0 and (_norm(c) == _norm(rest) or _undoubled(c) == _undoubled(rest))]
-        if not near:
-            return None
-        rest = max(near, key=freq.get)
-    return f"{m.group(1)}'{rest}"
+    # Misspelled as well: an accent or one of two double letters missing. Never fewer than typed.
+    near = [c for c in _edits1(rest, _ALPHA["fr"].replace("'", ""))
+            if freq.get(c, 0.0) >= 3.5 and len(c) >= len(rest) and _marks(c) >= _marks(rest)
+            and (_norm(c) == _norm(rest) or _undoubled(c) == _undoubled(rest))]
+    best = max([rest, *near], key=lambda c: freq.get(c, 0.0) + (c == rest))  # "jutilise" isn't "j'utilisé"
+    return f"{m.group(1)}'{best}" if freq.get(best, 0.0) >= 3.5 else None
+
+
+def _marks(w: str) -> int:
+    return len(unicodedata.normalize("NFD", w)) - len(w)
+
+
+@lru_cache(maxsize=None)
+def _unaccented(code: str) -> frozenset[str]:
+    """The words that have an accent, without it."""
+    return frozenset(_norm(w) for w, z in _freqs(code).items() if z >= 3.0 and _norm(w) != w)
+
+
+@lru_cache(maxsize=None)
+def _whole_words() -> frozenset[str]:
+    """Real words and names that look like a missing apostrophe: "sélecteur", "nautisme"."""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "whole_fr.txt"), encoding="utf-8") as f:
+            return frozenset(f.read().split())
+    except FileNotFoundError:
+        return frozenset()
 
 
 def _undoubled(w: str) -> str:
@@ -681,10 +700,16 @@ def _undoubled(w: str) -> str:
 _BY_SOUND = {"aki", "weno", "wena", "wenas", "kon", "koi", "kel", "kelle", "kels"}  # the lists have these, but nobody means them
 
 
+# Rare or foreign words that are meant that way: squatters, kids, kites, a dragon, a bank.
+_WITH_K = re.compile(r"(?:okup\w+|pekes?|komodo|kana|kanto|bbk|kite\w*|hike|hake|kayo|kap|koma|kobra|khat|klara)$")
+
+
 def _respelled(w: str, code: str) -> str | None:
     """Texting spellings, by sound: "keremos" -> queremos, "wapa" -> guapa, "koi" -> quoi."""
     freq = _freqs(code)
     if code == "en" or not re.search("[kwx]" if code == "es" else "k", w) or w in freq and w not in _BY_SOUND:
+        return None
+    if _WITH_K.match(w) or code == "fr" and w in _whole_words():
         return None
     k = re.sub(r"k(?=[eiéíèê])" if code == "es" else r"k(?=[eiéèê]|oi)", "qu", w)
     forms = {k.replace("k", "c"), w.replace("k", "c")}
@@ -747,7 +772,9 @@ def settle(text: str, lang: str | None) -> str:
 
     def word(m: re.Match) -> str:
         w = m.group(0)
-        if w[0].isupper() and m.start() > 0:  # a name
+        if w[0].isupper() and (m.start() > 0 or w.isupper() and not text.isupper()):  # a name, or "SEK"
+            return w
+        if w.lower() == "dune" and re.match(r"\s*(?:$|[^\w\s]|\d|(?:est|était|et)\b)", text[m.end() :]):  # the film
             return w
         if w.lower() in _NOUNS and (_ARTICLE.search(text[: m.start()]) or re.match(r"\s+d(?:e|u|es)\b", text[m.end() :])):
             return w
