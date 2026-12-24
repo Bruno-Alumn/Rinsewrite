@@ -19,6 +19,7 @@ import draft
 import keep
 import mlx_vlm
 import prompts
+import verbs
 from mlx_vlm.models.cache import ArraysCache, KVCache, RotatingKVCache
 
 REPO = "LiquidAI/LFM3-1.7B-MLX-4bit"
@@ -233,7 +234,7 @@ class Engine:
     def _correct_safe(self, text: str, level: int, lang: str | None) -> dict:
         """Correct one line; never return a translation. Retries with Humanize off, then gives up."""
         if prompts.split_mode(level)[0] >= 1:  # Minimal keeps missing apostrophes
-            text = prompts.settle(text, lang)
+            text = verbs.settle(prompts.settle(text, lang), lang)
         r = self._guarded(text, level, lang)
         if r.get("fallback") == "unchanged":
             return r  # the guard already tried humanize-off and rejected it
@@ -361,7 +362,8 @@ class Engine:
         written = self.tok.decode(out, skip_special_tokens=True)
         ids = out[: -len(self.close_seq)] if self._done(out) else out
         # A note still going after NOTE tokens: the model is discussing the text, not correcting it.
-        return {"text": lead + self._clean(written, core) + trail, "tokens": len(out), "ids": ids,
+        fixed = verbs.as_typed(core, self._clean(written, core), lang, formal=g >= 4)
+        return {"text": lead + fixed + trail, "tokens": len(out), "ids": ids,
                 "note": prompts.has_note(written, core) and not self._done(out)}
 
     def _bias_for(self, core: str, hints: list, copy_bias: float, keep: list[str] | None, keep_bias: float):

@@ -528,7 +528,10 @@ def _says(word: str) -> set[str]:
     """The pronouns a typed word is or starts with: "me", "j'ai", "m'aides"."""
     n = _norm(word).replace("’", "'")
     head, elided, _ = n.partition("'")
-    return {n, head + "e" if elided and head in ("m", "t") else head}
+    says = {n, head + "e" if elided and head in ("m", "t") else head}
+    if len(n) >= 6 and n.endswith(("ame", "eme", "ime", "rme", "rte")) and _freqs("es").get(n[:-2], 0.0) >= 3.5:
+        says.add(n[-2:])  # "guardame", "llamarte"
+    return says
 
 
 def person_words(src: str, out: str) -> list[str]:
@@ -741,6 +744,20 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"se (me|te|le|nos|les) callo", r"se \1 cayó"),
         (r"se callo(?= (?:del?|al) (?:la |una |un )?(?:bici\w*|moto|cama|escaleras?|silla|[aá]rbol|caballo|techo|suelo|piso|agua|mar|mesa))",
          "se cayó"),
+        (r"ya vistes", "ya viste"),
+        (r"hiba(s|n|mos)?", r"iba\1"),
+        (r"(?<!\bel )iva(s|n|mos)? a(?= \w+r\b)", r"iba\1 a"),
+        (r"(que|q|ojal[aá]|qui[sz][aá]s?) valla(s|n|mos)?", r"\1 vaya\2"),
+        (r"(que|q|ojal[aá]|qui[sz][aá]s?|(?:no se|no s[eé]) si) halla(s|n|mos)?", r"\1 haya\2"),
+        (r"(he|has|ha|hemos|han|hab[ií]as?|hab[ií]an) echo", r"\1 hecho"),
+        (r"hecho de menos", "echo de menos"),
+        (r"por (?:hay|ay)(?=\s*(?:$|[.,!?;]|a las?\b|anda))", "por ahí"),
+        (r"aver", "a ver"),
+        (r"a?beces", "a veces"),
+        (r"enserio", "en serio"),
+        (r"osea", "o sea"),
+        (r"porfavor", "por favor"),
+        (r"nose(?= (?:que|q|qu[eé]|si|d[oó]nde|c[oó]mo|cu[aá]ndo|por|nada)\b)", "no sé"),
     ],
     "fr": [
         (r"(on|il|elle) ce(?= (?:voit|verra|retrouve|capte|fait|rejoint|parle|dit|tient|rappelle|appelle|met|prend|croise|donne|passe)\b)",

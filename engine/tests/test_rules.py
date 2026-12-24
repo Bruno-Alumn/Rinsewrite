@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import draft
 import keep
 import prompts
+import verbs
 
 
 class Guess(unittest.TestCase):
@@ -292,6 +293,55 @@ class Drift(unittest.TestCase):
             (None, "tu mas pas repondu", None),
         ]:
             self.assertEqual(prompts.settle(text, lang), want or text)
+
+    def test_spanish_verbs_stay_as_typed(self):
+        for src, out, want in [  # None: the model's change stands
+            ("ya vistes el video que te mande", "Ya viste el video que te manda", "Ya viste el video que te mande"),
+            ("tu crees que llueva hoy", "Tú cree que llueva hoy", "Tú crees que llueva hoy"),
+            ("ya esta la comida vengan", "Ya está la comida, vienen", "Ya está la comida, vengan"),
+            ("oigan les aviso que", "Oigan los avisos que", "Oigan les aviso que"),
+            ("dile q me llame", "Dile que me llamaré", "Dile que me llame"),
+            ("has visto el partido", "Ha visto el partido", "Has visto el partido"),
+            ("yo mande el correo", "Yo mando el correo", "Yo mande el correo"),
+            ("deje las llaves en la mesa", "Déjale las llaves en la mesa", "Deje las llaves en la mesa"),
+            ("le pregunte a la vecina", "Pregúntale a la vecina", "Le pregunte a la vecina"),
+            ("tomate la pastilla", "Tomé la pastilla", "Tomate la pastilla"),
+            ("me dejas en la esquina porfa", "Dejas en la esquina por favor", "Me dejas en la esquina por favor"),
+            ("hoy le dije a mi suegra", "Hoy dije a mi suegra", "Hoy le dije a mi suegra"),
+            ("me me gusta", "Me gusta", None), ("ya me voy a irme", "Ya voy a irme", None),
+            ("me puedes ayudar", "Puedes ayudarme", None), ("da me eso", "Dame eso", None),
+            ("los chavos de la oficina quiere ir", "Los chavos de la oficina quieren ir", None),
+            ("tengo que recoger a los niño", "Tengo que recoger a los niños", None),
+            ("voy a come algo", "Voy a comer algo", None), ("he come mucho", "He comido mucho", None),
+            ("los niños ya comio", "Los niños ya comieron", None), ("ya barri la cocina", "Ya barra la cocina", "Ya barri la cocina"),
+            ("ayer voy al cine", "Ayer fui al cine", None), ("yo quiere ir", "Yo quiero ir", None),
+            ("tu no sabe lo que dices", "No sabes lo que dices", None),
+            ("espero que estas bien", "Espero que estés bien", None),
+            ("quiero que vienes conmigo", "Quiero que vengas conmigo", None),
+            ("la gente dicen que si", "La gente dice que sí", None),
+            ("los trabajo son duros", "Los trabajos son duros", None),
+            ("ya se fue la luz otra ves", "Ya se fue la luz otra vez", None),
+        ]:
+            self.assertEqual(verbs.as_typed(src, out, "Spanish"), want or out, src)
+        self.assertEqual(verbs.as_typed("me mandas eso", "Me manda eso", "Spanish", formal=True), "Me manda eso")
+        self.assertEqual(verbs.as_typed("jai manger", "J'ai mangé", "French"), "J'ai mangé")
+
+    def test_spanish_verbs_that_need_no_judgement(self):
+        for text, want in [
+            ("me a pasado, no e visto nada", "me ha pasado, no he visto nada"),
+            ("se me olvido decirte, se te cayo", "se me olvidó decirte, se te cayó"),
+            ("ellos no quiere venir", "ellos no quieren venir"),
+            ("mis papas viene el sabado", "mis papas vienen el sabado"),
+            ("mi hermana y yo va al cine", "mi hermana y yo vamos al cine"),
+            ("tu siempre llega tarde, tu no me quiere", "tu siempre llegas tarde, tu no me quieres"),
+            ("tu mamá viene, tu tele está rota", None),
+            ("no hiba a decir nada, que valla bien", "no iba a decir nada, que vaya bien"),
+            ("una de ellas tiene razón, los lunes viene mi mamá", None),
+            ("el hijo de mis vecinos viene, a mis papás le gusta", None),
+            ("ya a las 5, que a veces no, no a todos les gusta", None),
+            ("se me hace raro, se lo dije, la valla es alta, el iva a pagar", None),
+        ]:
+            self.assertEqual(verbs.settle(prompts.settle(text, "Spanish"), "Spanish"), want or text)
 
     @unittest.skipUnless(importlib.util.find_spec("lingua"), "needs the engine's packages")
     def test_language_of_short_messages(self):

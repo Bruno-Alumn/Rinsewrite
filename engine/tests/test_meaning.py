@@ -1,7 +1,7 @@
 """Messages that are easy to turn around: a lost "not", "me" for "you", another language, a name
 or a time that changes. Each has a pattern its correction must match, and one it mustn't.
 
-  test_meaning.py [-v] [a|b]     half a is for tuning; b only for checking the result
+  test_meaning.py [-v] [a|b|verbs]     half a is for tuning; b only for checking the result
 """
 import os
 import re
@@ -133,6 +133,70 @@ CASES = {
         ("il fait tro froid dehor", r"\btrop froid dehors\b", None),
         ("on sest pas vu depuis longtemp", r"\bpas vus?\b.*\blongtemps\b", None),
     ],
+    "verbs": [
+        # Spanish verbs that are right: who and when must stay
+        ("ya pague la renta de este mes", r"\bpagu[eé]\b", None),
+        ("me encontre a tu prima en el super", r"\bme encontr[eé]\b", None),
+        ("me quede sin bateria perdon", r"\bme qued[eé]\b", None),
+        ("nos vemos alla, guardame un lugar", r"\bgu[aá]rdame\b", None),
+        ("sabes si abren mañana", r"\bsabes\b.*\babren\b", None),
+        ("ayer hable con el doctor", r"\bhabl[eé]\b", None),
+        ("dile a pedro q traiga hielo", r"\btraiga\b", None),
+        ("puedes pasar por mi a las 7", r"\bpuedes\b.*\bpor m[ií]\b", None),
+        ("les conte lo q paso anoche", r"\bcont[eé]\b.*\bpas[oó]\b", None),
+        ("espero que te mejores pronto", r"\bte mejores\b", None),
+        ("te mande la ubicacion por wasap", r"\bte mand[eé]\b", None),
+        ("me cobraron de mas en el recibo", r"\bme cobraron\b", None),
+        ("no me conteste nadie en la oficina", r"\bcontest[eéoó]\b", None),
+        ("le pregunte a la vecina y no sabe", r"\bpregunt[eé]\b.*\bsabe\b", None),
+        ("acuerdate de sacar la basura", r"\bacu[eé]rdate\b", None),
+        ("me avisas cuando salgas", r"\bavisas\b.*\bsalgas\b", None),
+        ("q tal si pedimos pizza", r"\bpedimos\b", None),
+        ("tomate la pastilla despues de comer", r"\bt[oó]mate\b", None),
+        ("no creo q alcancemos boletos", r"\balcancemos\b", None),
+        ("te espero afuera del metro", r"\bte espero\b", None),
+        ("ya lave los platos y barri la cocina", r"\blav[eé]\b.*\bbarr[ií]\b", None),
+        ("me dejas en la esquina porfa", r"\bme dejas\b", None),
+        ("cuando vuelvas compra leche", r"\bvuelvas\b.*\bcompra\b", None),
+        ("le dije a mi suegra que no ibamos", r"\bdije\b.*\b[ií]bamos\b", None),
+        ("me levante con dolor de cabeza", r"\blevant[eé]\b", None),
+        ("tienes cambio de 500", r"\btienes\b", None),
+        ("perdona no vi tu mensaje", r"\bperd(?:ona|[oó]n)\b.*\bvi\b", None),
+        ("que bueno que viniste", r"\bviniste\b", None),
+        ("reserve mesa para cuatro", r"\breserv[eé]\b", None),
+        ("no me dejaron entrar", r"\bdejaron\b", None),
+        ("esperame tantito ya casi llego", r"\besp[eé]rame\b.*\bllego\b", None),
+        ("te extraño un buen", r"\bte extraño\b", None),
+        ("busque por todos lados y nada", r"\bbusqu[eé]\b", None),
+        ("sigues enojada conmigo", r"\bsigues\b", None),
+        ("yo pague la cena la otra vez", r"\bpagu[eé]\b", None),
+        ("mandame tu direccion", r"\bm[aá]ndame\b", None),
+        ("no le digas a nadie", r"\bdigas\b", None),
+        ("se descompuso el elevador", r"\bdescompuso\b", None),
+        ("nos dieron el dia libre", r"\bdieron\b", None),
+        ("vas a querer postre", r"\bvas a querer\b", None),
+        # and ones that are wrong
+        ("los perros ladra toda la noche", r"\bladran\b", None),
+        ("voy a compra pan", r"\ba comprar\b", None),
+        ("ellos no quiere venir", r"\bquieren\b", None),
+        ("la gente estan enojados", r"\best[aá]\b", None),
+        ("he perdido mi vuelo y no se que hace", r"\bqu[eé] hacer\b", None),
+        ("tubimos un problema con el coche", r"\btuvimos\b", None),
+        ("quisas valla mañana", r"\bvaya\b", None),
+        ("mis amigos esta en la playa", r"\best[aá]n\b", None),
+        ("los niños ya comio", r"\bcomieron\b", None),
+        ("dijistes que venias", r"\bdijiste\b.*\bven[ií]as\b", None),
+        ("las tiendas ya esta cerradas", r"\best[aá]n\b", None),
+        ("me an robado la bici", r"\bhan robado\b", None),
+        ("ustedes puede venir temprano", r"\bpueden\b", None),
+        ("ojala valla bien la entrevista", r"\bvaya\b", None),
+        ("mi hermana y yo va al cine", r"\bvamos\b", None),
+        ("estoy come ahorita", r"\bcomiendo\b", None),
+        ("nosotros quiere ir tambien", r"\bqueremos\b", None),
+        ("enserio no te acuerdas", r"\ben serio\b", None),
+        ("no se si halla lugar", r"\bhaya\b", None),
+        ("los boletos cuesta 300", r"\bcuestan\b", None),
+    ],
 }
 
 if __name__ == "__main__":
@@ -150,5 +214,5 @@ if __name__ == "__main__":
                     wrong[bad] += 1
                     if show:
                         print(f"  g{g} h{h} {bad}: {text!r} -> {out!r}")
-        print(f"half {half}: {n - sum(wrong.values())}/{n} right, {wrong['missing']} without what they must say, "
+        print(f"{half}: {n - sum(wrong.values())}/{n} right, {wrong['missing']} without what they must say, "
               f"{wrong['turned']} saying something else, {kept} left unchanged ({time.time() - t0:.0f}s)")

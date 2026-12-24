@@ -3,6 +3,19 @@
 What changed for people using Rinsewrite. The full list of pull requests is
 on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
+## Unreleased
+
+Better Spanish
+
+- Verbs keep the person and tense you typed. "el video que te mande" no
+  longer becomes "que te manda", and "tu crees" stays "tú crees". This was
+  the most common way Rinsewrite changed what a Spanish message said.
+- Verbs that don't fit are fixed more often: "ellos no quiere" becomes
+  "ellos no quieren", "mi hermana y yo va" becomes "mi hermana y yo vamos".
+- "me a pasado", "se me olvido", "no hiba", "ojala valla" and "enserio" are
+  understood.
+- A dropped "me" or "le" goes back in ("me dejas en la esquina").
+
 ## 1.1.1
 
 Better corrections
