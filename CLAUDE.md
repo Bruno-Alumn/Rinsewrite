@@ -34,7 +34,7 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
   Look at the keep eval's unchanged results too (`-v`, about 8): a broken
   check makes the engine leave text alone, which counts as nothing lost.
   Meaning: 220/228, 200/204 and, for Spanish verbs, 235/240 right (1.1.1
-  had 220, 195 and 153).
+  had 220, 195 and 153). Rare words: 3 of 171 changed.
 - `make engine`: Python venv with MLX in
   `~/Library/Application Support/Rinsewrite/venv`, plus the model. Only
   `mlx-vlm` is pinned, so a new install can get a newer MLX than this Mac has;
@@ -97,3 +97,6 @@ DMG the way the updater does and publishes it. The in-app updater needs the
   `engine/tests/test_clean.py` (45 seconds, no model) over macOS's own text and
   Lexique: "sélecteur" and "nautisme" looked like missing apostrophes too. The
   French words that do are in `whole_fr.txt`, made by `build_whole_fr.py`.
+- `rare_*.txt` (made by `build_rare_words.py`) holds real words that aren't in
+  `words_*.tsv`; they get no typo hints. Without them, 26 of 153 rare words in
+  correct sentences from macOS were swapped for others, with them 3.

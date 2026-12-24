@@ -294,6 +294,16 @@ class Drift(unittest.TestCase):
         ]:
             self.assertEqual(prompts.settle(text, lang), want or text)
 
+    def test_rare_words_are_not_typos(self):
+        for lang, text, hinted in [
+            ("English", "a trowel and some spackle, frankness, an untrusted certificate", []),
+            ("French", "le sélecteur, il faut dévaluer, un chat tacheté", []),
+            ("Spanish", "el albañil trajo la escayola, barajar", []),
+            ("English", "anther thing i recieve, rlly, trippin", ["anther", "recieve", "rlly", "trippin"]),
+            ("Spanish", "no se pede, cuado vienes", ["pede", "cuado"]),
+        ]:
+            self.assertEqual([w for w, _ in prompts.typo_hints(text, lang)], hinted, text)
+
     def test_spanish_verbs_stay_as_typed(self):
         for src, out, want in [  # None: the model's change stands
             ("ya vistes el video que te mande", "Ya viste el video que te manda", "Ya viste el video que te mande"),

@@ -5,6 +5,12 @@ on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
 ## 1.1.2
 
+Less common words stay
+
+- Rinsewrite took many correct but less common words for typos: "unblock"
+  could come back as "unlock", "untrusted" as "entrusted", "dévaluer" as
+  "évaluer". It now knows 230,000 more words in English, Spanish and French.
+
 Better Spanish
 
 - Verbs keep the person and tense you typed. "el video que te mande" no

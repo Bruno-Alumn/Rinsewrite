@@ -686,14 +686,24 @@ def _unaccented(code: str) -> frozenset[str]:
     return frozenset(_norm(w) for w, z in _freqs(code).items() if z >= 3.0 and _norm(w) != w)
 
 
-@lru_cache(maxsize=None)
-def _whole_words() -> frozenset[str]:
-    """Real words and names that look like a missing apostrophe: "sélecteur", "nautisme"."""
+def _word_file(name: str) -> frozenset[str]:
     try:
-        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "whole_fr.txt"), encoding="utf-8") as f:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), name), encoding="utf-8") as f:
             return frozenset(f.read().split())
     except FileNotFoundError:
         return frozenset()
+
+
+@lru_cache(maxsize=None)
+def _whole_words() -> frozenset[str]:
+    """Real words and names that look like a missing apostrophe: "sélecteur", "nautisme"."""
+    return _word_file("whole_fr.txt")
+
+
+@lru_cache(maxsize=None)
+def _rare(code: str) -> frozenset[str]:
+    """Real words too rare for the word list: "trowel", "dévaluer", "escayola"."""
+    return _word_file(f"rare_{code}.txt")
 
 
 def _undoubled(w: str) -> str:
@@ -946,7 +956,7 @@ def typo_hints(text: str, lang: str | None) -> list[tuple[str, list[str]]]:
             w = raw.lower()
         if len(w) < 3 or w in _SLANG or (raw[0].isupper() and m.start() > 0):
             continue  # short words, slang, and capitalized names are left to the model
-        if freq.get(w, 0.0) >= (3.0 if code == "en" and len(w) == 3 else 2.8):
+        if freq.get(w, 0.0) >= (3.0 if code == "en" and len(w) == 3 else 2.8) or w in _rare(code):
             continue
         picks = list(_word_cands(w, code))
         if not picks:

@@ -274,7 +274,7 @@ Measured on an M1 Max:
 | 600-character message | about 0.7 to 1 s |
 | Memory, model loaded | about 1.5 GB |
 | Memory, model freed | about 0.3 GB |
-| App, without the engine | about 80 MB, 3.1 MB on disk |
+| App, without the engine | about 80 MB, 5.4 MB on disk |
 
 </details>
 
