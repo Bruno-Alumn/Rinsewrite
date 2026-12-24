@@ -48,6 +48,9 @@ final class EngineClient {
     /// How long a rinse may take before the engine counts as stuck and is
     /// restarted: far longer than a slow Mac needs, loading the model included.
     var timeout: (_ characters: Int) -> TimeInterval = { 30 + Double($0) / 40 }
+    /// The same for starting, which takes a second or two, or up to a minute
+    /// when the Mac has just started and reads the model from a slow disk.
+    var loadTimeout: TimeInterval = 180
 
     static var supportDirectory: URL {
         if let path = ProcessInfo.processInfo.environment["RINSEWRITE_SUPPORT"] { return URL(fileURLWithPath: path) }
@@ -191,6 +194,12 @@ final class EngineClient {
             try p.run()
             process = p
             stdin = input.fileHandleForWriting
+            queue.asyncAfter(deadline: .now() + loadTimeout) {
+                guard self.launches == launch, self.state == .starting else { return }
+                rlog.error("the engine didn't finish loading")
+                self.state = .failed("The engine took too long to load.")
+                p.terminate()
+            }
         } catch {
             state = .failed("Couldn't start the engine: \(error.localizedDescription)")
         }

@@ -60,6 +60,17 @@ final class EngineProcessTests: XCTestCase {
         wait(for: [ready], timeout: 10)
     }
 
+    func testAnEngineThatNeverFinishesLoadingFails() throws {
+        try write("exec sleep 60", to: "engine.sh")
+        client.loadTimeout = 0.5
+        let failed = state("failed", Self.isFailed)
+        client.start(grammar: 0.5, humanize: 0.5)
+        wait(for: [failed], timeout: 5)
+        let restarted = state("starting again") { $0 == .starting }
+        restarted.isInverted = true
+        wait(for: [restarted], timeout: 1.5)
+    }
+
     /// The first engine answers its end with an error, after the second has started.
     func testAnEngineThatWasReplacedIsIgnored() throws {
         try write("""

@@ -64,7 +64,8 @@ enum TextReplacer {
     /// scrollback, and ⌘V types at the prompt, where a new line runs a command.
     static var frontIsTerminal: Bool {
         ["com.apple.Terminal", "com.googlecode.iterm2", "net.kovidgoyal.kitty", "org.alacritty",
-         "com.github.wez.wezterm", "com.mitchellh.ghostty", "co.zeit.hyper"]
+         "com.github.wez.wezterm", "com.mitchellh.ghostty", "co.zeit.hyper", "dev.warp.Warp-Stable",
+         "org.tabby", "com.raphaelamorim.rio", "io.appmakes.otty"]
             .contains(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")
     }
 
