@@ -71,13 +71,15 @@ test: bundle
 	scripts/launch_check.sh $(BUNDLE)
 
 # Quality checks against the real model (needs `make engine`): typos,
-# language, meaning drift and links or lists kept as typed (finetune/eval_valid.py scores the held-out set).
+# language, meaning drift, links or lists kept as typed and messages that are easy to turn
+# around (finetune/eval_valid.py scores the held-out set).
 eval: export RINSEWRITE_CACHE =
 eval:
 	"$(VENV)" engine/tests/test_typos.py 0.5
 	"$(VENV)" engine/tests/test_language.py
 	"$(VENV)" engine/tests/test_drift.py
 	"$(VENV)" engine/tests/test_keep.py
+	"$(VENV)" engine/tests/test_meaning.py
 
 # Fine-tune the LoRA adapter (about 75 minutes on an M1 Max); see finetune/.
 train:

@@ -1,4 +1,5 @@
 """The engine's plain-text rules, without the model: runs anywhere (CI too) in a second."""
+import importlib.util
 import os
 import re
 import sys
@@ -231,6 +232,65 @@ class Drift(unittest.TestCase):
         # a missing accent first, and the accented spelling before the bare one
         fixes = dict(prompts.typo_hints("tu etais faché, prends la deuxiem", "French"))
         self.assertEqual((fixes["faché"][0], fixes["deuxiem"][0]), ("fâché", "deuxième"))
+
+    def test_slang_is_not_a_typo(self):
+        for lang, text in [("English", "tysm hbu? nvm its lowkey my bday ttyl"), ("Spanish", "ntp tkm guey, mandame msj"),
+                           ("French", "wsh frr askip tlm vient ajd")]:
+            hinted = [typed for typed, _ in prompts.typo_hints(text, lang)]
+            self.assertFalse(set(hinted) - {"mandame"}, hinted)
+
+    def test_a_no_that_comes_or_goes(self):
+        for src, out, want in [
+            ("jai pas compris se que tu veut dire", "J'ai compris ce que tu veux dire.", True),
+            ("i do think so", "I don't think so.", True),
+            ("me fui sin despedirme", "Me fui despedirme.", True),
+            ("no creo q venga", "Creo que venga.", True),
+            ("im not mad", "I'm not mad.", False),
+            ("i dun wanna go nto today", "I don't want to go, not today.", False),
+            ("i no that", "I know that.", False),
+            ("are u coming or nah", "Are you coming?", False),
+            ("Our app isn't just a tool, it's a platform", "Our app is a platform.", False),
+            ("Don't hesitate to reach out", "Reach out.", False),
+        ]:
+            self.assertEqual(prompts.negation_changed(src, out), want, src)
+        self.assertTrue(prompts.turned("could have told me before i left", "I could have told you before I left."))
+        self.assertFalse(prompts.turned("me and jake went", "Jake and I went."))
+
+    def test_small_spanish_words(self):
+        self.assertEqual(prompts.small_dropped("le dije q no venga", "Dije que no vengo.", "Spanish"), ["le"])
+        self.assertEqual(prompts.small_dropped("q haces hoy", "Haces hoy?", "Spanish"), ["q"])
+        self.assertEqual(prompts.small_dropped("le voy a decir q si", "Voy a decirle que sí.", "Spanish"), [])
+        self.assertEqual(prompts.small_dropped("je le vois", "Je vois.", "French"), [])
+
+    def test_settles_what_is_certain(self):
+        for lang, text, want in [
+            ("French", "tu mas pas repondu, jai vu ta mere", "tu m'as pas repondu, j'ai vu ta mere"),
+            ("French", "tu peu macheter du pain, je tapelle", "tu peux m'acheter du pain, je t'appelle"),
+            ("French", "on ce voit se soir, sa va", "on se voit ce soir, ça va"),
+            ("French", "il ma dit quil vient, g oublié", "il m'a dit qu'il vient, j'ai oublié"),
+            ("French", "un tas de larmes, elle savait que sa selle et ma mere", None),
+            ("French", "Laura mange avec ma soeur, tes amis", None),
+            ("French", "je suis tanné, la dune est belle, tas vu ce mas", "je suis tanné, la dune est belle, t'as vu ce mas"),
+            ("French", "en lavant la voiture de jakob au parking, koi de neuf", "en lavant la voiture de jakob au parking, quoi de neuf"),
+            ("Spanish", "te keremos mucho wapa", "te queremos mucho guapa"),
+            ("Spanish", "Haber si vienes para aya, se me callo", "A ver si vienes para allá, se me cayó"),
+            ("Spanish", "va a haber que esperar, se callo un rato", None),
+            ("Spanish", "se callo por miedo, podría haber quien no venga, puede haber si quieres", None),
+            ("Spanish", "el niño se callo de la bici", "el niño se cayó de la bici"),
+            ("French", "je mange avec elle ce soir, 100 g râpé, sa marche est lente", None),
+            ("French", "sa marche pas, elle ce fait un the", "ça marche pas, elle se fait un the"),
+            ("Spanish", "vi un show en Kansas con mi email", None),
+            ("English", "could of been worse, theres to many", "could have been worse, theres too many"),
+            ("English", "i want to talk, it is up to many people", None),
+            (None, "tu mas pas repondu", None),
+        ]:
+            self.assertEqual(prompts.settle(text, lang), want or text)
+
+    @unittest.skipUnless(importlib.util.find_spec("lingua"), "needs the engine's packages")
+    def test_language_of_short_messages(self):
+        for text, want in [("on va au resto samdi, tu vien?", "French"), ("on part a quwelle heure", "French"),
+                           ("me voy al cine con tu hermano", "Spanish"), ("we go to the resto on sunday", "English")]:
+            self.assertEqual(prompts.detect_lang(text), want, text)
 
     def test_who_is_speaking(self):
         for src, out, flipped, lost in [

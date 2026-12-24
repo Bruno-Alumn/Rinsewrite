@@ -186,21 +186,22 @@ _NAMES = {"ENGLISH": "English", "SPANISH": "Spanish", "FRENCH": "French"}
 @lru_cache(maxsize=512)
 def detect(text: str) -> tuple[str | None, float]:
     """(language, confidence) for EN/ES/FR; language is None when it's too ambiguous to call."""
-    words = re.findall(r"[a-zà-ÿñ']+", text.lower())
+    words = re.findall(r"[a-zà-ÿœ']+", text.lower().replace("’", "'"))
     if not words:
         return None, 0.0
     scores = {_NAMES[c.language.name]: c.value for c in _lingua().compute_language_confidence_values(text)}
     for lang, vocab in _GREETINGS.items():
         scores[lang] = scores.get(lang, 0) + 0.5 * sum(w in vocab for w in words) / len(words)
-    # Word votes: each word counts for the language where it is clearly most common. This copes
-    # with typo-heavy text that the statistical detector misreads ("im so tierd i cant evne").
+    # Word votes: each word counts for the language where it is most common, more so the clearer
+    # that is ("au" for French over "resto" for Spanish). This copes with typo-heavy text that
+    # the statistical detector misreads ("im so tierd i cant evne").
     for w in words:
         k = w.replace("'", "")
         zs = {lang: _freqs(code).get(k, 0.0) for lang, code in _CODES.items()}
         best_l = max(zs, key=zs.get)
         rest = max(z for l, z in zs.items() if l != best_l)
-        if zs[best_l] >= 3.0 and zs[best_l] - rest >= 0.7:
-            scores[best_l] = scores.get(best_l, 0) + 1.0 / len(words)
+        if zs[best_l] >= 3.5 and zs[best_l] - rest >= 0.5:
+            scores[best_l] = scores.get(best_l, 0) + min(zs[best_l] - rest, 3.0) / len(words)
     if re.search(r"[ñ¿¡]", text):
         scores["Spanish"] += 0.5
     if re.search(r"[çœèêë]", text):
@@ -472,6 +473,57 @@ def person_changed(src: str, out: str) -> bool:
     return (s_me and not s_you and o_you and not o_me) or (s_you and not s_me and o_me and not o_you)
 
 
+def _me_became_you(src: str, out: str) -> bool:
+    """True if a "me" is gone and a "you" the writer never mentioned is there instead, whoever
+    else is speaking: "could of told me before i left" -> "I could have told you before I left"."""
+    s, o = _persons(src), _persons(out)
+    return bool(s & {"me", "moi"}) and not o & {"me", "moi"} and bool(o & _PERSON_N[1]) and not s & _PERSON_N[1]
+
+
+_NO = re.compile(
+    r"""(?<![\w'’])(?:
+        not | nto | no | noone | non | nor | none | never | nobody | nothing | nowhere | neither | without | cannot | nope | nah | idk | nvm | dunn?o?
+      | \w+n['’]t | (?:do|does|did|ca|wo|is|are|was|were|ai|have|has|had|could|would|should|must)nt
+      | nunca | jam[aá]s | nada | nadie | ning[uú]n[oa]?s? | ni | sin | tampoco
+      | pas | jamais | rien | personne | aucune? | sans | ne | n['’](?=\w)
+    )(?!\w)""", re.X | re.I)
+# A "no" that says nothing about the rest of the sentence, or that Humanize takes out on purpose.
+_NO_MATTER = re.compile(
+    r"""\b(?: (?:is|are|was|were|do|does|did)(?:n['’]?t|\ not)\ (?:just|only|merely|simply) | not\ (?:just|only|merely|simply)
+      | (?:do\ not|don['’]?t)\ hesitate | no\ (?:problem|worries|prob|doubt|wonder)s? | without\ a?\ ?doubt | (?:or|if|why)\ (?:not|nah|no)
+      | no\ s[oó]lo | (?:de|por)\ nada | sin\ (?:embargo|duda) | no\ dud(?:es|en|e)\ en | [ou]\ no | (?:por\ ?qu[eé]|c[oó]mo)\ no
+      | pas\ (?:seulement|que|de\ (?:probl[eè]me|soucis?)) | n['’]?h[eé]site[sz]?\ pas | (?:ou|pourquoi)\ (?:pas|non) | de\ rien | sans\ doute
+    )\b""", re.X | re.I)
+
+
+_WITHOUT = re.compile(r"\b(?:without|sin|sans)\b(?! (?:embargo|duda|doute))", re.I)
+
+
+def negations(text: str) -> list[str]:
+    """The words that make text say no: "didnt", "nobody", "sin", "pas"."""
+    return _NO.findall(_NO_MATTER.sub(" ", text))
+
+
+def negation_changed(src: str, out: str) -> bool:
+    """True if only one of the two says no at all: "jai pas compris" -> "J'ai compris"."""
+    if _WITHOUT.search(src) and not _WITHOUT.search(out):
+        return True
+    s, o = negations(src), negations(out)
+    if bool(s) == bool(o):
+        return False
+    if s:  # "i no that" -> "I know that"
+        return not ({n.lower() for n in s} == {"no"} and re.search(r"\bkn[eo]w", out, re.I))
+    # Typed wrong ("nto", "didtn") or not the whole word ("i dun wanna"), it was there all along.
+    typed = [_norm(w) for w in re.findall(r"[\wÀ-ÿ'’]+", src)]
+    return not any(sorted(n) == sorted(w) or SequenceMatcher(None, w, n).ratio() >= 0.7
+                   for n in (_norm(x.replace("'", "").replace("’", "")) for x in o) for w in typed)
+
+
+def turned(src: str, out: str) -> bool:
+    """True if out says the opposite, or says it about someone else."""
+    return person_changed(src, out) or _me_became_you(src, out) or negation_changed(src, out)
+
+
 def _says(word: str) -> set[str]:
     """The pronouns a typed word is or starts with: "me", "j'ai", "m'aides"."""
     n = _norm(word).replace("’", "'")
@@ -565,6 +617,9 @@ _SLANG = {
     "plz", "thx", "tmrw", "rn", "ngl", "fr", "gonna", "wanna", "gotta", "kinda", "lmk", "asap",
     "q", "xq", "pq", "porfa", "jaja", "jajaja", "jeje", "wey", "neta", "chido", "tqm", "bss",
     "mdr", "stp", "svp", "jsp", "ptdr", "slt", "bjr", "dsl", "tkt", "cc",
+    "ikr", "hbu", "wbu", "wyd", "wya", "ttyl", "nvm", "ily", "istg", "icl", "fomo", "bff", "lowkey", "highkey",
+    "tldr", "afaik", "iirc", "tba", "tbd", "appt", "bday", "tysm", "okk", "finna", "cya", "smh", "irl", "ffs",
+    "tkm", "ntp", "nmms", "guey", "msj", "wpp", "dnd", "tmb", "bn", "wsh", "frr", "askip", "jpp", "tlm", "auj", "ajd", "bcp",
 }
 
 
@@ -586,6 +641,132 @@ def _freqs(code: str) -> dict[str, float]:
             pass
         _WORDS[code] = d
     return _WORDS[code]
+
+
+# A list, because some are words of their own ("mas", "ten"), only much rarer.
+_CONTRACTED = {
+    "jai": "j'ai", "jen": "j'en", "jy": "j'y", "javais": "j'avais", "jaurais": "j'aurais", "jaurai": "j'aurai",
+    "jetais": "j'étais", "jaime": "j'aime", "cest": "c'est", "cetait": "c'était", "quil": "qu'il", "quils": "qu'ils",
+    "quon": "qu'on", "dun": "d'un", "dune": "d'une", "nest": "n'est", "nai": "n'ai", "nas": "n'as", "nimporte": "n'importe",
+    "sest": "s'est", "sil": "s'il", "sils": "s'ils", "sen": "s'en", "lai": "l'ai", "lautre": "l'autre", "lhistoire": "l'histoire",
+    "mas": "m'as", "men": "m'en", "tai": "t'ai", "tas": "t'as", "ten": "t'en", "daccord": "d'accord",
+    "aujourdhui": "aujourd'hui", "jusqua": "jusqu'à",
+}
+_NOUNS = {"dune", "mas", "tas"}  # themselves after an article or before "de": "un tas de trucs"
+_ARTICLE = re.compile(r"\b(?:la|une?|le|les|des|du|cette|ces?|[mts]on|gros|petite?|grande?|belle|en|au)\s+$", re.I)
+
+
+def _contraction(w: str) -> str | None:
+    """"macheter" -> "m'acheter", "tapelle" -> "t'appelle", for a word French doesn't have."""
+    if w in _CONTRACTED:
+        return _CONTRACTED[w]
+    freq = _freqs("fr")
+    m = re.match(r"(qu|[jtmldsn])([aeiouyhàâéèêëîïôûœ][^\W\d_]{2,})$", w)
+    if not m or w in freq or w.startswith("tanné"):
+        return None
+    rest = m.group(2)
+    if freq.get(rest, 0.0) < 3.5:  # misspelled as well: an accent or one of two double letters missing
+        near = [c for c in _edits1(rest, _ALPHA["fr"].replace("'", ""))
+                if freq.get(c, 0.0) >= 4.0 and (_norm(c) == _norm(rest) or _undoubled(c) == _undoubled(rest))]
+        if not near:
+            return None
+        rest = max(near, key=freq.get)
+    return f"{m.group(1)}'{rest}"
+
+
+def _undoubled(w: str) -> str:
+    return re.sub(r"(.)\1", r"\1", w)
+
+
+_BY_SOUND = {"aki", "weno", "wena", "wenas", "kon", "koi", "kel", "kelle", "kels"}  # the lists have these, but nobody means them
+
+
+def _respelled(w: str, code: str) -> str | None:
+    """Texting spellings, by sound: "keremos" -> queremos, "wapa" -> guapa, "koi" -> quoi."""
+    freq = _freqs(code)
+    if code == "en" or not re.search("[kwx]" if code == "es" else "k", w) or w in freq and w not in _BY_SOUND:
+        return None
+    k = re.sub(r"k(?=[eiéíèê])" if code == "es" else r"k(?=[eiéèê]|oi)", "qu", w)
+    forms = {k.replace("k", "c"), w.replace("k", "c")}
+    if code == "es":
+        forms |= {f.replace("w", by) for f in forms for by in ("gu", "bu")} | {f.replace("x", "ch") for f in forms}
+    forms.discard(w)
+    alpha = _ALPHA[code].replace("'", "")
+    forms |= {a for f in forms for a in _edits1(f, alpha) if _norm(a) == _norm(f)}  # with its accent
+    best = max(forms, key=lambda f: freq.get(f, 0.0), default="")
+    return best if freq.get(best, 0.0) >= 4.0 else None
+
+
+# Real words for others that sound the same, where the words around them give it away.
+_MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for a, b in pairs] for code, pairs in {
+    "en": [
+        (r"(could|should|would|might|must) of", r"\1 have"),
+        (r"(theres|there['’]s|there (?:is|are|was|were)|way|far|its|it['’]s|is|are|was|were) to "
+         r"(many|much|few|late|early|big|small|far|expensive|hard|hot|cold|loud|tired|old|young)", r"\1 too \2"),
+        (r"(way|far|its|it['’]s) to (long(?! for)|short|slow(?! down)|fast)", r"\1 too \2"),
+        (r"nto", "not"),
+        (r"noone", "no one"),
+        (r"fel of(?= (?:the|my|his|her|your|a|it)\b)", "fell off"),
+        (r"fel(?= (?:off|asleep|down|over|apart|on|in|from)\b)", "fell"),
+    ],
+    "es": [
+        # not after another verb: "va a haber", "podría haber quien"
+        (r"(?<!\ba )(?<!\bde )(?<!e )(?<!en )(?<!ía )(?<!ia )(?<!rá )(?<!ra )haber (si|cu[aá]ndo|cu[aá]nto|qui[eé]n|qu[eé] (?:pasa|tal|dice|haces))", r"a ver \1"),
+        (r"(para|pa|por|hasta|m[aá]s|voy|vamos|van|estoy|est[aá]) aya", r"\1 allá"),
+        (r"se (me|te|le|nos|les) callo", r"se \1 cayó"),
+        (r"se callo(?= (?:del?|al) (?:la |una |un )?(?:bici\w*|moto|cama|escaleras?|silla|[aá]rbol|caballo|techo|suelo|piso|agua|mar|mesa))",
+         "se cayó"),
+    ],
+    "fr": [
+        (r"(on|il|elle) ce(?= (?:voit|verra|retrouve|capte|fait|rejoint|parle|dit|tient|rappelle|appelle|met|prend|croise|donne|passe)\b)",
+         r"\1 se"),
+        (r"(je|tu) peu", r"\1 peux"),
+        (r"(il|elle|on|[cç]a|qui|m[eè]re|p[eè]re|s(?:oe|œ)ur|fr[eè]re) (m|t)a(?= (?!petit)\w+(?:é|er|i|is|it|u|ait)\b)", r"\1 \2'a"),
+        (r"sa (va|fait|sert|veut dire|se passe|marche(?=\s*(?:$|[.,!?;]|pas\b|bien\b|plus\b)))", r"ça \1"),
+        (r"sa(?=\s*(?:$|[.,!?;]))", "ça"),
+        (r"se (soir|matin|midi|week-?end|que (?:je|tu|il|elle|on))", r"ce \1"),
+        (r"(?<!\d )g(?= \w+(?:é|er|i|is|it|u)\b)", "j'ai"),
+    ],
+}.items()}
+
+
+def settle(text: str, lang: str | None) -> str:
+    """Corrects what needs no judgement before the model sees it: "tu mas dit" -> "tu m'as dit",
+    "haber si vienes" -> "a ver si vienes". The model tends to read such words as others."""
+    code = _CODES.get(lang or "", "")
+    if not code or not _freqs(code):
+        return text
+
+    def like(new: str, m: re.Match) -> str:
+        return new[:1].upper() + new[1:] if m.group(0)[:1].isupper() else new
+
+    for mixed_up, meant in _MIXED_UP[code]:
+        text = mixed_up.sub(lambda m: like(m.expand(meant), m), text)
+    if code == "en":
+        return text
+
+    def word(m: re.Match) -> str:
+        w = m.group(0)
+        if w[0].isupper() and m.start() > 0:  # a name
+            return w
+        if w.lower() in _NOUNS and (_ARTICLE.search(text[: m.start()]) or re.match(r"\s+d(?:e|u|es)\b", text[m.end() :])):
+            return w
+        new = (_contraction(w.lower()) if code == "fr" else None) or _respelled(w.lower(), code)
+        return like(new, m) if new else w
+
+    return re.sub(r"(?<!['’\w@#/.`-])[^\W\d_]{3,}(?!['’\w@/`-]|\.\w)", word, text)
+
+
+def small_dropped(src: str, out: str, lang: str | None) -> list[str]:
+    """Short Spanish words that carry meaning and are easy to skip: the "le" in "le dije", the
+    "q" that makes a question of "q haces hoy"."""
+    if lang != "Spanish":
+        return []
+    s = re.findall(r"\w+", src.lower())
+    lost = [w for w in s if w in ("le", "les")] if not re.search(r"\b(?:les?|se)\b|\w{3}les?\b", out, re.I) else []
+    if s and s[0] in ("q", "k", "que") and not re.search(r"\b(?:q|k|qu[eé])\b", out, re.I):
+        lost.append(s[0])
+    return lost
 
 
 def with_apostrophe(w: str, lang: str | None) -> str | None:
@@ -670,7 +851,8 @@ def _word_cands(w: str, code: str) -> tuple[str, ...]:
     plain = _norm(w)
     for c in e1:
         z = freq.get(c, 0)
-        typical = (len(c) > len(w)) * 0.5 + (c in swaps or _norm(c) == plain) * 1.0
+        typical = ((len(c) > len(w)) * 0.5 + (c in swaps) * 1.0 + (_norm(c) == plain) * 2.0
+                   + (len(c) > len(w) and _undoubled(c) == _undoubled(w)) * 0.5)
         if z >= (min(floor, 3.0) if typical else floor):
             scored[c] = z + (c[0] == w[0]) * 1.0 + typical
     best2 = None
@@ -681,6 +863,8 @@ def _word_cands(w: str, code: str) -> tuple[str, ...]:
                 scored[c] = freq[c] - 0.5 + same_letters * 1.0 + (len(c) == len(w) + 2 and _within(w, c)) * 0.5
                 if best2 is None or (scored[c], c) > (scored[best2], best2):
                     best2 = c
+    if sound := _respelled(w, code):
+        scored[sound] = 9.0
     if not scored and len(w) >= 7:  # long words with the vowels wrong ("compatance" -> competence)
         for c in _by_skeleton(code).get(_skeleton(w), ()):
             z = freq[c]
@@ -718,7 +902,7 @@ def typo_hints(text: str, lang: str | None) -> list[tuple[str, list[str]]]:
             w = raw.lower()
         if len(w) < 3 or w in _SLANG or (raw[0].isupper() and m.start() > 0):
             continue  # short words, slang, and capitalized names are left to the model
-        if freq.get(w, 0.0) >= 2.8:
+        if freq.get(w, 0.0) >= (3.0 if code == "en" and len(w) == 3 else 2.8):
             continue
         picks = list(_word_cands(w, code))
         if not picks:

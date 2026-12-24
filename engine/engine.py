@@ -232,6 +232,8 @@ class Engine:
 
     def _correct_safe(self, text: str, level: int, lang: str | None) -> dict:
         """Correct one line; never return a translation. Retries with Humanize off, then gives up."""
+        if prompts.split_mode(level)[0] >= 1:  # Minimal keeps missing apostrophes
+            text = prompts.settle(text, lang)
         r = self._guarded(text, level, lang)
         if r.get("fallback") == "unchanged":
             return r  # the guard already tried humanize-off and rejected it
@@ -249,7 +251,8 @@ class Engine:
     @staticmethod
     def _drift(src: str, out: str, lang: str | None = None) -> int:
         d = (len(prompts.novel_words(src, out)) + len(prompts.dropped_words(src, out))
-             + 2 * (prompts.person_changed(src, out) or prompts.person_dropped(src, out)))
+             + 2 * (prompts.turned(src, out) or prompts.person_dropped(src, out))
+             + len(prompts.small_dropped(src, out, lang)))
         d += sum(1 for c in "%$€£#@" if c in out and c not in src)  # "100h" -> "100%"
         d += 2 * len(prompts.novel_numbers(src, out)) + 3 * keep.lost(src, out)
         n_src, n_out = len(src.split()), len(out.split())
@@ -262,8 +265,8 @@ class Engine:
         return d
 
     def _guarded(self, text: str, level: int, lang: str | None) -> dict:
-        """If the result invents words, flips who's speaking or leaves them out, retry pinned to
-        the input's words."""
+        """If the result invents words, loses a "not", flips who's speaking or leaves them out,
+        retry pinned to the input's words."""
         def drift(r: dict) -> int:
             # A long note means the model didn't know what it was reading. Trust nothing from
             # that attempt but capitals, accents and punctuation.
@@ -271,10 +274,13 @@ class Engine:
             return self._drift(text, r["text"], lang) + 10 * bool(unsure)
 
         def person_off(r: dict) -> bool:
-            return prompts.person_changed(text, r["text"]) or prompts.person_dropped(text, r["text"])
+            return (prompts.turned(text, r["text"]) or prompts.person_dropped(text, r["text"])
+                    or bool(prompts.small_dropped(text, r["text"], lang)))
 
         def missing(r: dict) -> list[str]:
-            words = prompts.dropped_words(text, r["text"])
+            words = prompts.dropped_words(text, r["text"]) + prompts.small_dropped(text, r["text"], lang)
+            if prompts.negation_changed(text, r["text"]):
+                words += prompts.negations(text)
             return list(dict.fromkeys(words + (prompts.person_words(text, r["text"]) if person_off(r) else [])))
 
         r = self._correct_one(text, level, lang)
@@ -313,7 +319,7 @@ class Engine:
                 best["fallback"] = f"copy_guard_{b:g}"
             if best_d == 0:
                 break
-        flipped = prompts.person_changed(text, best["text"])
+        flipped = prompts.turned(text, best["text"])
         if (best_d > allowed + 3 or flipped) and h:  # still clearly wrong: try without humanizing
             r3 = self._correct_one(text, g * prompts.H, lang)
             tokens += r3["tokens"]
@@ -322,9 +328,9 @@ class Engine:
                 best, best_d = r3, d3
                 best["fallback"] = "humanize_off"
         content = prompts.content_words(text)
-        if (best_d >= 10 or prompts.person_changed(text, best["text"])
+        if (best_d >= 10 or prompts.turned(text, best["text"])
                 or (content and len(prompts.dropped_words(text, best["text"])) == len(content))):
-            # translated, rambling, the wrong person or nothing left of it every time: leave the text alone
+            # translated, rambling, turned around or nothing left of it every time: leave the text alone
             best = {"text": text, "fallback": "unchanged"}
         best["tokens"] = tokens
         return best
