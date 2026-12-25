@@ -17,8 +17,8 @@ _IRREGULAR = {inf: re.compile(rf"(?:{forms})$") for inf, forms in {
     "ir": r"voy|vas?|vamos|van|iba[sn]?|ibamos|vaya[sn]?|vayamos|fui|fuiste|fue|fuimos|fueron",
     "estar": r"est(?:oy|as?|amos|an|es?|emos|en|uv\w+)",
     "haber": r"he|has?|hemos|han|haya[sn]?|hayamos|hub\w+|habr\w+|habia\w*",
-    "ver": r"veo|ves?|vemos|ven|vea[sn]?|vi|viste|vio|vimos|vieron|veia\w*",
-    "dar": r"doy|das?|damos|dan|di|diste|dio|dimos|dieron|des|den",
+    "ver": r"veo|ves?|vemos|ven|vea[sn]?|veamos|vi|viste|vio|vimos|vieron|veia\w*",
+    "dar": r"doy|das?|damos|dan|di|diste|dio|dimos|dieron|des|den|demos",
     "tener": r"t(?:eng|uv|endr)\w+", "venir": r"v(?:eng|endr)\w+|vin(?:e|iste|o|imos|ieron|iera\w*)", "poner": r"p(?:ong|us|ondr)\w+",
     "salir": r"sal(?:g|dr)\w+", "decir": r"d(?:ig|ij|ic)\w+|dir(?:e|as?|an|emos|ia\w*)", "hacer": r"h(?:ag|ic|iz)\w+|har(?:e|as?|an|emos|ia\w*)",
     "poder": r"p(?:ud|odr)\w+", "querer": r"quis\w+|querr\w+", "saber": r"se|s(?:ep|abr)\w+|sup(?:e|iste|o|imos|ieron|iera\w*)",
@@ -109,9 +109,51 @@ def _was_wrong(x: str, y: str, i: int, j: int, src: list[str], out: list[str], s
     if _PAST.search(source) and _PRETERITE.search(y.lower()) and not _PRETERITE.search(x.lower()) and b[-1] != "e":
         return True
     if "que" in before and a[-1] == b[-1] and a[-1] in "sn":  # "espero que estas bien" -> "estés"
-        if _subjunctive(b, infs) and not _subjunctive(a, infs):
+        if _subjunctive(b, infs) and not _subjunctive(a, infs) and not re.search(r"\bhace \w+(?: \w+)? que\b", source, re.I):
             return True
     return formal and bool(re.search(r"(?:s|ste)$", a)) and not b.endswith("s")  # "tú" -> "usted"
+
+
+_WHOM = {"me", "te", "nos", "os", "le", "les"}
+
+
+def whom_as_typed(src: str, out: str, lang: str | None, formal: bool = False) -> str:
+    """out, with the pronouns that changed before the same verb back as typed: "me prestas" ->
+    "te prestas", "se me perdió" -> "me perdió", "avisarle" -> "avisarte"."""
+    if lang != "Spanish":
+        return out
+    typed, words = _WORD.findall(src), list(_WORD.finditer(out))
+    xs, ys = [prompts._norm(w) for w in typed], [prompts._norm(m[0]) for m in words]
+    back: list[tuple[re.Match, str]] = []
+    used: set[int] = set()
+
+    def same_verb(k: int, verb: str) -> bool:
+        return k < len(ys) and k not in used and bool(ys[k] == verb or infinitives(ys[k]) & infinitives(verb))
+
+    for i, x in enumerate(xs[:-1]):
+        verb = xs[i + 1]
+        if x == "se" and verb in _WHOM and i + 2 < len(xs) and infinitives(xs[i + 2]):
+            k = next((k for k in range(1, len(ys)) if ys[k - 1] in _WHOM and same_verb(k, xs[i + 2])), None)
+            if k is not None and "se" not in ys[max(0, k - 3) : k + 2]:
+                back.append((words[k - 1], f"se {verb}"))
+                used.add(k)
+        elif x in _WHOM and (not i or xs[i - 1] != "se") and infinitives(verb) and (not formal or x not in ("te", "os")):
+            if xs.count(x) <= ys.count(x):
+                continue
+            near = sorted(range(1, len(ys)), key=lambda k: abs(k - i - 1))
+            k = next((k for k in near if same_verb(k, verb)), None)
+            if k is not None and abs(k - i - 1) <= 4 and (ys[k - 1] in _WHOM | {"se"} and ys[k - 1] not in xs[max(0, i - 2) : i + 3]
+                                                          or (x, ys[k - 1]) in (("nos", "no"), ("os", "que"), ("os", "no")) and ys[k - 1] not in xs):
+                back.append((words[k - 1], x))
+                used.add(k)
+    if len(xs) == len(ys):
+        for k, (x, y) in enumerate(zip(xs, ys)):
+            a, b = _attached(x), _attached(y)
+            if a and b and a[1] == b[1] and a[2] != b[2] and (b[2] in _WHOM and a[2] in _WHOM and not (formal and a[2] == "te") or a[2] in ("le", "les") and not formal):
+                back.append((words[k], typed[k]))
+    for m, x in sorted(back, key=lambda t: -t[0].start()):
+        out = out[: m.start()] + (x[:1].upper() + x[1:] if m[0][:1].isupper() else x) + out[m.end() :]
+    return out
 
 
 def as_typed(src: str, out: str, lang: str | None, formal: bool = False) -> str:
@@ -127,7 +169,7 @@ def as_typed(src: str, out: str, lang: str | None, formal: bool = False) -> str:
             gone = [prompts._norm(w) for w in typed[i:i2]]
             near = " ".join(prompts._norm(w) for w in ys[max(0, j - 3) : j + 4])
             if (set(gone) <= _PRONOUN | {"lo", "la", "los", "las"} and infinitives(ys[j])
-                    and not any(re.search(rf"\b{w}\b|\w{{2}}{w}\b", near) for w in gone)):
+                    and not any(re.search(rf"\b{w}\b" if w == "os" else rf"\b{w}\b|\w{{2}}{w}\b", near) for w in gone)):
                 back.append((words[j], " ".join([*typed[i:i2], ys[j].lower()])))
         if op != "replace":
             continue
@@ -136,12 +178,12 @@ def as_typed(src: str, out: str, lang: str | None, formal: bool = False) -> str:
             for k in ([j + n - i] if even else range(j, j2)):
                 x, y = typed[n].lower(), ys[k].lower()
                 a, b = prompts._norm(x), prompts._norm(y)
-                known = x in prompts._freqs("es") or x in prompts._unaccented("es") or re.search(r"[^aeiou][ei]$", a)  # "barri"
+                known = x in prompts._freqs("es") or x in prompts._unaccented("es") or x in prompts._rare("es") or re.search(r"[^aeiou][ei]$|[ai]e?ra[sn]?$", a)  # "barri", "descansara"
                 verb = infinitives(x) & infinitives(y) if a != b and known else ()
                 if b == a + "s" and n and prompts._norm(typed[n - 1]) in _PRONOUN:  # "les aviso" -> "los avisos"
                     verb = infinitives(x)
                 m, was = _attached(b), _attached(a)
-                if even and was and not m:  # "tomate la pastilla" -> "tomé la pastilla"
+                if was and not m and (even or k and i2 - i == 1 and prompts._norm(ys[k - 1]) == "y"):  # "tomate la pastilla" -> "tomé la pastilla"
                     verb = verb or infinitives(was[1]) & infinitives(y)
                 if m and not was and infinitives(x) & infinitives(m[1]):
                     if n and prompts._norm(typed[n - 1]) == m[2]:  # "le pregunte" -> "pregúntale"
@@ -150,7 +192,9 @@ def as_typed(src: str, out: str, lang: str | None, formal: bool = False) -> str:
                             break
                     elif even and m[2] not in [prompts._norm(w) for w in typed[max(0, n - 4) : n + 2]]:  # or it only moved
                         verb = infinitives(x)  # "deje las llaves" -> "déjale las llaves"
-                if not (verb or a == "les" and b in ("los", "las", "le")):
+                if not (verb or a == "les" and b in ("los", "las", "le") or a == "hace" and b == "ha" and not (k + 1 < len(ys) and re.search(r"[ai]do$|hecho$|dicho$|sto$|rto$", ys[k + 1]))):
+                    continue
+                if a.endswith("ndo") and k and prompts._norm(ys[k - 1]) in ("mientras", "cuando"):  # "mientras cocinaba"
                     continue
                 if not even and re.search(r"(?:[aei]r|[ai]do|ndo)$", b):  # rephrased: "compre" -> "he comprado"
                     continue
@@ -167,17 +211,34 @@ _CLITIC = r"(?:me|te|se|le|les|lo|la|los|las|nos)"
 _PARTICIPLE = r"(?:\w{2,}[ai]do|hecho|dicho|visto|puesto|escrito|abierto|roto|muerto|vuelto|sido|ido)"
 _HAVE = re.compile(rf"\b((?:ya|no|nunca|siempre|todav[ií]a|aun|a[uú]n|q|que|[eé]l|ella|yo|usted|{_CLITIC})) (a|e|as|an) (?={_PARTICIPLE}\b)", re.I)
 _SLIPPED = re.compile(r"\b(se (?:me|te|le|nos|les)) (\w{2,}o)\b", re.I)  # "se me olvido": it can only be the past
+_THEY_DID = re.compile(r"\b(nos|se|(?:me|te|les?)(?= (?:llego|gusto|encanto)\b)) (\w{2,}o)\b", re.I)  # "nos mando", "se alargo", "te llego": not "I"
+_I_DID = re.compile(r"((?:^|[.!?]\s+)(?:(?:ya|ayer|anoche|hoy|casi|tambi[eé]n|nunca) )*(?:me|te|les?|(?:se|te|me) l[oa]s?)) (\w{3,}e)\b(?! (?:o no|lo que|quien)\b)", re.I)  # "me quede dormido"
 _START = r"(?:^|[.,;!?¿¡]\s*|\b(?:que|q|y|pero|porque|pq|si|cuando|ojal[aá])\s)\s*"  # not "una de ellas tiene"
 _THEY = re.compile(
     rf"({_START}(?:ellos|ellas|ustedes|(?:mis|tus|sus|los|las|esos|esas|estos|estas) (?!d[ií]as|noches|tardes|veces|"
     rf"a[ñn]os|meses|semanas|fines|horas|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bados|domingos)\w+s)"
     rf"(?: (?:no|ya|nunca|siempre|tambi[eé]n|{_CLITIC}))* )"
-    r"(viene|quiere|est[aá]|va|tiene|puede|dice|sabe|sale|llega|vive|trabaja|necesita|cuesta|estaba|iba|ten[ií]a|quer[ií]a|pod[ií]a)\b", re.I)
+    r"(viene|quiere|est[aá]|va|tiene|puede(?! que)|dice|sabe|sale|llega|vive|trabaja|necesita|cuesta|estaba|iba|ten[ií]a|quer[ií]a|pod[ií]a)\b", re.I)
 _WE = re.compile(
     rf"({_START}(?:nosotr[oa]s|(?:mis?|tus?|el|la|los|las)(?: \w+){{1,2}} y yo|(?:t[uú]|[eé]l|ella|ellos|ellas|ustedes|[A-ZÁÉÍÓÚ]\w+) y yo)"
     rf"(?: (?:no|ya|nunca|siempre|tambi[eé]n|{_CLITIC}))* )(va|quiere|tiene|puede|est[aá]|sabe|iba)\b", re.I)
 _YOU = re.compile(rf"(\btu(?: (?:no|ya|nunca|siempre|tambi[eé]n|{_CLITIC}))* )"
                   r"(viene|quiere|est[aá]|va|tiene|puede|dice|sabe|sale|llega|vive|trabaja|necesita|cree|piensa|estaba|iba|ten[ií]a)\b", re.I)
+_NOT_WHO = (r"(?!(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|d[ií]a|noche|ma[ñn]ana|tarde|semana|mes|a[ñn]o|finde|fin|verdad|pr[oó]xim[oa]|otr[oa]|"
+            r"primer[oa]?|[uú]ltim[oa]|vez|mism[oa]|que|con|por|para|sin|del|los|las|uno|una|mayor\w*|resto|caso|cosa|momento|rato)\b)")
+_IT_DID = re.compile(  # "la vecina me regalo unos tomates", "el cartero dejo un aviso"
+    rf"({_START}(?:el|la|mi|tu|su) {_NOT_WHO}\w{{3,}} (?:(?:ya|no|nunca|tambi[eé]n) )*)((?:me|te|les?|nos|se) )?(\w{{3,}}o)\b"
+    r"(?:(?= (?:el|la|los|las|un|una|unos|unas|mis?|tus?|sus?) (?!lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|semana|mes|a[ñn]o|pr[oó]xim|d[ií]a))"
+    r"|( (?:demasiado|mucho|ayer|anoche|hace|tod[oa]s?)\b))", re.I)
+_IT_IS = re.compile(  # "la sopa esta sosa", not "mi hermana esta noche"
+    rf"({_START}(?:el|la|mi|tu|su) {_NOT_WHO}\w{{3,}} (?:de \w{{3,}} )?(?:(?:ya|no|nunca|tambi[eé]n) )*)esta "
+    r"(en|muy|bien|mal|aqu[ií]|ah[ií]|all[ií]|lej\w+|cerca|(?!(?:ma[ñn]ana|noche|tarde|semana|temporada|casa|cosa)\b)\w{3,}[ao])(?!\w)", re.I)
+_ALSO_VERBS = {"lista", "listo", "duro", "dura", "seco", "seca", "vacio", "vacia", "lleno", "llena", "limpio", "limpia", "harto", "harta", "frio", "fria", "suelto", "suelta"}
+_ONE = re.compile(  # "la gente estan"
+    rf"({_START}(?:la gente|todo el mundo|nadie|alguien)(?: (?:no|ya|nunca|siempre|tambi[eé]n|{_CLITIC}))* )"
+    r"(vienen|quieren|est[aá]n|van|tienen|pueden|dicen|saben|salen|llegan|viven|trabajan|necesitan|estaban|iban|ten[ií]an|quer[ií]an|pod[ií]an)\b", re.I)
+_AS_ONE = {"estan": "está"}
+_NO_ACCENT = {"vio", "dio", "rio", "crio", "guio", "lio", "fio", "pio", "domino", "amigo", "justo"}  # "se rio"; "nos domino"
 _AS_WE = {"va": "vamos", "quiere": "queremos", "tiene": "tenemos", "puede": "podemos", "esta": "estamos", "sabe": "sabemos", "iba": "íbamos"}
 
 
@@ -188,12 +249,32 @@ def settle(text: str, lang: str | None) -> str:
     if lang != "Spanish" or not freq:
         return text
 
+    def real(w: str) -> bool:
+        return freq.get(w.lower(), 0.0) >= 2.8 or w.lower() in prompts._rare("es")
+
     def past(m: re.Match) -> str:
         new = m[2][:-1] + "ó"
-        return f"{m[1]} {new}" if freq.get(new.lower(), 0.0) >= 2.8 and infinitives(new) else m[0]
+        sure = real(new) and m[2].lower() not in _NO_ACCENT and not m[2].isupper()
+        return f"{m[1]} {new}" if sure else m[0]
+
+    def they_did(m: re.Match) -> str:  # "el gato araño el sofa", not "el curso completo la semana que viene"
+        w = m[3].lower()
+        more = freq.get(w[:-1] + "ó", 0.0) - freq.get(w, 0.0)
+        if not m[2] and (m[4] or more < -0.3 or w in ("tengo", "hago")):
+            return m[0]
+        return past(re.match(r"(.*) (\w+)$", m[1] + (m[2] or "") + m[3], re.S)) + (m[4] or "")
+
+    def i_did(m: re.Match) -> str:
+        new = m[2][:-1] + "é"
+        infs = infinitives(m[2])
+        return f"{m[1]} {new}" if infs and all(i.endswith("ar") for i in infs) and real(new) and not m[2].isupper() else m[0]
 
     text = _HAVE.sub(lambda m: f"{m[1]} h{m[2].lower()} ", text)
     text = _SLIPPED.sub(past, text)
+    text = _I_DID.sub(i_did, _THEY_DID.sub(past, text))
+    text = _IT_DID.sub(they_did, text)
+    text = _IT_IS.sub(lambda m: m[0] if infinitives(m[2]) and prompts._norm(m[2]) not in _ALSO_VERBS and not re.search(r"(?:[ai]d[oa]|ndo)$", m[2]) else f"{m[1]}está {m[2]}", text)
+    text = _ONE.sub(lambda m: m[1] + _AS_ONE.get(prompts._norm(m[2]), m[2][:-1]), text)
     text = _YOU.sub(lambda m: m[0] + "s", text)
     text = _WE.sub(lambda m: m[1] + _AS_WE[prompts._norm(m[2])], text)
     return _THEY.sub(lambda m: m[0] + "n", text)

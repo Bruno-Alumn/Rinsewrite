@@ -8,7 +8,9 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import draft
 import keep
+import accents
 import prompts
+import typed
 import verbs
 
 
@@ -286,13 +288,104 @@ class Drift(unittest.TestCase):
             ("Spanish", "se callo por miedo, podría haber quien no venga, puede haber si quieres", None),
             ("Spanish", "el niño se callo de la bici", "el niño se cayó de la bici"),
             ("French", "je mange avec elle ce soir, 100 g râpé, sa marche est lente", None),
-            ("French", "sa marche pas, elle ce fait un the", "ça marche pas, elle se fait un the"),
+            ("French", "sa marche pas, elle ce fait un the", "ça marche pas, elle se fait un thé"),
             ("Spanish", "vi un show en Kansas con mi email", None),
             ("English", "could of been worse, theres to many", "could have been worse, theres too many"),
             ("English", "i want to talk, it is up to many people", None),
             (None, "tu mas pas repondu", None),
         ]:
             self.assertEqual(prompts.settle(text, lang), want or text)
+
+    def test_puts_accents_in(self):
+        for lang, text, want in [
+            ("French", "ma belle mere debarque, il a de la fievre", "ma belle mère debarque, il a de la fièvre"),
+            ("French", "on a croise ton oncle, jai casse la vitre et oublier mes cles", "on a croisé ton oncle, j'ai cassé la vitre et oublier mes clés"),
+            ("French", "le chien a mange mes chaussons a cause de toi", "le chien a mangé mes chaussons a cause de toi"),
+            ("French", "mon patron ma refuse mes conges", "mon patron m'a refusé mes congés"),
+            ("French", "ferme ma porte, ta note des partiels", None),
+            ("French", "ta mange ? elle est arrive, leur vol a été annuler", "t'as mangé ? elle est arrivée, leur vol a été annulé"),
+            ("French", "elle est calme, c'est super, j'en ai marre, on a danse demain", None),
+            ("French", "je les ai appeler, jai recu un colis abime", "je les ai appelés, j'ai reçu un colis abîmé"),
+            ("French", "ca te va, il est age de 5 ans, l'age de pierre", "ça te va, il est âgé de 5 ans, l'âge de pierre"),
+            ("French", "tu jetais un oeil, l'été commence, les avions décoller", None),
+            ("French", "ou est ce que tu vas, tu viens ou pas", "où est ce que tu vas, tu viens ou pas"),
+            ("French", "click on the general settings of the region", None),
+            ("French", "ON A MANGE A LECOLE", None),
+            ("Spanish", "se me perdio el telefono el sabado", "se me perdió el teléfono el sábado"),
+            ("Spanish", "tiene 5 anos, el ano que viene, traeme agua", "tiene 5 años, el año que viene, tráeme agua"),
+            ("Spanish", "me quede dormido, les mande la factura", "me quedé dormido, les mande la factura"),
+            ("Spanish", "te guste o no, que me quede aquí, se vio bien, nos mando", "te guste o no, que me quede aquí, se vio bien, nos mandó"),
+            ("Spanish", "trabaja en canada con paris y la version web", "trabaja en canada con parís y la versión web"),
+            ("French", "bonne fete, on fete ca", "bonne fête, on fête ça"),
+            ("French", "le medecin ma prescrit du repos, la voisine a porte plainte", "le médecin m'a prescrit du repos, la voisine a porté plainte"),
+            ("Spanish", "el gato araño el sofa, el cartero dejo un aviso", "el gato arañó el sofá, el cartero dejó un aviso"),
+            ("Spanish", "la verdad me quedo en casa, el curso completo la semana que viene, se rio", None),
+            ("Spanish", "la gente estan enojados, las fotos de la gente estan borrosas", "la gente está enojados, las fotos de la gente están borrosas"),
+            ("Spanish", "la sopa esta sosa, mi hermana esta noche viene, la chica esta me dijo", "la sopa está sosa, mi hermana esta noche viene, la chica esta me dijo"),
+            ("Spanish", "no se donde esta, no se lo dije, ya no se", "no sé dónde esta, no se lo dije, ya no sé"),
+            ("Spanish", "nos cobraron de mas, cuanto te costo, te llego mi correo", "nos cobraron de más, cuánto te costó, te llegó mi correo"),
+            (None, "ma mere", None),
+        ]:
+            self.assertEqual(accents.settle(text, lang), want or text)
+
+    def test_who_did_it_must_stay(self):
+        self.assertTrue(prompts.negation_changed("nos cobraron de más", "No nos cobraron más."))
+        self.assertTrue(prompts.negation_changed("me dijo que descansara", "Me dijo que deje de descansar."))
+        self.assertFalse(prompts.negation_changed("para ya de gritar", "Deja de gritar ya."))
+        self.assertEqual(prompts.small_dropped("on a croisé ton oncle", "On un croisé de ton oncle.", "French"), ["a"])
+        self.assertEqual(prompts.small_dropped("on a croisé ton oncle au marché", "On un croisement de ton oncle à la gare.", "French"), ["a"])
+        self.assertEqual(prompts.small_dropped("on a raté la séance", "J'ai raté la séance.", "French"), ["on", "a"])
+        for src, out in [("on a raté la séance", "Nous avons raté la séance."), ("j'ai pas vu", "Je n'ai pas vu."), ("t'as mangé", "Vous avez mangé ?")]:
+            self.assertEqual(prompts.small_dropped(src, out, "French"), [])
+
+    def test_words_stay_as_typed(self):
+        for lang, step, src, out, want in [
+            ("French", 2, "prête ta perceuse", "Prête ta percerce.", "Prête ta perceuse."),
+            ("French", 2, "mon ordi rame grave", "Mon cœur est grave.", "Mon ordi rame grave."),
+            ("French", 2, "ils ont un chaton", "Ils ont un chat.", "Ils ont un chaton."),
+            ("French", 2, "les poubelles dsl", "Les poubelles d'les.", "Les poubelles dsl."),
+            ("French", 2, "pk tu viens pas", "Pas, tu viens pas?", "Pk, tu viens pas?"),
+            ("French", 3, "pk tu viens pas", "Tu viens pas?", "Pourquoi tu viens pas?"),
+            ("French", 3, "viens stp", "Viens, s'il te plaît.", None),
+            ("French", 2, "il m'a passé son dossier", "Il a passé son dossier.", "Il m'a passé son dossier."),
+            ("French", 2, "les enfant sont parti", "Les enfants sont partis.", None),
+            ("French", 2, "tu me rapportes du pain", "Tu me rapportés du pain.", "Tu me rapportes du pain."),
+            ("French", 2, "faut que je rende les livres", "Il faut que je rendes les livres.", "Il faut que je rende les livres."),
+            ("French", 2, "les tomates c'est abusé", "Les tomates est abusé.", "Les tomates c'est abusé."),
+            ("French", 2, "si ça t'arrange", "Si ça te arrange.", "Si ça t'arrange."),
+            ("French", 3, "on a raté la séance", "J'ai raté la séance.", "On a raté la séance."),
+            ("French", 2, "on a croisé ton oncle", "Oui, tu as croisé ton oncle.", "On a croisé ton oncle."),
+            ("French", 4, "on a raté la séance", "Nous avons raté la séance.", None),
+            ("French", 2, "elle a accouché", "Elle est accouchée.", "Elle a accouché."),
+            ("French", 2, "elle a arrivé hier", "Elle est arrivée hier.", None),
+            ("Spanish", 2, "mi cuñado se compró una moto", "Mi tío compró una moto.", "Mi cuñado se compró una moto."),
+            ("Spanish", 2, "acuérdate de sacar la basura", "Recuerda sacar la basura.", "Acuérdate de sacar la basura."),
+            ("Spanish", 2, "a ver cuándo vienes", "Para ver cuándo vienes.", "A ver cuándo vienes."),
+            ("Spanish", 2, "yo tan bien quiero ir", "Yo también quiero ir.", None),
+            ("Spanish", 2, "un montón de deberes", "Un montón de deberas.", "Un montón de deberes."),
+            ("Spanish", 2, "ahí está, otra ves", "Aquí está, otra vez.", "Ahí está, otra vez."),
+            ("Spanish", 2, "le dieron el alta", "Le diieron el alta.", "Le dieron el alta."),
+            ("Spanish", 3, "xq no me avisaste", "No me avisaste.", "Por qué no me avisaste."),
+            ("English", 3, "lmk when you're here", "Thanks for letting me know you're here.", "Let me know when you're here."),
+            ("English", 2, "omw just getting my coat", "Oh, just getting my coat.", "Omw, just getting my coat."),
+            ("English", 2, "she go to school", "She goes to school.", None),
+            ("English", 2, "i went their", "I went there.", None),
+        ]:
+            self.assertEqual(typed.as_typed(src, out, lang, step, 0), want or out)
+        hints = [("rapportes", ["rapportés"])]
+        self.assertEqual(typed.as_typed("tu me rapportes du pain", "Tu me rapportés du pain.", "French", 2, 0, hints), "Tu me rapportes du pain.")
+
+    def test_spanish_pronouns_stay_as_typed(self):
+        for src, out, want in [
+            ("se me perdió el cargador, me prestas el tuyo", "Me perdió el cargador, te prestas el tuyo.", "Se me perdió el cargador, me prestas el tuyo."),
+            ("nos subieron el alquiler", "No subieron el alquiler.", "Nos subieron el alquiler."),
+            ("cuando me pagas lo que te presté", "Cuando te pagas lo que te presté?", "Cuando me pagas lo que te presté?"),
+            ("quería avisarle que no voy", "Quería avisarte que no voy.", "Quería avisarle que no voy."),
+            ("os quedáis a cenar", "Qué quedáis a cenar?", "Os quedáis a cenar?"),
+            ("échale sal", "Échala sal.", "Échale sal."),
+            ("me lo dijo ayer", "Me lo dijo ayer.", None),
+        ]:
+            self.assertEqual(verbs.whom_as_typed(src, out, "Spanish"), want or out)
 
     def test_rare_words_are_not_typos(self):
         for lang, text, hinted in [
@@ -331,6 +424,9 @@ class Drift(unittest.TestCase):
             ("la gente dicen que si", "La gente dice que sí", None),
             ("los trabajo son duros", "Los trabajos son duros", None),
             ("ya se fue la luz otra ves", "Ya se fue la luz otra vez", None),
+            ("hace mucho que no nos vemos", "Ha mucho que no nos veamos", "Hace mucho que no nos vemos"),
+            ("el médico me dijo que descansara", "El médico me dijo que descanse", "El médico me dijo que descansara"),
+            ("está lloviendo llévate un paraguas", "Está lloviendo y llevas un paraguas", "Está lloviendo y llévate un paraguas"),
         ]:
             self.assertEqual(verbs.as_typed(src, out, "Spanish"), want or out, src)
         self.assertEqual(verbs.as_typed("me mandas eso", "Me manda eso", "Spanish", formal=True), "Me manda eso")

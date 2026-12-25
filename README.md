@@ -256,9 +256,12 @@ How releases are signed and notarized: [docs/RELEASING.md](docs/RELEASING.md).
 - Links, email addresses, @names, code and your own words are swapped for short stand-ins
   the model copies reliably, and put back afterwards (`engine/keep.py`). A
   line that would lose one is left as you typed it.
-- Before the model sees your text, rare words get spelling suggestions from
-  a 50,000-word list per language. Afterwards, a check catches invented
-  words and numbers, a swapped speaker and a changed language, and retries.
+- Before the model sees your text, Spanish and French accents go back in
+  where only one word fits (`engine/accents.py`), and rare words get spelling
+  suggestions from a 50,000-word list per language. Afterwards, words the
+  model swapped for made-up or unrelated ones are put back
+  (`engine/typed.py`), and a check catches invented words and numbers, a
+  swapped speaker and a changed language, and retries.
 
 </details>
 
@@ -274,7 +277,7 @@ Measured on an M1 Max:
 | 600-character message | about 0.7 to 1 s |
 | Memory, model loaded | about 1.5 GB |
 | Memory, model freed | about 0.3 GB |
-| App, without the engine | about 80 MB, 5.4 MB on disk |
+| App, without the engine | about 80 MB, 5.9 MB on disk |
 
 </details>
 

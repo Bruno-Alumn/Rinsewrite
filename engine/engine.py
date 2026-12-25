@@ -15,10 +15,12 @@ from pathlib import Path
 
 import mlx.core as mx
 
+import accents
 import draft
 import keep
 import mlx_vlm
 import prompts
+import typed
 import verbs
 from mlx_vlm.models.cache import ArraysCache, KVCache, RotatingKVCache
 
@@ -234,7 +236,7 @@ class Engine:
     def _correct_safe(self, text: str, level: int, lang: str | None) -> dict:
         """Correct one line; never return a translation. Retries with Humanize off, then gives up."""
         if prompts.split_mode(level)[0] >= 1:  # Minimal keeps missing apostrophes
-            text = verbs.settle(prompts.settle(text, lang), lang)
+            text = accents.settle(text, lang)
         r = self._guarded(text, level, lang)
         if r.get("fallback") == "unchanged":
             return r  # the guard already tried humanize-off and rejected it
@@ -362,7 +364,8 @@ class Engine:
         written = self.tok.decode(out, skip_special_tokens=True)
         ids = out[: -len(self.close_seq)] if self._done(out) else out
         # A note still going after NOTE tokens: the model is discussing the text, not correcting it.
-        fixed = verbs.as_typed(core, self._clean(written, core), lang, formal=g >= 4)
+        fixed = typed.as_typed(core, self._clean(written, core), lang, g, h, hints)
+        fixed = verbs.as_typed(core, verbs.whom_as_typed(core, fixed, lang, formal=g >= 4), lang, formal=g >= 4)
         return {"text": lead + fixed + trail, "tokens": len(out), "ids": ids,
                 "note": prompts.has_note(written, core) and not self._done(out)}
 

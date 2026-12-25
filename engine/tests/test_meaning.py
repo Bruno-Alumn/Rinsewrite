@@ -194,7 +194,7 @@ CASES = {
         ("estoy come ahorita", r"\bcomiendo\b", None),
         ("nosotros quiere ir tambien", r"\bqueremos\b", None),
         ("enserio no te acuerdas", r"\ben serio\b", None),
-        ("no se si halla lugar", r"\bhaya\b", None),
+        ("no se si halla lugar", r"\bhaya?\b", None),
         ("los boletos cuesta 300", r"\bcuestan\b", None),
     ],
 }

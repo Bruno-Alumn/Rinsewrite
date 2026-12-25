@@ -16,9 +16,12 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
   meaning-drift guard and retries), `draft.py` (guesses the output so one pass
   checks many tokens), `prompts.py` (prompts, language detection, typo hints,
   drift checks), `keep.py` (links, emails, code, list markers, emoji and the
-  user's own word list kept as typed), `verbs.py` (Spanish verbs keep the
-  person and tense they were typed in), `main.py` (stdin/stdout loop). `tests/` are evals against the real model,
-  except `test_rules.py`, which needs no model and runs in CI. A new engine
+  user's own word list kept as typed), `accents.py` (puts Spanish and French
+  accents in before the model reads the text), `typed.py` (puts words back that
+  the model turned into made-up or unrelated ones), `verbs.py` (Spanish verbs
+  and pronouns keep the person and tense they were typed in), `main.py`
+  (stdin/stdout loop). `tests/` are evals against the real model, except
+  `test_rules.py`, which needs no model and runs in CI. A new engine
   file must be added to `ENGINE_FILES` in the Makefile; `make bundle` fails
   if one is missing.
 - `finetune/`: LoRA training data and scripts. `packaging/`, `scripts/`:
@@ -28,13 +31,14 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
 
 - `make install`: build, sign, replace /Applications/Rinsewrite.app, open it.
 - `make test`: Swift unit tests, the engine's rule tests and a launch check.
-- `make eval`: typo, language, drift, keep and meaning evals (needs the engine
-  installed). Baselines: typo word accuracy 0.919, Spanish drift 1/75,
+- `make eval`: typo, language, drift, keep, meaning, rare word and accent evals
+  (needs the engine installed). Baselines: typo word accuracy 0.928, Spanish drift 1/75,
   English 0/20, French 0/10, language problems 0/330, keep 0/285 lost.
   Look at the keep eval's unchanged results too (`-v`, about 8): a broken
   check makes the engine leave text alone, which counts as nothing lost.
-  Meaning: 220/228, 200/204 and, for Spanish verbs, 235/240 right (1.1.1
-  had 220, 195 and 153). Rare words: 3 of 171 changed.
+  Meaning: 222/228, 202/204 and, for Spanish verbs, 236/240 right. Rare
+  words: 2 of 171 changed. Accents: 403 of 420 sentences right (1.1.2 had
+  286); some of them were used to write the rules, so try new messages too.
 - `make engine`: Python venv with MLX in
   `~/Library/Application Support/Rinsewrite/venv`, plus the model. Only
   `mlx-vlm` is pinned, so a new install can get a newer MLX than this Mac has;
@@ -81,7 +85,7 @@ DMG the way the updater does and publishes it. The in-app updater needs the
 ## Paused work
 
 - LoRA fine-tune, paused by the user: `make train` (about 75 minutes, no
-  resume), then `finetune/eval_valid.py` (prompt-only baseline F1 0.841;
+  resume), then `finetune/eval_valid.py` (prompt-only baseline F1 0.855;
   Formal alone moves between 0.72 and 0.75 on near-ties) and `make eval`.
   Copy the adapter to `engine/adapter/` only if it beats the baseline on
   every check. `finetune/adapter` (gitignored) holds the step-100 checkpoint
@@ -92,11 +96,14 @@ DMG the way the updater does and publishes it. The in-app updater needs the
   is this good"). It misses dropped 3-letter words ("cal mom" -> "mom");
   counting those was tried and undid more fixes ("buy" -> "bought") than it
   saved.
-- `prompts.settle` and `verbs.settle` correct text without the model, so they
-  may only hold what is certain. After changing them, run
-  `engine/tests/test_clean.py` (45 seconds, no model) over macOS's own text and
-  Lexique: "sélecteur" and "nautisme" looked like missing apostrophes too. The
-  French words that do are in `whole_fr.txt`, made by `build_whole_fr.py`.
+- `accents.settle` (with `prompts.settle` and `verbs.settle`) corrects text
+  without the model, so it may only hold what is certain. After changing it, run
+  `engine/tests/test_clean.py` (no model) over macOS's own text, Lexique and
+  Tatoeba's sentences: "sélecteur" and "nautisme" looked like missing
+  apostrophes too, and rules for past tenses turned "ta soupe" into "t'a
+  soupé". Everyday sentences find what macOS's text doesn't. A word typed with
+  an accent is never given another. The lists come from `build_accents.py`. The
+  French words that look like that are in `whole_fr.txt`, made by `build_whole_fr.py`.
 - `rare_*.txt` (made by `build_rare_words.py`) holds real words that aren't in
   `words_*.tsv`; they get no typo hints. Without them, 26 of 153 rare words in
   correct sentences from macOS were swapped for others, with them 3.

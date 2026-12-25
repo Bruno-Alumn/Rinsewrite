@@ -499,6 +499,11 @@ _NO_MATTER = re.compile(
 _WITHOUT = re.compile(r"\b(?:without|sin|sans)\b(?! (?:embargo|duda|doute))", re.I)
 
 
+# "que descansara" -> "que deje de descansar"
+_STOPS = re.compile(r"\b(?:d[eé]j\w+ de \w+r(?:me|te|se|l[aeo]s?|nos)?|stop(?:s|ped|ping)? \w+ing|quit \w+ing|arr[eê]t\w* (?:de |d['’])\w+(?:er|ir|re))\b", re.I)
+_STOP_WORD = re.compile(r"d[eé]j|\bpar[aáeé]\w*|stop|stp|quit|arr[eê]t|cess?|ces[aeoó]|no m[aá]s|not? |n['’]?t\b", re.I)
+
+
 def negations(text: str) -> list[str]:
     """The words that make text say no: "didnt", "nobody", "sin", "pas"."""
     return _NO.findall(_NO_MATTER.sub(" ", text))
@@ -506,7 +511,7 @@ def negations(text: str) -> list[str]:
 
 def negation_changed(src: str, out: str) -> bool:
     """True if only one of the two says no at all: "jai pas compris" -> "J'ai compris"."""
-    if _WITHOUT.search(src) and not _WITHOUT.search(out):
+    if _WITHOUT.search(src) and not _WITHOUT.search(out) or _STOPS.search(out) and not _STOP_WORD.search(src):
         return True
     s, o = negations(src), negations(out)
     if bool(s) == bool(o):
@@ -514,7 +519,8 @@ def negation_changed(src: str, out: str) -> bool:
     if s:  # "i no that" -> "I know that"
         return not ({n.lower() for n in s} == {"no"} and re.search(r"\bkn[eo]w", out, re.I))
     # Typed wrong ("nto", "didtn") or not the whole word ("i dun wanna"), it was there all along.
-    typed = [_norm(w) for w in re.findall(r"[\wÀ-ÿ'’]+", src)]
+    there = {_norm(w) for w in re.findall(r"[\wÀ-ÿ'’]+", out)}
+    typed = [w for w in (_norm(w) for w in re.findall(r"[\wÀ-ÿ'’]+", src)) if w not in there]  # "nos cobraron" -> "no nos cobraron"
     return not any(sorted(n) == sorted(w) or SequenceMatcher(None, w, n).ratio() >= 0.7
                    for n in (_norm(x.replace("'", "").replace("’", "")) for x in o) for w in typed)
 
@@ -738,11 +744,12 @@ def _respelled(w: str, code: str) -> str | None:
 # Real words for others that sound the same, where the words around them give it away.
 _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for a, b in pairs] for code, pairs in {
     "en": [
-        (r"(could|should|would|might|must) of", r"\1 have"),
+        (r"(could|should|would|(?<!the )might|must) of", r"\1 have"),
         (r"(theres|there['’]s|there (?:is|are|was|were)|way|far|its|it['’]s|is|are|was|were) to "
          r"(many|much|few|late|early|big|small|far|expensive|hard|hot|cold|loud|tired|old|young)", r"\1 too \2"),
         (r"(way|far|its|it['’]s) to (long(?! for)|short|slow(?! down)|fast)", r"\1 too \2"),
         (r"nto", "not"),
+        (r"(is|are|was|were|too|so|came|come|comes|got|get|gets|getting|feels?) lose(?=\s*(?:$|[.,!?;]|(?:and|but|so|again|now|agian)\b))", r"\1 loose"),
         (r"noone", "no one"),
         (r"fel of(?= (?:the|my|his|her|your|a|it)\b)", "fell off"),
         (r"fel(?= (?:off|asleep|down|over|apart|on|in|from)\b)", "fell"),
@@ -764,16 +771,40 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"por (?:hay|ay)(?=\s*(?:$|[.,!?;]|a las?\b|anda))", "por ahí"),
         (r"aver", "a ver"),
         (r"a?beces", "a veces"),
+        (r"(otra|tal|una|cada|alguna|primera|[uú]ltima|pr[oó]xima) ves", r"\1 vez"),
         (r"enserio", "en serio"),
         (r"osea", "o sea"),
         (r"porfavor", "por favor"),
         (r"nose(?= (?:que|q|qu[eé]|si|d[oó]nde|c[oó]mo|cu[aá]ndo|por|nada)\b)", "no sé"),
+        (r"(no|ya) se(?= (?:si|q|qu[eé]|d[oó]nde|c[oó]mo|cu[aá]ndo|qui[eé]n(?:es)?|cu[aá]l(?:es)?|cu[aá]nt[oa]s?|por ?qu[eé])\b)", r"\1 sé"),
+        (r"(no sé (?:a |de |con |en |por |para )?)donde", r"\1dónde"),
+        (r"(no sé (?:de |por |para )?)cuando", r"\1cuándo"),
+        (r"(no sé (?:a |de |con |en |por |para )?)quien(es)?", r"\1quién\2"),
+        (r"(no sé (?:a |de |con |en |por |para )?)cual(es)?", r"\1cuál\2"),
+        (r"(no sé )como", r"\1cómo"),
+        (r"(no sé (?:a |de |con |en |por |para )?)que", r"\1qué"),
+        (r"((?:no|ya|ni) l[oa]s?|(?:yo|ya) no|^no) se(?=\s*(?:$|[.,!?;]))", r"\1 sé"),
+        (r"cu[aá]nto (me |te |les? |nos |os )?costo", r"cuánto \1costó"),
+        (r"de mas(?=\s*(?:$|[.,!?;]|(?:en|por|al|y|cuando)\b))", "de más"),
     ],
     "fr": [
         (r"(on|il|elle) ce(?= (?:voit|verra|retrouve|capte|fait|rejoint|parle|dit|tient|rappelle|appelle|met|prend|croise|donne|passe)\b)",
          r"\1 se"),
         (r"(je|tu) peu", r"\1 peux"),
         (r"(il|elle|on|[cç]a|qui|m[eè]re|p[eè]re|s(?:oe|œ)ur|fr[eè]re) (m|t)a(?= (?!petit)\w+(?:é|er|i|is|it|u|ait)\b)", r"\1 \2'a"),
+        (r"tu ma(?= (?:pas |plus |jamais |rien |d[ée]j[àa] )?\w+(?:é|er|i|is|it|u)\b)", "tu m'as"),
+        (r"(?<!\bde )(?<!\bdans )(?<!\bavec )ta(?= (?:pas |plus |jamais |rien |d[ée]j[àa] )?(?:vu|fait|dit|pris|mis|eu|lu|bu|reçu|recu|fini|compris|perdu|entendu|dormi|choisi)\b)", "t'as"),
+        (r"((?:\b(?:le|la|mon|ma|ton|ta|son|sa|un|une)|l['’]) ?\w{3,}) ([mt])a(?= (?:pas |plus |jamais |rien |d[ée]j[àa] )?"
+         r"(?:dit|prescrit|pris|appris|promis|permis|offert|ouvert|fait|mis|vendu|rendu|r[ée]pondu|vu|cru|perdu)\b)", r"\1 \2'a"),
+        (r"(ai|as|a|ont|avons|avez) porte plainte", r"\1 porté plainte"),
+        (r"au marche", "au marché"),
+        (r"(un|du|mon|ton|son|le|au|ce) the(?=\s*(?:$|[.,!?;]|(?:sur|a|à|au|et|avec|sans|est|vert|noir|glac[ée]|pour|dans|ou|ce|chaud|froid)\b))", r"\1 thé"),
+        (r"(j['’]?ai|tu as|t['’]?as|on a|nous avons|vous avez|ils ont) hate(?= d)", r"\1 hâte"),
+        (r"ou(?= est[ -]ce qu)", "où"),
+        (r"^ou(?= (?:est|sont|es|[êe]tes|vas?|allez)\b)", "où"),
+        (r"((?:tu|t['’]|il|elle|on|ils|elles|vous) ?(?:es|est|sont|[êe]tes|vas?|vont|allez)|c['’]est) ou(?=\s*[?.!]*\s*$)", r"\1 où"),
+        (r"[àa] cot[eé](?= (?:de|du|des|d['’])\b|\s*(?:$|[.,!?;]))", "à côté"),
+        (r"(cet |cette |une? |chaque |l['’]|d['’]|(?:lun|mar|mercre|jeu|vendre|same)di |dimanche |hier |demain )apr[eè]s midi", r"\1après-midi"),
         (r"sa (va|fait|sert|veut dire|se passe|marche(?=\s*(?:$|[.,!?;]|pas\b|bien\b|plus\b)))", r"ça \1"),
         (r"sa(?=\s*(?:$|[.,!?;]))", "ça"),
         (r"se (soir|matin|midi|week-?end|que (?:je|tu|il|elle|on))", r"ce \1"),
@@ -805,15 +836,32 @@ def settle(text: str, lang: str | None) -> str:
             return w
         if w.lower() in _NOUNS and (_ARTICLE.search(text[: m.start()]) or re.match(r"\s+d(?:e|u|es)\b", text[m.end() :])):
             return w
+        if w.lower() in ("jetais", "jetait") and re.search(r"\b(?:tu|je|il|elle|on|qui) $", text[: m.start()], re.I):  # "tu jetais un œil"
+            return w
         new = (_contraction(w.lower()) if code == "fr" else None) or _respelled(w.lower(), code)
         return like(new, m) if new else w
 
     return re.sub(r"(?<!['’\w@#/.`-])[^\W\d_]{3,}(?!['’\w@/`-]|\.\w)", word, text)
 
 
+_DID = re.compile(r"(?<![\w'’])(on|ils?|elles?|nous|vous|tu|[jt]['’]) ?(ai|as|a|ont|avons|avez) (?:(?:pas|plus|jamais|rien|d[ée]j[àa]|encore|bien|trop) )*(\w+(?:[ée]e?s?|i|is|it|u))\b", re.I)
+_SAME_WHO = {"on": {"on", "nous"}, "nous": {"on", "nous"}, "j": {"j", "je"}, "t": {"t", "tu", "vous"}, "tu": {"t", "tu", "vous"}}
+_HAS = {"a", "ai", "as", "ont", "avons", "avez", "avait", "avais", "avaient", "est", "es", "suis", "sont", "sommes", "etes", "ete", "avoir", "etre", "ayant"}
+
+
 def small_dropped(src: str, out: str, lang: str | None) -> list[str]:
-    """Short Spanish words that carry meaning and are easy to skip: the "le" in "le dije", the
-    "q" that makes a question of "q haces hoy"."""
+    """Short words that carry meaning and are easy to skip: the Spanish "le" in "le dije", the
+    "q" that makes a question of "q haces hoy", the French "on a" in "on a croisé ton oncle"."""
+    if lang == "French":
+        words = ["à" if w.lower() == "à" else _norm(w) for w in re.findall(r"[^\W\d_]+", out)]
+        lost = []
+        for who, have, did in _DID.findall(src):
+            does = [i for i, w in enumerate(words) if w.rstrip("es") == _norm(did).rstrip("es")]
+            if not set(words) & _SAME_WHO.get(who[0].lower() if who[-1] in "'’" else who.lower(), {who.lower()}):
+                lost += [who, have]
+            elif not any(w in _HAS for i in does for w in words[max(0, i - 4) : i]) if does else not set(words) & _HAS:
+                lost.append(have)
+        return lost
     if lang != "Spanish":
         return []
     s = re.findall(r"\w+", src.lower())

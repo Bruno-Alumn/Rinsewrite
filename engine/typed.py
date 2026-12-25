@@ -1,0 +1,246 @@
+"""Words that were typed right stay the words they are.
+
+The model now and then turns a word into one that doesn't exist ("perceuse" -> "percerce") or, in
+Spanish and French, into another word altogether ("cuñado" -> "tío", "ordi" -> "cœur"), and reads
+texting shorthand as something else ("pk tu viens pas" -> "Pas, tu viens pas"). Those go back to
+what was typed. A word that is only a letter or two off stays corrected: "ves" may mean "vez"."""
+from __future__ import annotations
+
+import re
+from difflib import SequenceMatcher
+
+import accents
+import prompts
+import verbs
+
+_WORD = re.compile(r"[^\W\d_]+(?:['’](?=[^\W\d_]))?")
+_WHOLE = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*")  # English "don't" is one word, French "j'ai" two
+# What shorthand means; anything else the model makes of it is wrong.
+MEANS = {
+    "fr": {"pk": "pourquoi", "pq": "pourquoi", "pkoi": "pourquoi", "slt": "salut", "dsl": "désolé", "stp": "s'il te plaît",
+           "svp": "s'il vous plaît", "tkt": "t'inquiète", "bcp": "beaucoup", "jsp": "je ne sais pas", "ptdr": "", "mdr": "", "wsh": "",
+           "bjr": "bonjour", "bsr": "bonsoir", "tlm": "tout le monde", "pcq": "parce que", "ajd": "aujourd'hui", "auj": "aujourd'hui",
+           "rdv": "rendez-vous", "msg": "message", "jpp": "je n'en peux plus", "qqn": "quelqu'un", "qqch": "quelque chose"},
+    "es": {"tqm": "te quiero mucho", "tkm": "te quiero mucho", "tmb": "también", "tb": "también", "xq": "porque", "pq": "porque",
+           "xfa": "por favor", "porfa": "por favor", "msj": "mensaje", "finde": "fin de semana", "dnd": "donde", "nomas": "no más"},
+    "en": {"ngl": "not going to lie", "tbh": "to be honest", "smh": "", "lmk": "let me know", "omw": "on my way", "imo": "in my opinion",
+           "idk": "I don't know", "nvm": "never mind", "brb": "be right back", "ttyl": "talk to you later", "ikr": "I know, right"},
+}
+_ASKS = {"pk", "pq", "pkoi", "xq"}  # left out, the question turns into a statement
+_CASUAL = {"boulot", "truc", "trucs", "mec", "mecs", "meuf", "gosse", "gosses", "fric", "bosser", "bosse", "bagnole", "bouffe", "ouais",
+           "curro", "chavo", "chava", "chavos", "lana", "chela", "chelas", "sale", "nomas", "ahorita", "neta"}  # Polished may put these another way
+_IRREGULAR_FR = [re.compile(rf"(?:{forms})$") for forms in (
+    r"suis|es|est|sommes|etes|sont|et(?:e|ai\w+|ant|ions|iez|re)|ser\w+|soi\w+|soy\w+|fu\w+", r"ai|as|a|ont|av\w+|aur\w+|eu\w*|ai[et]\w*|ay\w+",
+    r"vai?s?|vont|all\w+|ir\w+|aill\w+", r"fai\w+|font|fer\w+|fass\w+", r"p(?:eu|ou|u)\w+", r"v(?:eu|ou)\w+", r"d(?:oi|ev|u)\w*",
+    r"s(?:ai|av|ach|au|u)\w*", r"v(?:ien|en|in)\w*", r"v(?:oi|oy|u|er)\w*", r"pr(?:en|i)\w*", r"di\w*", r"m(?:et|i)\w*", r"t(?:ien|en)\w*",
+)]
+
+
+def _exists(w: str, code: str) -> bool:
+    """w is a word just as it's written, accents included."""
+    w = w.lower().replace("’", "'").rstrip("'")
+    if len(w) == 1:  # "O est-ce que" for "où"
+        return w in {"es": "aeouy", "fr": "aàycdjlmnst", "en": "aiu"}[code]
+    return (len(w) < 3 or prompts._freqs(code).get(w, 0.0) >= 2.0 or w in prompts._rare(code) or w in prompts._SLANG or w in MEANS[code]
+            or w in accents.spelled(code).get(prompts._norm(w), ()) or "'" in w and all(_exists(part, code) for part in w.split("'")))
+
+
+def _known(w: str, code: str) -> bool:
+    """The same for a typed word, which may lack its accents or be a rare form of a verb."""
+    return _exists(w, code) or prompts._norm(w) in prompts._unaccented(code) or code == "es" and bool(verbs.infinitives(w))
+
+
+def _distance(a: str, b: str) -> int:
+    row = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        last, row[0] = row[0], i
+        for j, y in enumerate(b, 1):
+            last, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, last + (x != y))
+    return row[-1]
+
+
+_SUBJECT = {"je", "j", "tu", "t", "il", "elle", "on", "ils", "elles"}
+_BETWEEN = {"me", "te", "se", "le", "la", "les", "nous", "vous", "lui", "leur", "y", "en", "ne", "m", "t", "s", "l", "n"}
+_AUX = r"(?:n['’]|ne )?(?:ai|as|a|ont|avons|avez|est|es|suis|sont|sommes|[êe]tes)"
+_ADVERBS = r"(?:(?:pas|plus|jamais|rien|d[ée]j[àa]|encore|bien|trop|tous|toutes|tout) )*"
+_WHO_DID = re.compile(rf"(?<![\w'’])((?:on|ils?|elles?|nous|vous|tu|[jt]['’]) ?)(ai|as|a|ont|avons|avez) {_ADVERBS}(\w+(?:ée?s?|i|is|it|u))\b", re.I)
+_WHO = re.compile(rf"(?<![\w'’])((?:on|ils?|elles?|nous|vous|tu|je|[jt]['’]) ?)({_AUX}) {_ADVERBS}(\w+(?:ée?s?|i|is|it|u))\b", re.I)
+_BE_TOO = re.compile(r"(?:arriv|tomb|rest|rentr|mont|pass|retourn|all|entr|sort|part|ven|reven|deven|descend|n|mor)")  # "elle est arrivée"
+
+
+def _misfit(before: list[str], typed: str, new: str) -> bool:
+    """True if new doesn't fit its subject, where typed does: "que je rende" -> "que je rendes",
+    "tu me rapportes" -> "tu me rapports"."""
+    who = next((w for i, w in enumerate(reversed(before)) if w not in _BETWEEN or w == "t" and i + 1 == len(before)), "")
+    x, y = typed.lower(), new.lower()
+    if who not in _SUBJECT or x == y or len(x) < 4:
+        return False
+    if accents.is_participle(y) and not accents.is_participle(x):  # "tu rapportés"
+        return bool(re.search(r"(?:e|es|ent)$", x))
+    if who in ("tu", "t"):
+        return x.endswith("es") and not y.endswith(("es", "ais", "as")) and x[:-2] == y.rstrip("s")
+    return y == x + "s" and x.endswith("e")
+
+
+def who_as_typed(src: str, out: str, lang: str | None) -> str:
+    """French out, with whoever did it as in src: "on a raté" -> "J'ai raté", "elle a accouché" ->
+    "elle est accouchée"."""
+    if lang != "French":
+        return out
+    did = {}
+    for m in _WHO_DID.finditer(src):
+        did.setdefault(prompts._norm(m[3]).rstrip("es"), m)
+
+    def put(m: re.Match) -> str:
+        t = did.get(prompts._norm(m[3]).rstrip("es"))
+        if not t:
+            return m[0]
+        a, b = (prompts._norm(x).strip(" '’") for x in (t[1], m[1]))
+        be = not re.search(r"a[is]?$|ont$|avons$|avez$", m[2], re.I)
+        same = b in {"on": ("on", "nous"), "nous": ("on", "nous"), "tu": ("tu", "t", "vous"), "t": ("tu", "t", "vous"), "j": ("j", "je")}.get(a, (a,))
+        if same and (not be or _BE_TOO.match(prompts._norm(m[3]))) or prompts._norm(src).count(prompts._norm(m[1]).strip()) and not same:
+            return m[0]
+        if re.match(r"n", m[2], re.I):
+            return m[0]
+        who = t[1][:1].upper() + t[1][1:] if m[1][0].isupper() else t[1].lower()
+        rest = out[m.end(2) : m.end()]
+        return who + t[2].lower() + (rest[: -len(m[3])] + t[3].lower() if be else rest)
+
+    return _WHO.sub(put, out)
+
+
+_YES = re.compile(r"^(?:oui|s[ií]|yes)[,.!] *(?=\w)", re.I)
+
+
+def _no_answer(src: str, out: str) -> str:
+    """out without a start nobody typed. The model at times answers a message: "Yes, ..."."""
+    if re.match(r"a ver\b", src, re.I):  # "a ver si vienes" -> "Para ver si vienes"
+        out = re.sub(r"^(?:para|voy a|vamos a) ver\b", lambda m: "A ver" if m[0][0].isupper() else "a ver", out, flags=re.I)
+    m = _YES.match(out)
+    if not m or re.search(r"\b(?:oui|ouais|s[ií]|yes|yeah|yep|yea|ya)\b", src, re.I):
+        return out
+    return out[m.end()].upper() + out[m.end() + 1 :]
+
+
+_SMALL = re.compile(r"(?:cion|ito|ita|illo|illa|cito|cita|on|ette|iere|illon)$")
+
+
+def _related(a: str, b: str, code: str) -> bool:
+    """Forms of one word ("llegar", "llegan"), or so alike that b may be what was meant."""
+    small = _SMALL.search(re.sub("e?s$", "", a) if a.endswith("ciones") else a.rstrip("s"))
+    if small and len(a) - len(b) >= 2 and a.startswith(b.rstrip("s")[:-1]):  # "chaton" isn't "chat", "abuelita" not "abuela"
+        return False
+    if a.rstrip("s").endswith("ette") != b.rstrip("s").endswith("ette") and _distance(a, b) > 2:  # "chaussons", "chaussettes"
+        return False
+    if code == "es" and verbs.infinitives(a) & verbs.infinitives(b):
+        return True
+    if code == "fr" and any(f.match(a) and f.match(b) for f in _IRREGULAR_FR):
+        return True
+    same = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+    if same >= 3 and same >= 0.5 * max(len(a), len(b)):  # "travail", "travaille"
+        return True
+    far = _distance(a, b)
+    return far < 2 or far == 2 and (len(a) < 6 or sorted(a) == sorted(b) or same == len(a) - 1)
+
+
+def _same_place(a: str, b: str) -> bool:
+    """Both say where: "ahí" is no typo for "aquí"."""
+    return {a, b} <= {"ahi", "aqui", "alli", "alla", "aca"}
+
+
+def _written_out(short: str, new: str, code: str) -> bool:
+    """True if new, or its start, is what the shorthand stands for."""
+    meant, new = (re.sub(r"[^a-z]", "", prompts._norm(t)) for t in (MEANS[code][short], new))
+    return bool(meant) and new[:4] == meant[:4]
+
+
+def as_typed(src: str, out: str, lang: str | None, grammar: int, humanize: int, hints: list | tuple = ()) -> str:
+    """out, with the words the model swapped for others back as they were in src. grammar and
+    humanize are the sliders' steps; hints are src's likely typos."""
+    code = prompts._CODES.get(lang or "", "")
+    if not code:
+        return out
+    out = who_as_typed(src, _no_answer(src, out), lang)
+    word = _WHOLE if code == "en" else _WORD
+    a, b = list(word.finditer(src)), list(word.finditer(out))
+    na, nb = ([prompts._norm(m[0]).rstrip("'’") for m in ms] for ms in (a, b))
+    means = MEANS[code]
+    fixes = {typo.lower(): meant for typo, meant in hints}
+    back: list[tuple[int, int, str]] = []
+
+    def put(i: int, i2: int, j: int, j2: int, hinted: bool = True) -> None:
+        end = b[j2 - 1].end() if j2 > j else b[j].start()
+        typed = src[a[i].start() : a[i2 - 1].end()]
+        if hinted:
+            typed = _WHOLE.sub(lambda m: fixes.get(m[0].lower(), [m[0]])[0], typed)
+        if grammar >= 3:  # Polished and Formal write shorthand out
+            asks = code == "es" and i == 0  # "xq no vienes": why, not because
+            typed = _WHOLE.sub(lambda m: "por qué" if asks and m[0].lower() in _ASKS else means.get(m[0].lower()) or m[0], typed)
+        start = j == 0 or re.search(r"[.!?…]\s*$", out[: b[j].start()])
+        if start and out[b[j].start()].isupper():
+            typed = typed[0].upper() + typed[1:]
+            if j2 == j:
+                back.append((b[j].start(), b[j].start() + 1, out[b[j].start()].lower()))
+        if typed[-1] in "'’" and out[end : end + 1] == " ":
+            end += 1
+        back.append((b[j].start(), end, typed + " " * (j2 == j and typed[-1] not in "'’")))
+
+    reword = code != "en" and grammar <= 3 and humanize < 2
+
+    def swapped(x: str, y: str, typed: str) -> bool:
+        """x, a real word, became another."""
+        if typed.lower() in prompts._SLANG or grammar == 3 and (x in _CASUAL or y.startswith(x)):
+            return False
+        return (len(x) >= 4 or len(x) == 3 and typed.lower() != x) and (_same_place(x, y) or not _related(x, y, code))
+
+    for op, i, i2, j, j2 in SequenceMatcher(None, na, nb, autojunk=False).get_opcodes():
+        xs, ys = na[i:i2], nb[j:j2]
+        if op == "equal":  # "dormi" -> "dormí"
+            for m, n in zip(a[i:i2], range(j, j2)):
+                if m[0].lower() == b[n][0].lower():
+                    continue
+                misfit = code == "fr" and _exists(m[0].rstrip("s"), code) and _misfit(nb[max(0, n - 4) : n], m[0], b[n][0])
+                if misfit or _exists(m[0], code) and not _exists(b[n][0], code):
+                    put(i + n - j, i + n - j + 1, n, n + 1, not misfit)
+        elif op == "delete":
+            if j < len(b) and (xs[-1] in _ASKS and not i or code == "fr" and (
+                    xs in (["m"], ["t"]) or xs == ["c"] and nb[j] in ("est", "etait"))):  # "m'a passé" -> "a passé"
+                put(i, i2, j, j)
+        elif op == "insert":
+            continue
+        elif "".join(xs) == "".join(ys):  # "m'a prescrit" -> "ma prescrit"
+            if len(xs) > len(ys) and re.search("['’]", src[a[i].start() : a[i2 - 1].end()]):
+                put(i, i2, j, j2)
+        elif any(x in means for x in xs):
+            short = next(x for x in xs if x in means)
+            while i2 - i > 1 and j2 - j > 1 and xs[i2 - i - 1] != short and (
+                    ys[j2 - j - 1] in map(prompts._norm, fixes.get(xs[i2 - i - 1], ())) or SequenceMatcher(None, xs[i2 - i - 1], ys[j2 - j - 1]).ratio() >= 0.5
+                    or xs[i2 - i - 1] in ("u", "ur") and ys[j2 - j - 1].startswith("you")):
+                i2, j2 = i2 - 1, j2 - 1  # the words after it came out fine
+            ys = nb[j:j2]
+            if i2 - i <= 3 and not _written_out(short, "".join(ys[xs.index(short) :]), code) and not _written_out(short, "".join(ys), code):
+                put(i, i2, j, j2)
+        elif len(xs) == len(ys):
+            for n, (x, y) in enumerate(zip(xs, ys)):
+                typed, new = a[i + n][0], b[j + n][0]
+                if code == "fr" and (typed[-1] in "'’" and y in (x + "e", x + "a") and re.match(r" [aeiouyhàâéèêô]", out[b[j + n].end() :])  # "te arrange"
+                                     or _misfit(nb[max(0, j + n - 4) : j + n], typed, new)):
+                    put(i + n, i + n + 1, j + n, j + n + 1, False)
+                    continue
+                if not _known(typed, code) or new[-1] in "'’" and typed[-1] not in "'’":
+                    continue
+                if not _exists(new, code):
+                    wrong = y not in na and not (new[0].isupper() and j + n and _distance(x, y) < 3)
+                else:
+                    wrong = reword and swapped(x, y, typed)
+                if wrong:
+                    put(i + n, i + n + 1, j + n, j + n + 1)
+        elif len(ys) == 1 and not _exists(b[j][0], code) and not (j and b[j][0][0].isupper()) and all(_known(m[0], code) for m in a[i:i2]):
+            put(i, i2, j, j2)  # "os quedáis" -> "oquéis"
+        elif reword and max(map(len, xs)) >= 4 and not _related("".join(xs), "".join(ys), code) and all(
+                len(x) < 3 or _known(m[0], code) and m[0].lower() not in prompts._SLANG for x, m in zip(xs, a[i:i2])) and all(
+                swapped(x, y, "") or len(x) < 4 for x in xs for y in ys):
+            put(i, i2, j, j2)
+    for start, end, x in sorted(back, reverse=True):
+        out = out[:start] + x + out[end:]
+    return out
