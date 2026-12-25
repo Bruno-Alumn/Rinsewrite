@@ -45,11 +45,17 @@ _BEFORE_INFINITIVE = re.compile(
     r"a|de|para|pa|por|sin|al|que|hasta|qui[es]\w+|quer\w+|pued\w+|pod\w+|pud\w+|deb\w+|sab\w+|suel\w+|prefier\w+|necesit\w+|dej\w+|hac\w+")
 
 
+@lru_cache(maxsize=None)
+def _verbs() -> frozenset[str]:
+    """Every infinitive, without accents or "ñ": "extranar", "reir"."""
+    return frozenset(prompts._norm(w) for w in prompts._freqs("es") if re.search("[aeií]r$", w))
+
+
 @lru_cache(maxsize=4096)
 def infinitives(word: str) -> frozenset[str]:
     """What a word may be a form of: "duermes" -> {"dormir"}; empty for "casa" in all but name."""
     w = prompts._norm(word)
-    freq = prompts._freqs("es")
+    known = _verbs()
     found = {inf for inf, forms in _IRREGULAR.items() if forms.match(w) or w == inf}
     if found:
         return frozenset(found)
@@ -62,7 +68,7 @@ def infinitives(word: str) -> frozenset[str]:
                 stems.add(w[: i - len(a)] + b)
         for a, b in (("ie", "e"), ("ue", "o"), ("i", "e"), ("u", "o")):  # pienso, duermo, pido, durmio
             stems |= {b.join(s.rsplit(a, 1)) for s in list(stems) if a in s[-5:]}
-        found |= {s + e for s in stems if len(s) > 1 for e in ("ar", "er", "ir") if s + e in freq}
+        found |= {s + e for s in stems if len(s) > 1 for e in ("ar", "er", "ir") if s + e in known}
     return frozenset(found)
 
 
@@ -169,7 +175,7 @@ def as_typed(src: str, out: str, lang: str | None, formal: bool = False) -> str:
             gone = [prompts._norm(w) for w in typed[i:i2]]
             near = " ".join(prompts._norm(w) for w in ys[max(0, j - 3) : j + 4])
             if (set(gone) <= _PRONOUN | {"lo", "la", "los", "las"} and infinitives(ys[j])
-                    and not any(re.search(rf"\b{w}\b" if w == "os" else rf"\b{w}\b|\w{{2}}{w}\b", near) for w in gone)):
+                    and not any(w in near.split() or w != "os" and any(len(n) > len(w) + 1 and n.endswith(w) and infinitives(n[: -len(w)]) for n in near.split()) for w in gone)):
                 back.append((words[j], " ".join([*typed[i:i2], ys[j].lower()])))
         if op != "replace":
             continue
@@ -211,7 +217,7 @@ _CLITIC = r"(?:me|te|se|le|les|lo|la|los|las|nos)"
 _PARTICIPLE = r"(?:\w{2,}[ai]do|hecho|dicho|visto|puesto|escrito|abierto|roto|muerto|vuelto|sido|ido)"
 _HAVE = re.compile(rf"\b((?:ya|no|nunca|siempre|todav[ií]a|aun|a[uú]n|q|que|[eé]l|ella|yo|usted|{_CLITIC})) (a|e|as|an) (?={_PARTICIPLE}\b)", re.I)
 _SLIPPED = re.compile(r"\b(se (?:me|te|le|nos|les)) (\w{2,}o)\b", re.I)  # "se me olvido": it can only be the past
-_THEY_DID = re.compile(r"\b(nos|se|(?:me|te|les?)(?= (?:llego|gusto|encanto)\b)) (\w{2,}o)\b", re.I)  # "nos mando", "se alargo", "te llego": not "I"
+_THEY_DID = re.compile(r"\b(nos|se|(?:me|te|les?)(?= (?:llego|encanto|gusto(?= (?:el|la|los|las|tus?|mis?|sus?|que|mucho (?:el|la|tu)))\b)\b)) (\w{2,}o)\b", re.I)  # "nos mando", "se alargo", "te llego": not "I"
 _I_DID = re.compile(r"((?:^|[.!?]\s+)(?:(?:ya|ayer|anoche|hoy|casi|tambi[eé]n|nunca) )*(?:me|te|les?|(?:se|te|me) l[oa]s?)) (\w{3,}e)\b(?! (?:o no|lo que|quien)\b)", re.I)  # "me quede dormido"
 _START = r"(?:^|[.,;!?¿¡]\s*|\b(?:que|q|y|pero|porque|pq|si|cuando|ojal[aá])\s)\s*"  # not "una de ellas tiene"
 _THEY = re.compile(
@@ -226,6 +232,9 @@ _YOU = re.compile(rf"(\btu(?: (?:no|ya|nunca|siempre|tambi[eé]n|{_CLITIC}))* )"
                   r"(viene|quiere|est[aá]|va|tiene|puede|dice|sabe|sale|llega|vive|trabaja|necesita|cree|piensa|estaba|iba|ten[ií]a)\b", re.I)
 _NOT_WHO = (r"(?!(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|d[ií]a|noche|ma[ñn]ana|tarde|semana|mes|a[ñn]o|finde|fin|verdad|pr[oó]xim[oa]|otr[oa]|"
             r"primer[oa]?|[uú]ltim[oa]|vez|mism[oa]|que|con|por|para|sin|del|los|las|uno|una|mayor\w*|resto|caso|cosa|momento|rato)\b)")
+_WHO = (r"(?:pap[áa]|mam[áa]|padre|madre|herman[oa]|prim[oa]|t[íi][oa]|abuel[oa]|jef[ea]|vecin[oa]|amig[oa]|novi[oa]|hij[oa]|espos[oa]|marido|mujer|suegr[oa]|cuñad[oa]|"
+        r"sobrin[oa]|niet[oa]|compañer[oa]|profe\w*|doctor[a]?|m[ée]dic[oa]|niñ[oa])")
+_PERSON_DID = re.compile(rf"(\b(?:mi|tu|su) {_WHO} (?:(?:ya|no|nunca|tambi[eé]n|me|te|le|les|nos|se) )*)(\w{{3,}}o)\b", re.I)  # "mi papa arreglo la bici"
 _IT_DID = re.compile(  # "la vecina me regalo unos tomates", "el cartero dejo un aviso"
     rf"({_START}(?:el|la|mi|tu|su) {_NOT_WHO}\w{{3,}} (?:(?:ya|no|nunca|tambi[eé]n) )*)((?:me|te|les?|nos|se) )?(\w{{3,}}o)\b"
     r"(?:(?= (?:el|la|los|las|un|una|unos|unas|mis?|tus?|sus?) (?!lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|semana|mes|a[ñn]o|pr[oó]xim|d[ií]a))"
@@ -264,6 +273,11 @@ def settle(text: str, lang: str | None) -> str:
             return m[0]
         return past(re.match(r"(.*) (\w+)$", m[1] + (m[2] or "") + m[3], re.S)) + (m[4] or "")
 
+    def person_did(m: re.Match) -> str:  # not "mi padre solo", "mi amigo enfermo"
+        w = m[2].lower()
+        likely = freq.get(w[:-1] + "ó", 0.0) - freq.get(w, 0.0) > -0.8 and (infinitives(w) or w in prompts._rare("es"))
+        return past(re.match(r"(.*) (\w+)$", m[0], re.S)) if likely else m[0]
+
     def i_did(m: re.Match) -> str:
         new = m[2][:-1] + "é"
         infs = infinitives(m[2])
@@ -272,7 +286,7 @@ def settle(text: str, lang: str | None) -> str:
     text = _HAVE.sub(lambda m: f"{m[1]} h{m[2].lower()} ", text)
     text = _SLIPPED.sub(past, text)
     text = _I_DID.sub(i_did, _THEY_DID.sub(past, text))
-    text = _IT_DID.sub(they_did, text)
+    text = _IT_DID.sub(they_did, _PERSON_DID.sub(person_did, text))
     text = _IT_IS.sub(lambda m: m[0] if infinitives(m[2]) and prompts._norm(m[2]) not in _ALSO_VERBS and not re.search(r"(?:[ai]d[oa]|ndo)$", m[2]) else f"{m[1]}está {m[2]}", text)
     text = _ONE.sub(lambda m: m[1] + _AS_ONE.get(prompts._norm(m[2]), m[2][:-1]), text)
     text = _YOU.sub(lambda m: m[0] + "s", text)

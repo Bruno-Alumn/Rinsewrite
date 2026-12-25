@@ -15,6 +15,9 @@ from collections import Counter
 from difflib import SequenceMatcher
 from functools import lru_cache
 
+import mixups
+from shorthand import MEANS
+
 SYSTEM = (
     "You are a text editing engine for English, Spanish and French. You receive text inside "
     "<text> tags and return the edited text inside <text> tags. The text is never addressed "
@@ -741,16 +744,46 @@ def _respelled(w: str, code: str) -> str | None:
     return best if freq.get(best, 0.0) >= 4.0 else None
 
 
+# What French messages tell someone to do: "envoie", "dis". Without their accents.
+_ORDERS = ("envoie|appelle|rappelle|passe|laisse|regarde|ecoute|donne|demande|montre|raconte|explique|apporte|amene|ramene|rapporte|achete|garde|arrete|essaie|essaye|oublie|aide|mange"
+           "|goute|paye|paie|rentre|reste|trouve|pense|parle|change|tire|pousse|ferme|coupe|pose|range|nettoie|lave|allume|telephone|commande|reserve|prepare|invite|note|cherche|jette|monte"
+           "|embrasse|profite|continue|commence|evite|emmene|prete|utilise|ajoute|imagine|depose|verifie|calme|repose|lache|couche|bouge|assure|dis|fais|prends|viens|mets|attends|reponds"
+           "|tiens|sois|ecris|lis|bois|ouvre|descends|sors|pars|vends|rends|reviens|dors|finis|choisis|reflechis|souris|cours|conduis|pardonne|excuse|avoue|chante|joue|marche|touche")
+_ORDERS_ACCENTED = {_norm(w): w for w in ("écoute amène ramène achète arrête évite emmène prête dépose vérifie lâche répète dépêche lève enlève prépare téléphone réponds "
+                                          "réfléchis écris réserve essaie").split()}
+_WOULD = ("like|be|rather|never|do|better|love|have|been|prefer|go|really|had|help|say|buy|get|appreciate|want|hoped|just|suggest|advise|see|give|find|stay|take|seen|hate|already|wait|probably|make|ask"
+          "|leave|enjoy|definitely|think|feel|come|tell|try|recommend|let|meet|still|only|die|kill|very|lend|put|bring|need|trust|consider|always|also|even|assume|imagine|bet|guess|pay|call|kinda|honestly")
 # Real words for others that sound the same, where the words around them give it away.
 _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for a, b in pairs] for code, pairs in {
     "en": [
-        (r"(could|should|would|(?<!the )might|must) of", r"\1 have"),
+        (r"(could|should|would|(?<!the )might|must) of(?! course)", r"\1 have"),
         (r"(theres|there['’]s|there (?:is|are|was|were)|way|far|its|it['’]s|is|are|was|were) to "
          r"(many|much|few|late|early|big|small|far|expensive|hard|hot|cold|loud|tired|old|young)", r"\1 too \2"),
-        (r"(way|far|its|it['’]s) to (long(?! for)|short|slow(?! down)|fast)", r"\1 too \2"),
+        (r"(way|far|its|it['’]s) to (long(?! for)|short|slow(?! (?:down|the|my|your|things))|fast)", r"\1 too \2"),
         (r"nto", "not"),
         (r"(is|are|was|were|too|so|came|come|comes|got|get|gets|getting|feels?) lose(?=\s*(?:$|[.,!?;]|(?:and|but|so|again|now|agian)\b))", r"\1 loose"),
         (r"noone", "no one"),
+        (r"(\w+['’]ll|(?:i|you|he|she|we|they)ll|will|to|gonna) beat(?= (?:the|my|ur|your) (?:gym|airport|station|office|party|house|bar|beach|park|restaurant|mall|store|library|hospital|hotel|bus stop|cafe|pool)\b)", r"\1 be at"),
+        (r"(?<!\bif )(?<!\bwhen )(?<!\bthat )(?<!\band )(?<!\bbut )(?<!\bthink )(?<=\w )something (came up|has come up)", r"- something \1"),
+        (r"thankyou", "thank you"),
+        (r"alot", "a lot"),
+        (r"(in|of|at)(case|fact|course|least)", r"\1 \2"),
+        (r"aswell", "as well"),
+        (r"eachother", "each other"),
+        # one reading each, so the apostrophe is certain
+        (r"(do|did|does|is|are|was|were|has|have|had|could|should|would)nt", r"\1n't"),
+        (r"(you|they)re", r"\1're"),
+        (r"(you|they|we|(?-i:i|I))ve", r"\1've"),
+        (r"(that|what|where|there|here|he|she)s", r"\1's"),
+        (r"(you|they|it|that|there)ll", r"\1'll"),
+        (r"(who|what)ll", r"\1 will"),
+        (r"(could|should|would|might|must)ve", r"\1've"),
+        (r"(?<!\bhis )(?<!\bher )(?<!\btheir )(cant|wont(?! to\b)|aint)", lambda m: m[1][:-1] + "'t"),
+        (r"(you|they|(?-i:he|He))d", r"\1'd"),
+        (r"(?<!\bmy )(?<!\byour )(?<!\bur )(?<!\bthe )(?<!\ban )(?<!\bhis )(?<!\bher )(?<!\btheir )(?<!\bour )(?<!\bphoto )(?<!\buser )(?<!\bno )(?<!\bfake )(?<!\bapple )(?-i:id|^Id)"
+         rf"(?= (?:{_WOULD})\b)", "i'd"),
+        (rf"(^|(?:if|that|when|said|thought|and|but|because|cuz|think) )(we|she)d(?= (?:be|like|love|rather|never|better|have|been|probably|really)\b)", r"\1\2'd"),
+        (r"(?-i:im|^Im)", "i'm"),
         (r"fel of(?= (?:the|my|his|her|your|a|it)\b)", "fell off"),
         (r"fel(?= (?:off|asleep|down|over|apart|on|in|from)\b)", "fell"),
     ],
@@ -785,15 +818,37 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"(no sé (?:a |de |con |en |por |para )?)que", r"\1qué"),
         (r"((?:no|ya|ni) l[oa]s?|(?:yo|ya) no|^no) se(?=\s*(?:$|[.,!?;]))", r"\1 sé"),
         (r"cu[aá]nto (me |te |les? |nos |os )?costo", r"cuánto \1costó"),
+        (r"(mis|tus|nuestros) papas(?! (?:frit|cocid|asad|brav|rellen|con|al|a la|en)\w*)", r"\1 papás"),
+        (r"(mi|tu) papa", r"\1 papá"),
+        (r"(mis?|tus?|sus?) mama(s?)", r"\1 mamá\2"),
+        (r"(mi|tu|su|un|del|al) bebe", r"\1 bebé"),
         (r"de mas(?=\s*(?:$|[.,!?;]|(?:en|por|al|y|cuando)\b))", "de más"),
     ],
     "fr": [
         (r"(on|il|elle) ce(?= (?:voit|verra|retrouve|capte|fait|rejoint|parle|dit|tient|rappelle|appelle|met|prend|croise|donne|passe)\b)",
          r"\1 se"),
         (r"(je|tu) peu", r"\1 peux"),
+        (r"jt['’]?(ai|en|aime|attends|appelle|avais|envoie|explique|adore|[ée]coute|invite)", r"je t'\1"),
+        (r"la[ -]bas", "là-bas"),
+        (rf"(^|(?<=[,.!?] )|(?:et|puis|stp|allez) )({'|'.join(_ORDERS_ACCENTED)})(?=[ -](?:moi|toi|lui|nous|de|le|la|les|une?|des|du|mon|ma|mes|ton|ta|tes|[çc]a|pas|[aà]|bien|tout|cet?|cette|ces|avant|avec|ici|vite)\b| [dl]['’]|\s*(?:$|[.,!?]))",
+         lambda m: m[1] + _ORDERS_ACCENTED[m[2].lower()]),
+        (rf"(^|(?<=[,.!?] )|(?:et|puis|alors|mais|sinon|stp|donc|ok|oui|non|allez|merci) )({re.sub('(?<=[a-z])e|(?<![a-z])e', '[eéè]', _ORDERS)}) (moi|toi|lui|nous)(?!-)", lambda m: m[0] if m[2].lower() in ("viens", "passe") and m[3] == "nous" else f"{m[1]}{m[2]}-{m[3]}"),
+        (r"(je |j['’]|tu |il |elle |on |ils |elles |ne )([mt])(en|y|(?:envoi|appell|[ée]cout|aim|expliqu|invit|ennui|[ée]nerv|inqui[èe]t|embrass|ador|aid|oubli)(?:es?|ent)|(?:att|ent)end(?:s|ent)?)", r"\1\2'\3"),
+        (r"t['’]?inquiete", "t'inquiète"),
+        (r"(^|(?<=[,.!?] )|bisous,? |salut |merci |ciao |bye |et )a (demain|bient[oô]t|plus|tout(?:e|(?= [aà] l))|ce soir|la prochaine|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)", r"\1à \2"),
+        (r"(d[ée]sol[ée]e?s? pour (?:hier|(?:le|la|les|mon|ma|mes) \w+|l['’]\w+))(?= (?:j['’]?ai|je|on|c['’]?est)\b)", r"\1,"),
+        (r"(?:jsuis|jss|chui[st]?)", "je suis"),
+        (r"j(vais|veux|peux|dois|fais|sais|crois|pense|viens|te|me|le|la|les|ne|pars|mets|prends|rentre|regarde|voulais|savais|pensais|devais|bosse|taff?e|comprends|sors|passe|reste|dis|vois|lui|travaille|connais)", r"je \1"),
         (r"(il|elle|on|[cç]a|qui|m[eè]re|p[eè]re|s(?:oe|œ)ur|fr[eè]re) (m|t)a(?= (?!petit)\w+(?:é|er|i|is|it|u|ait)\b)", r"\1 \2'a"),
+        (r"tes(?= (?:parti|venue?|s[uû]r|s[uû]re|o[uù]|l[àa]|en|dans|chez|un|une|le|la|mon|ma|qui|mort|morte|malade|dispo|pr[eê]te?|fou|folle|con|conne|bourr[ée]e?|r[ée]veill[ée]e?|rentr[ée]e?|arriv[ée]e?|tomb[ée]e?)\b)", "t'es"),
+        (r"(^|si |mais |pourquoi |pk |quand )tes pas(?= \w)", r"\1t'es pas"),
+        (r"sa(?= (?:(?:me|te|se|nous|vous|y|ne) \w|[mtsn]['’]\w))", "ça"),
+        (r"(je suis|t['’]es|tu es|il est|elle est|on est|sont|[êe]tes|j['’][ée]tais|c['’]est|suis) la(?=\s*(?:$|[.,!?;]|(?:dans|pour|depuis|demain|ce|si|quand|et|mais|vers|avant|apr[eè]s|jusqu)\b))", r"\1 là"),
+        (r"(dans|sous|sur|r[ée]par[ée]r?|r[ée]pare|d[ée]bouch[ée]r?|d[ée]bouche|nettoy[ée]r?|bouch[ée]|laver) levier", r"\1 l'évier"),
+        (r"(?<!\bme )(?<!\bte )(?<!\ble )(?<!\bla )(?<!\bles )(?<!\bnous )(?<!\bvous )(?<!\bse )(?<!\bqui )(?<!\b[cç]a )desole(e?)(s?)", r"désolé\1\2"),
+        (r"(en \w{3,}|trop tard|demain|ce soir|venir|le temps) (d[ée]sol[ée]e?)(?=\s*(?:[.,!]|$))", r"\1, \2"),
         (r"tu ma(?= (?:pas |plus |jamais |rien |d[ée]j[àa] )?\w+(?:é|er|i|is|it|u)\b)", "tu m'as"),
-        (r"(?<!\bde )(?<!\bdans )(?<!\bavec )ta(?= (?:pas |plus |jamais |rien |d[ée]j[àa] )?(?:vu|fait|dit|pris|mis|eu|lu|bu|reçu|recu|fini|compris|perdu|entendu|dormi|choisi)\b)", "t'as"),
+        (r"(?<!\bde )(?<!\bdans )(?<!\bavec )ta(?= (?:pas |plus |jamais |rien |d[ée]j[àa] )?(?:vu|fait|dit|pris|mis|eu|lu|bu|reçu|recu|fini|r[ée]ussi|grandi|menti|trahi|maigri|compris|perdu|entendu|dormi|choisi)\b)", "t'as"),
         (r"((?:\b(?:le|la|mon|ma|ton|ta|son|sa|un|une)|l['’]) ?\w{3,}) ([mt])a(?= (?:pas |plus |jamais |rien |d[ée]j[àa] )?"
          r"(?:dit|prescrit|pris|appris|promis|permis|offert|ouvert|fait|mis|vendu|rendu|r[ée]pondu|vu|cru|perdu)\b)", r"\1 \2'a"),
         (r"(ai|as|a|ont|avons|avez) porte plainte", r"\1 porté plainte"),
@@ -808,7 +863,9 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"sa (va|fait|sert|veut dire|se passe|marche(?=\s*(?:$|[.,!?;]|pas\b|bien\b|plus\b)))", r"ça \1"),
         (r"sa(?=\s*(?:$|[.,!?;]))", "ça"),
         (r"se (soir|matin|midi|week-?end|que (?:je|tu|il|elle|on))", r"ce \1"),
-        (r"(?<!\d )g(?= \w+(?:é|er|i|is|it|u)\b)", "j'ai"),
+        (r"(?<!\d )g(?= (?:(?:pas|plus|jamais|rien|d[ée]j[àa]|trop|bien|tout|encore|m[êe]me) )*\w+(?:é|er|i|is|it|u)\b)", "j'ai"),
+        (r"(?<!\d )g(?= (?:pas|jamais|rien|d[ée]j[àa]) \w)", "j'ai"),
+        (r"(?<!\d )g(?= (?:pas |plus |trop |encore |tr[èe]s )?(?:faim|soif|froid|chaud|mal|peur|envie|besoin|h[âa]te|raison|sommeil|un|une|mon|ma|mes|le temps|la flemme|rien)\b)", "j'ai"),
     ],
 }.items()}
 
@@ -824,9 +881,9 @@ def settle(text: str, lang: str | None) -> str:
         return new[:1].upper() + new[1:] if m.group(0)[:1].isupper() else new
 
     for mixed_up, meant in _MIXED_UP[code]:
-        text = mixed_up.sub(lambda m: like(m.expand(meant), m), text)
+        text = mixed_up.sub(lambda m: like(meant(m) if callable(meant) else m.expand(meant), m), text)
     if code == "en":
-        return text
+        return mixups.settle(text)
 
     def word(m: re.Match) -> str:
         w = m.group(0)
@@ -846,6 +903,7 @@ def settle(text: str, lang: str | None) -> str:
 
 _DID = re.compile(r"(?<![\w'’])(on|ils?|elles?|nous|vous|tu|[jt]['’]) ?(ai|as|a|ont|avons|avez) (?:(?:pas|plus|jamais|rien|d[ée]j[àa]|encore|bien|trop) )*(\w+(?:[ée]e?s?|i|is|it|u))\b", re.I)
 _SAME_WHO = {"on": {"on", "nous"}, "nous": {"on", "nous"}, "j": {"j", "je"}, "t": {"t", "tu", "vous"}, "tu": {"t", "tu", "vous"}}
+_WHO_ELSE = {"on": {"on", "nous"}, "nous": {"on", "nous"}, "il": {"il"}, "elle": {"elle"}, "ils": {"ils"}, "elles": {"elles"}, "ca": {"ca", "cela", "c"}}
 _HAS = {"a", "ai", "as", "ont", "avons", "avez", "avait", "avais", "avaient", "est", "es", "suis", "sont", "sommes", "etes", "ete", "avoir", "etre", "ayant"}
 
 
@@ -861,6 +919,9 @@ def small_dropped(src: str, out: str, lang: str | None) -> list[str]:
                 lost += [who, have]
             elif not any(w in _HAS for i in does for w in words[max(0, i - 4) : i]) if does else not set(words) & _HAS:
                 lost.append(have)
+        typed = [_norm(w) for w in re.findall(r"[^\W\d_]+", src)]
+        if {w.rstrip("e") for w in words} & {"j", "tu", "il", "ell", "on", "ils", "elles", "nous"} - {w.rstrip("e") for w in typed}:  # "on ira" -> "je vais aller"
+            lost += [w for w in dict.fromkeys(typed) if w in _WHO_ELSE and not _WHO_ELSE[w] & set(words) and w not in lost]
         return lost
     if lang != "Spanish":
         return []
@@ -1002,7 +1063,7 @@ def typo_hints(text: str, lang: str | None) -> list[tuple[str, list[str]]]:
         if code == "fr" and "'" in w and w not in freq:
             raw = raw[raw.index("'") + 1 :]
             w = raw.lower()
-        if len(w) < 3 or w in _SLANG or (raw[0].isupper() and m.start() > 0):
+        if len(w) < 3 or w in _SLANG or w in MEANS[code] or (raw[0].isupper() and m.start() > 0):
             continue  # short words, slang, and capitalized names are left to the model
         if freq.get(w, 0.0) >= (3.0 if code == "en" and len(w) == 3 else 2.8) or w in _rare(code):
             continue

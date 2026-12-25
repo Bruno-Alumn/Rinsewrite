@@ -20,6 +20,7 @@ import draft
 import keep
 import mlx_vlm
 import prompts
+import shorthand
 import typed
 import verbs
 from mlx_vlm.models.cache import ArraysCache, KVCache, RotatingKVCache
@@ -221,11 +222,14 @@ class Engine:
         masked, kept = keep.mask(core, words)
         if words and not keep.has_words(masked):  # nothing but words on the list
             return {"text": marker + lead + keep.unmask(masked, kept) + trail, "tokens": 0}
+        grammar, humanize = prompts.split_mode(level)
+        masked, short = shorthand.write_out(masked, prompts._CODES.get(lang or "", ""))
         r = self._correct_safe(masked, level, lang)
         out = r["text"]
-        if prompts.split_mode(level)[1] > 0:
+        if humanize > 0:
             out = prompts.humanize_post(out, lang, prose)
         out = keep.restore_emoji(out, masked)
+        out = shorthand.put_back(out, short, grammar)
         if marker or cell:
             out = keep.tidy_item(out, masked)
         if keep.lost(masked, out):  # never send a broken link; leave the line alone

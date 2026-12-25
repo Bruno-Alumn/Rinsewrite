@@ -257,7 +257,9 @@ How releases are signed and notarized: [docs/RELEASING.md](docs/RELEASING.md).
   the model copies reliably, and put back afterwards (`engine/keep.py`). A
   line that would lose one is left as you typed it.
 - Before the model sees your text, Spanish and French accents go back in
-  where only one word fits (`engine/accents.py`), and rare words get spelling
+  where only one word fits (`engine/accents.py`), English words typed for
+  others that sound the same are corrected (`engine/mixups.py`), shorthand is
+  written out (`engine/shorthand.py`), and rare words get spelling
   suggestions from a 50,000-word list per language. Afterwards, words the
   model swapped for made-up or unrelated ones are put back
   (`engine/typed.py`), and a check catches invented words and numbers, a

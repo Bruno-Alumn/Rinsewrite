@@ -10,6 +10,7 @@ import draft
 import keep
 import accents
 import prompts
+import shorthand
 import typed
 import verbs
 
@@ -287,14 +288,110 @@ class Drift(unittest.TestCase):
             ("Spanish", "va a haber que esperar, se callo un rato", None),
             ("Spanish", "se callo por miedo, podría haber quien no venga, puede haber si quieres", None),
             ("Spanish", "el niño se callo de la bici", "el niño se cayó de la bici"),
+            ("Spanish", "mis papas y mi mama, las papas fritas, el papa", "mis papás y mi mamá, las papas fritas, el papa"),
+            ("French", "tes parti, tes la, tes cles, desole", "t'es parti, t'es là, tes cles, désolé"),
             ("French", "je mange avec elle ce soir, 100 g râpé, sa marche est lente", None),
             ("French", "sa marche pas, elle ce fait un the", "ça marche pas, elle se fait un thé"),
             ("Spanish", "vi un show en Kansas con mi email", None),
-            ("English", "could of been worse, theres to many", "could have been worse, theres too many"),
+            ("English", "could of been worse, theres to many", "could have been worse, there's too many"),
             ("English", "i want to talk, it is up to many people", None),
             (None, "tu mas pas repondu", None),
         ]:
             self.assertEqual(prompts.settle(text, lang), want or text)
+
+    def test_english_mix_ups(self):
+        for text, want in [
+            ("your the best, thankyou", "you're the best, thank you"),
+            ("i deleted the hole folder, my hole life", "i deleted the whole folder, my whole life"),
+            ("the hole in my sock, your right to privacy, your home", None),
+            ("mom wants to no if ur coming, no one knows", "mom wants to know if ur coming, no one knows"),
+            ("i need to by a new phone by the way", "i need to buy a new phone by the way"),
+            ("i have to much work, it's to late", "i have too much work, it's too late"),
+            ("whos turn is it. were almost their", "whose turn is it. we're almost there"),
+            ("were you there, were the kids ok, they were very late", None),
+            ("were very late. were not going", "we're very late. we're not going"),
+            ("id like three tickets, my id never works", "i'd like three tickets, my id never works"),
+            ("i cant go and she wont either, as he was wont to do", "i can't go and she won't either, as he was wont to do"),
+            ("hed say youd better go", "he'd say you'd better go"),
+            ("can we reschedule something came up", "can we reschedule - something came up"),
+            ("tell me if something came up", None),
+            ("ill beat the gym at 6, we will beat the team", "ill be at the gym at 6, we will beat the team"),
+            ("of course it should, a way of life, peace of mind", None),
+            ("THEIR IS NO WAY, an I-beam", None),
+        ]:
+            self.assertEqual(prompts.settle(text, "English").replace("i'll", "ill"), want or text)
+
+    def test_shorthand(self):
+        for lang, text, want in [
+            ("en", "nbd we can fix it", "no big deal we can fix it"),
+            ("en", "idts he said no, idts", "i don't think he said no, i don't think so"),
+            ("en", "ty for coming", "thank you for coming"),
+            ("en", "ty is here, tell ty hi, NP hard, check my ig, GM cars", None),
+            ("en", "i gtg", "i have to go"),
+            ("fr", "slt cv et toi", "salut ça va et toi"),
+            ("fr", "mon cv, je we, plus de PQ", None),
+            ("fr", "pcq il pleut", "parce qu'il pleut"),
+            ("es", "xq no vienes", "por qué no vienes"),
+            ("es", "no fui xq llovia", "no fui porque llovia"),
+            ("es", "salu2 y bss", "saludos y besos"),
+            ("es", "cdo llegues me avisas", "cuando llegues me avisas"),
+        ]:
+            out, used = shorthand.write_out(text, lang)
+            self.assertEqual(out, want or text)
+            self.assertEqual(shorthand.put_back(out, used, 1), text)  # Light keeps it as typed
+            self.assertEqual(shorthand.put_back(out, used, 3), out)
+        self.assertEqual(shorthand.write_out("brb, tired tbh", "en")[0], "brb, tired tbh")  # the model knows these
+        for text, out, grammar, want in [
+            ("wya im outside", "Where are you? I'm outside.", 2, "Wya? I'm outside."),
+            ("ily", "I love you", 1, "ily"),
+            ("on my way, omw", "On my way, on my way.", 2, "On my way, omw."),
+            ("fyi its closed", "For your information, it's closed.", 4, "FYI, it's closed."),
+            ("nbd", "It's fine.", 2, "It's fine."),
+        ]:
+            self.assertEqual(shorthand.put_back(out, shorthand.write_out(text, "en")[1], grammar), want)
+        self.assertEqual(shorthand.put_back("Je viens parce qu'il pleut.", shorthand.write_out("je viens pcq il pleut", "fr")[1], 2), "Je viens pcq il pleut.")
+
+    def test_french_instructions(self):
+        for text, want in [
+            ("dis moi quand tu pars, et envoie moi la photo", "dis-moi quand tu pars, et envoie-moi la photo"),
+            ("arrete de crier, tu menvoies le lien", "arrête de crier, tu m'envoies le lien"),
+            ("desole pour le retard jai rate mon train", "désolé pour le retard, j'ai rate mon train"),
+            ("jsuis en reunion desole, il a l'air desole", "je suis en reunion, désolé, il a l'air désolé"),
+            ("tu mens, je tiens a toi, elle passe moi je reste", None),
+            ("Marie lui a dit de venir", None),
+            ("reste toi-même", None),
+            ("passe nous voir", None),
+            ("chuis en route, jvais rentrer", "je suis en route, je vais rentrer"),
+            ("biz, a demain, on se voit la bas", "biz, à demain, on se voit là-bas"),
+            ("g pas mange, 100 g pas plus", "j'ai pas mange, 100 g pas plus"),
+        ]:
+            self.assertEqual(prompts.settle(text, "French"), want or text)
+        for src, out, want in [
+            ("envoie ton adresse", "Envie-toi ton adresse.", "Envoie ton adresse."),
+            ("envoie-moi la photo", "Envie-toi, envoie-moi la photo.", "Envoie-moi la photo."),
+            ("regarde ca", "regardez ça", "regarde ça"),
+            ("vous regarde quoi", "Vous regardez quoi ?", "Vous regardez quoi ?"),
+            ("dis-moi ce que tu en penses", "Dis-lui ce que tu en penses.", "Dis-moi ce que tu en penses."),
+            ("attends-moi devant", "J'attends-to devant.", "Attends-moi devant."),
+            ("passe me voir demain", "Passe-moi de voir demain.", "Passe me voir demain."),
+            ("pars contre il est là", "Par contre, il est là.", "Par contre, il est là."),
+            ("arrête de crier", "Arrete de crier.", "Arrête de crier."),
+            ("désolé pour le retard, j'ai raté mon train", "Désolé pour le retard que j'ai raté mon train.", "Désolé pour le retard, j'ai raté mon train."),
+            ("arrête de m'embrasser", "Arrête de me embrasser.", "Arrête de m'embrasser."),
+            ("vouliez-vous me l'offrir", "Vouliez-vous me offrir ?", "Vouliez-vous me l'offrir ?"),
+        ]:
+            self.assertEqual(typed.as_typed(src, out, "French", 2, 0), want)
+
+    def test_nothing_made_up(self):
+        for src, out, lang, want in [
+            ("the meeting got pushed to 3", "The meeting got pushed to 3 PM.", "English", "The meeting got pushed to 3."),
+            ("see u at 3pm", "See you at 3 PM.", "English", "See you at 3 PM."),
+            ("voy tarde", "Voy a tarde.", "Spanish", "Voy tarde."),
+            ("le resto était complet", "Le reste était complet.", "French", "Le resto était complet."),
+        ]:
+            self.assertEqual(typed.as_typed(src, out, lang, 2, 0), want)
+        self.assertTrue(prompts.small_dropped("on ira a la mer", "Je vais aller à la mer.", "French"))
+        self.assertFalse(prompts.small_dropped("ca me va", "Cela me va.", "French"))
 
     def test_puts_accents_in(self):
         for lang, text, want in [
@@ -437,7 +534,7 @@ class Drift(unittest.TestCase):
             ("me a pasado, no e visto nada", "me ha pasado, no he visto nada"),
             ("se me olvido decirte, se te cayo", "se me olvidó decirte, se te cayó"),
             ("ellos no quiere venir", "ellos no quieren venir"),
-            ("mis papas viene el sabado", "mis papas vienen el sabado"),
+            ("mis papas viene el sabado", "mis papás vienen el sabado"),
             ("mi hermana y yo va al cine", "mi hermana y yo vamos al cine"),
             ("tu siempre llega tarde, tu no me quiere", "tu siempre llegas tarde, tu no me quieres"),
             ("tu mamá viene, tu tele está rota", None),

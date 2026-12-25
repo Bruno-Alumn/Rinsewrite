@@ -3,6 +3,40 @@
 What changed for people using Rinsewrite. The full list of pull requests is
 on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
+## 1.1.4
+
+Wrong words that sound right
+
+- English words typed for others that sound the same are corrected before
+  anything else: "your the best" could come back as "Your is the best", and
+  "the hole folder", "to much work", "need to by" and "wants to no" stayed as
+  they were. Your and you're, their and there, to and too, know and no, buy and by,
+  whole and hole, were and we're, and 40 more.
+- Contractions without an apostrophe keep their meaning. "were very
+  concerned" could come back as "They were very concerned", and "id like
+  three tickets" as "I like three tickets".
+
+Shorthand is understood
+
+- About 130 abbreviations in English, Spanish and French are read as what they
+  mean. Before, "dw about it" became "I talked about it", "nbd" became "Nba"
+  and "mtn" (maintenant) became "Téléphone".
+- Light and Standard keep them as you typed them; Polished and Formal write
+  them out: "mñn te aviso" becomes "Mañana te aviso".
+
+Better French and Spanish
+
+- What you ask someone to do in French stays that: "envoie ton adresse"
+  turned into "Envie-toi ton adresse", "dis moi quand tu pars" into "À moi
+  quand tu pars", and "regarde ca" into "regardez ça".
+- "on ira à la mer" no longer becomes "je vais aller à la mer", and "tes
+  parti", "tu ma manque", "jten prie" and "jvais" are understood.
+- "mis papas", "mi mama" and "mi bebe" get their accents, and "mi papa
+  arreglo la lavadora" becomes "mi papá arregló la lavadora".
+- "no le gusto a Tom" no longer becomes "gustó", and "te extrañe" stays in
+  the past ("te extrañé").
+- Times stay as typed: "pushed to 3" could gain a "PM".
+
 ## 1.1.3
 
 Better French and Spanish

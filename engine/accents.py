@@ -109,16 +109,18 @@ def _participles(text: str) -> str:
         before, me, adverbs, w = m.groups()
         if re.fullmatch(r"(?:de|dans|avec|pour|sur|et|c['’]est|que|est|a|à|chez|par|sans|voir|sous) ", before, re.I) and not adverbs:
             return m[0]
-        rest = text[m.end() :]
+        rest, start = text[m.end() :], text[: m.start()]
+        # "il ma demande", but "a-t-il ma demande" and "trouves tu ma robe"
+        they = before.lower() in ("il ", "elle ", "on ") and not start.endswith("-") or before.lower() == "tu " and re.search(r"(?:^|[.,!?;]\s*|\b(?:que|si|quand|et|mais|comme|pourquoi|pk) )$", start, re.I)
         if w.endswith("é"):
             new = w if is_participle(w.lower()) else None
         elif w[0] in "aeiouéèê":  # "ma aide": it would be "mon aide"
             new = _participle(w)
         else:
-            sure = bool(adverbs) or w[0].lower() in "aeiouhéèê" or w.endswith("er") or prompts._norm(w) not in _nouns()
+            sure = they or bool(adverbs) or w[0].lower() in "aeiouhéèê" or w.endswith("er") or prompts._norm(w) not in _nouns()
             new = said(m, w, True) if sure or _OBJECT.match(rest) and not re.match(r"\s+d(?:es?|u|['’])", rest) else None
         # "ta mange ?" is you, "elle ta mange" someone else
-        has = "as" if me.lower() == "t" and (not before or before.lower() in ("et ", "mais ", "si ", "quand ", "pk ", "pourquoi ", "tu ")) else "a"
+        has = "as" if before.lower() == "tu " or me.lower() == "t" and (not before or before.lower() in ("et ", "mais ", "si ", "quand ", "pk ", "pourquoi ", "tu ")) else "a"
         return f"{before}{me}'{has} {adverbs}{new}" if new else m[0]
 
     def be(m: re.Match) -> str:

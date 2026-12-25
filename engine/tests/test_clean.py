@@ -6,7 +6,7 @@ accents out of those sentences and counts how many come back, and how many come 
                                (mistakes and English or Latin lines in macOS's text). Accents: about
                                0.1% of the Spanish ones wrong, 0.7% of the French ("évènement")
   test_clean.py tatoeba/       the same for everyday sentences: fra.tsv, spa.tsv and eng.tsv from
-                               downloads.tatoeba.org, 120,000 of each; expected: 0, 214 and 44,
+                               downloads.tatoeba.org, 120,000 of each; expected: 9, 200 and 49,
                                nearly all typos in Tatoeba
   test_clean.py Lexique.tsv    also every word in Lexique (lexique.org); expected: 10, all meant
   -v                           also lists the accents that came back wrong
