@@ -118,7 +118,7 @@ def _participles(text: str) -> str:
             new = _participle(w)
         else:
             sure = they or bool(adverbs) or w[0].lower() in "aeiouhéèê" or w.endswith("er") or prompts._norm(w) not in _nouns()
-            new = said(m, w, True) if sure or _OBJECT.match(rest) and not re.match(r"\s+d(?:es?|u|['’])", rest) else None
+            new = _participle(w.lower()) if they and before.lower() == "tu " else said(m, w, True) if sure or _OBJECT.match(rest) and not re.match(r"\s+d(?:es?|u|['’])", rest) else None
         # "ta mange ?" is you, "elle ta mange" someone else
         has = "as" if before.lower() == "tu " or me.lower() == "t" and (not before or before.lower() in ("et ", "mais ", "si ", "quand ", "pk ", "pourquoi ", "tu ")) else "a"
         return f"{before}{me}'{has} {adverbs}{new}" if new else m[0]
@@ -135,6 +135,8 @@ def _participles(text: str) -> str:
             return m[0]
         new = _participle(w.lower())
         she = (subject or "").lower() == "elle" or subject and re.search(r"\b(?:la|une|ma|ta|sa|cette) $", text[: m.start()], re.I)
+        if re.search(r"s['’]", m[0]) and re.match(r"(?:coup|cass|lav|bross|brul|ras|epil|foul|achet|prepar|pay|command|offer|teint|dechir)", plain) and re.match(r"\s+(?:(?:les?|la|une?|des|du|deux) |l['’])\w", text[m.end() :], re.I):
+            she = False  # "elle s'est coupé les cheveux"
         return start + new + "e" * bool(she and new.endswith("é")) if new and not w[0].isupper() else m[0]
 
     def broken(m: re.Match) -> str:

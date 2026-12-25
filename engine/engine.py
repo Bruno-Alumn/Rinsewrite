@@ -17,6 +17,7 @@ import mlx.core as mx
 
 import accents
 import draft
+import french
 import keep
 import mlx_vlm
 import prompts
@@ -369,6 +370,8 @@ class Engine:
         ids = out[: -len(self.close_seq)] if self._done(out) else out
         # A note still going after NOTE tokens: the model is discussing the text, not correcting it.
         fixed = typed.as_typed(core, self._clean(written, core), lang, g, h, hints)
+        if lang == "French":
+            fixed = french.as_typed(core, fixed, g, h)
         fixed = verbs.as_typed(core, verbs.whom_as_typed(core, fixed, lang, formal=g >= 4), lang, formal=g >= 4)
         return {"text": lead + fixed + trail, "tokens": len(out), "ids": ids,
                 "note": prompts.has_note(written, core) and not self._done(out)}

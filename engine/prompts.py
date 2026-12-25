@@ -15,6 +15,7 @@ from collections import Counter
 from difflib import SequenceMatcher
 from functools import lru_cache
 
+import agree
 import mixups
 from shorthand import MEANS
 
@@ -166,7 +167,7 @@ AI2_OUT = [  # [humanize][grammar]
 
 _GREETINGS = {  # very short messages the statistical detector can't settle on its own
     "Spanish": {"hola", "gracias", "sí", "si", "vale", "claro", "jaja", "jajaja", "porfa", "buenas", "adiós", "chao", "oye", "bueno", "dale"},
-    "French": {"salut", "merci", "oui", "ouais", "mdr", "bisous", "coucou", "bonjour", "bonsoir", "stp", "svp", "d'accord", "je", "tu"},
+    "French": {"salut", "merci", "oui", "ouais", "mdr", "bisous", "coucou", "bonjour", "bonsoir", "stp", "svp", "d'accord", "je", "tu", "vazy", "wesh", "dac"},
     "English": {"hey", "thanks", "yes", "yeah", "lol", "hi", "hello", "sure", "thx", "pls", "yep", "nope"},
 }
 _detector = None
@@ -186,6 +187,26 @@ def _lingua():
 _NAMES = {"ENGLISH": "English", "SPANISH": "Spanish", "FRENCH": "French"}
 
 
+# Only one language has these, however short the message: "j'adore dormir", "tu es drole", "no me acuses".
+_ONLY = {lang: re.compile(rf"(?<![\w'’.])(?:{pattern})", re.I) for lang, pattern in {
+    "French": r"(?:[jlnms]|qu|jusqu|lorsqu|puisqu|quelqu)['’][a-zà-ÿœ]{2}|[dtc]['’](?!you\b|mon\b|was\b|is\b|all\b)[a-zà-ÿœ]{2}|aujourd['’]hui\b"
+              r"|tu (?:es|as|vas?|peux?|veux|fais|sais|dois|viens|ne|me|te|le|en|y|[mtnl]['’]\w+)\b|(?:es|as|vas|peux|veux|sais|crois)-tu\b"
+              r"|(?:il|elle|[cç]a|qui) (?:est|a|va|ne|se|me|te)\b|on (?:est|va|ne|se|y)\b|je [a-zà-ÿœ]",
+    "Spanish": r"no (?:me|te|se|les?|nos|l[oa]s?|es|hay|est[aá]\w*)\b|(?:voy|vas|va|vamos|van) a \w+[aeií]r(?:[mts]e|l[eoa]s?|nos)?\b"
+               r"|(?:me|te|se|nos) (?:los?|las|he|ha|han)\b|(?:el|los|las|del|una) \w",
+}.items()}
+
+
+@lru_cache(maxsize=None)
+def _bare_freqs(code: str) -> dict[str, float]:
+    """How common a word is, typed without its accents and apostrophes."""
+    bare: dict[str, float] = {}
+    for w, z in _freqs(code).items():
+        k = _norm(w).replace("'", "")
+        bare[k] = max(z, bare.get(k, 0.0))
+    return bare
+
+
 @lru_cache(maxsize=512)
 def detect(text: str) -> tuple[str | None, float]:
     """(language, confidence) for EN/ES/FR; language is None when it's too ambiguous to call."""
@@ -199,12 +220,21 @@ def detect(text: str) -> tuple[str | None, float]:
     # that is ("au" for French over "resto" for Spanish). This copes with typo-heavy text that
     # the statistical detector misreads ("im so tierd i cant evne").
     for w in words:
-        k = w.replace("'", "")
-        zs = {lang: _freqs(code).get(k, 0.0) for lang, code in _CODES.items()}
+        k = _norm(w).replace("'", "")
+        zs = {lang: _bare_freqs(code).get(k, 0.0) for lang, code in _CODES.items()}
+        short = [lang for lang, code in _CODES.items() if k in MEANS[code]]
+        if len(short) == 1 and max(zs.values()) < 4:  # "ntp" is Spanish
+            scores[short[0]] += 1.5 / len(words)
         best_l = max(zs, key=zs.get)
         rest = max(z for l, z in zs.items() if l != best_l)
         if zs[best_l] >= 3.5 and zs[best_l] - rest >= 0.5:
             scores[best_l] = scores.get(best_l, 0) + min(zs[best_l] - rest, 3.0) / len(words)
+        elif zs[best_l] >= 2.0 and not rest:
+            scores[best_l] = scores.get(best_l, 0) + 1 / len(words)
+        elif zs[best_l] < 2.0 and _contraction(w):  # "jadore", "dinsister"
+            scores["French"] += 2 / len(words)
+    for lang, only in _ONLY.items():
+        scores[lang] += min(3 * len(only.findall(text)) / len(words), 1.5)
     if re.search(r"[ñ¿¡]", text):
         scores["Spanish"] += 0.5
     if re.search(r"[çœèêë]", text):
@@ -825,16 +855,27 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"de mas(?=\s*(?:$|[.,!?;]|(?:en|por|al|y|cuando)\b))", "de más"),
     ],
     "fr": [
-        (r"(on|il|elle) ce(?= (?:voit|verra|retrouve|capte|fait|rejoint|parle|dit|tient|rappelle|appelle|met|prend|croise|donne|passe)\b)",
+        (r"(on|il|elle) ce(?= (?:voit|verra|retrouve|capte|fait|rejoint|parle|dit|tient|rappelle|appelle|met|prend|croise|donne|passe|l[eè]ve|couche|r[ée]veille|sent|marie|calme|trouve|moque|plaint|repose|pr[ée]pare"
+         r"|prom[eè]ne|fout|barre|casse|souvient|trompe|demande|habille|lave|excuse|bat|dispute|cache|rend|sert|amuse|tire|d[ée]brouille|d[ée]p[êe]che|comporte|connait|connaît|inqui[eè]te|[ée]nerve)\b)",
          r"\1 se"),
         (r"(je|tu) peu", r"\1 peux"),
         (r"jt['’]?(ai|en|aime|attends|appelle|avais|envoie|explique|adore|[ée]coute|invite)", r"je t'\1"),
         (r"la[ -]bas", "là-bas"),
+        (r"jy(?= \w)", "j'y"),
+        (r"((?:vous|tu|il|elle|on|ils|elles|c['’]|t['’]) ?(?:[ée]tiez|[ée]tais|[ée]tait|[ée]taient|[êe]tes|es|est|sont)) ou(?= (?:hier|ce (?:soir|matin|midi)|cet aprem|cette nuit|exactement|en ce moment|l[àa]|maintenant)\b)", r"\1 où"),
+        (r"a peu pr[eè]s", "à peu près"),
+        (r"si (ils?)", r"s'\1"),
+        (r"tous le monde", "tout le monde"),
+        (r"((?:suis|es|est|sera|seras|serai|[ée]tais|[ée]tait|[êe]tre) (?:pas |plus |enfin |bient[oô]t |d[ée]j[àa] |presque |toujours |toute )?)prete", r"\1prête"),
+        (r"a (quelle heure|(?:plus tard|bient[oô]t|demain|tout [aà] l['’]heure)(?=\s*(?:$|[.,!?;])))", r"à \1"),
+        (r"(?<!\ba )(?<!\bai )(?<!\bas )(?<!\bont )(?<!\bavait )(?<!\best )(?<!\bsont )(?<!\bavec )d[ée]s(?= (?:que|mon|ma|ton|ta|son|sa|le|la|lors|demain|ce|cette|maintenant|votre|notre|ma)\b| (?:qu|l|aujourd)['’])", "dès"),
+        (r"la ou(?= (?:je|tu|il|elle|on|ils|elles|nous|vous|personne|tout|[cç]a)\b| [cj]['’])", "là où"),
         (rf"(^|(?<=[,.!?] )|(?:et|puis|stp|allez) )({'|'.join(_ORDERS_ACCENTED)})(?=[ -](?:moi|toi|lui|nous|de|le|la|les|une?|des|du|mon|ma|mes|ton|ta|tes|[çc]a|pas|[aà]|bien|tout|cet?|cette|ces|avant|avec|ici|vite)\b| [dl]['’]|\s*(?:$|[.,!?]))",
          lambda m: m[1] + _ORDERS_ACCENTED[m[2].lower()]),
         (rf"(^|(?<=[,.!?] )|(?:et|puis|alors|mais|sinon|stp|donc|ok|oui|non|allez|merci) )({re.sub('(?<=[a-z])e|(?<![a-z])e', '[eéè]', _ORDERS)}) (moi|toi|lui|nous)(?!-)", lambda m: m[0] if m[2].lower() in ("viens", "passe") and m[3] == "nous" else f"{m[1]}{m[2]}-{m[3]}"),
         (r"(je |j['’]|tu |il |elle |on |ils |elles |ne )([mt])(en|y|(?:envoi|appell|[ée]cout|aim|expliqu|invit|ennui|[ée]nerv|inqui[èe]t|embrass|ador|aid|oubli)(?:es?|ent)|(?:att|ent)end(?:s|ent)?)", r"\1\2'\3"),
         (r"t['’]?inquiete", "t'inquiète"),
+        (r"((?:avoir|avais|avait|ont|ai|as|a|avez|avaient|de) )lair", r"\1l'air"),
         (r"(^|(?<=[,.!?] )|bisous,? |salut |merci |ciao |bye |et )a (demain|bient[oô]t|plus|tout(?:e|(?= [aà] l))|ce soir|la prochaine|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)", r"\1à \2"),
         (r"(d[ée]sol[ée]e?s? pour (?:hier|(?:le|la|les|mon|ma|mes) \w+|l['’]\w+))(?= (?:j['’]?ai|je|on|c['’]?est)\b)", r"\1,"),
         (r"(?:jsuis|jss|chui[st]?)", "je suis"),
@@ -843,7 +884,7 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"tes(?= (?:parti|venue?|s[uû]r|s[uû]re|o[uù]|l[àa]|en|dans|chez|un|une|le|la|mon|ma|qui|mort|morte|malade|dispo|pr[eê]te?|fou|folle|con|conne|bourr[ée]e?|r[ée]veill[ée]e?|rentr[ée]e?|arriv[ée]e?|tomb[ée]e?)\b)", "t'es"),
         (r"(^|si |mais |pourquoi |pk |quand )tes pas(?= \w)", r"\1t'es pas"),
         (r"sa(?= (?:(?:me|te|se|nous|vous|y|ne) \w|[mtsn]['’]\w))", "ça"),
-        (r"(je suis|t['’]es|tu es|il est|elle est|on est|sont|[êe]tes|j['’][ée]tais|c['’]est|suis) la(?=\s*(?:$|[.,!?;]|(?:dans|pour|depuis|demain|ce|si|quand|et|mais|vers|avant|apr[eè]s|jusqu)\b))", r"\1 là"),
+        (r"(je suis|t['’]es|tu es|il est|elle est|on est|sont|[êe]tes|j['’][ée]tais|c['’]est|suis|serai|seras?|seront|serez) la(?=\s*(?:$|[.,!?;]|(?:appel|dans|pour|depuis|demain|ce|si|quand|et|mais|vers|avant|apr[eè]s|jusqu)\b))", r"\1 là"),
         (r"(dans|sous|sur|r[ée]par[ée]r?|r[ée]pare|d[ée]bouch[ée]r?|d[ée]bouche|nettoy[ée]r?|bouch[ée]|laver) levier", r"\1 l'évier"),
         (r"(?<!\bme )(?<!\bte )(?<!\ble )(?<!\bla )(?<!\bles )(?<!\bnous )(?<!\bvous )(?<!\bse )(?<!\bqui )(?<!\b[cç]a )desole(e?)(s?)", r"désolé\1\2"),
         (r"(en \w{3,}|trop tard|demain|ce soir|venir|le temps) (d[ée]sol[ée]e?)(?=\s*(?:[.,!]|$))", r"\1, \2"),
@@ -898,7 +939,8 @@ def settle(text: str, lang: str | None) -> str:
         new = (_contraction(w.lower()) if code == "fr" else None) or _respelled(w.lower(), code)
         return like(new, m) if new else w
 
-    return re.sub(r"(?<!['’\w@#/.`-])[^\W\d_]{3,}(?!['’\w@/`-]|\.\w)", word, text)
+    text = re.sub(r"(?<!['’\w@#/.`-])[^\W\d_]{3,}(?!['’\w@/`-]|\.\w)", word, text)
+    return agree.settle(text, _freqs(code)) if code == "fr" else text
 
 
 _DID = re.compile(r"(?<![\w'’])(on|ils?|elles?|nous|vous|tu|[jt]['’]) ?(ai|as|a|ont|avons|avez) (?:(?:pas|plus|jamais|rien|d[ée]j[àa]|encore|bien|trop) )*(\w+(?:[ée]e?s?|i|is|it|u))\b", re.I)

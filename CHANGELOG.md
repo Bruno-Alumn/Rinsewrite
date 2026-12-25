@@ -3,6 +3,35 @@
 What changed for people using Rinsewrite. The full list of pull requests is
 on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
+## 1.1.5
+
+French that was right stays right
+
+- Small words no longer go missing: "je lui dirai demain" could come back as
+  "Je dirai demain", and "je vais te le répéter" as "Je vais te répéter".
+- Verbs keep the person and tense you typed: "tu avais faim" could become
+  "Tu as faim", and at Polished "penses-tu" could become "pensez-vous".
+- "son mari" no longer turns into "ton mari", nor "je suis prête" into "je
+  suis prêt".
+- Of 250 everyday French sentences typed without accents, 13 now come back
+  with other words. In 1.1.4 it was 39.
+
+French mistakes that sound right are fixed
+
+- "tu peut", "on vas", "il fais", "je voulait" and "tu pense" are corrected at
+  every Grammar step but Minimal.
+- "on c'est trompé", "il ce lève", "j'ai fais", "elle a prit", "il mon dit"
+  and "j'aurai du t'écouter" are read as what they mean: "on s'est trompé",
+  "il se lève", "j'ai fait", "elle a pris", "ils m'ont dit" and "j'aurais dû
+  t'écouter".
+
+Your language is recognized more often
+
+- Short French messages without accents or apostrophes were sometimes taken
+  for English and translated: "jadmire ta perseverance" came back as "I admire
+  your perseverance". Of 15,000 short French sentences typed without accents,
+  28 are now misread or left undecided; it was 127. Spanish went from 54 to 35.
+
 ## 1.1.4
 
 Wrong words that sound right

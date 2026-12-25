@@ -2,13 +2,13 @@
 Runs them over macOS's own translations, about 500,000 sentences; needs no model. Then takes the
 accents out of those sentences and counts how many come back, and how many come back wrong.
 
-  test_clean.py                prints what changed; expected: English 0, Spanish 102 and French 125
+  test_clean.py                prints what changed; expected: English 0, Spanish 102 and French 127
                                (mistakes and English or Latin lines in macOS's text). Accents: about
                                0.1% of the Spanish ones wrong, 0.7% of the French ("évènement")
   test_clean.py tatoeba/       the same for everyday sentences: fra.tsv, spa.tsv and eng.tsv from
-                               downloads.tatoeba.org, 120,000 of each; expected: 9, 200 and 49,
+                               downloads.tatoeba.org, 120,000 of each; expected: 9, 200 and 87,
                                nearly all typos in Tatoeba
-  test_clean.py Lexique.tsv    also every word in Lexique (lexique.org); expected: 10, all meant
+  test_clean.py Lexique.tsv    also every word in Lexique (lexique.org); expected: 11, all meant
   -v                           also lists the accents that came back wrong
 """
 import csv
@@ -100,5 +100,5 @@ if __name__ == "__main__":
     if sys.argv[-1].endswith(".tsv"):
         with open(sys.argv[-1], encoding="utf-8") as f:
             words = {row["ortho"] for row in csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE)}
-        changed = sorted(w for w in words if w.isalpha() and settle("il " + w, "French") != "il " + w)
+        changed = sorted(w for w in words if w.isalpha() and settle("pour " + w, "French") != "pour " + w)
         print(f"Lexique: {len(changed)} of {len(words)} words changed: {' '.join(changed)}")

@@ -88,6 +88,8 @@ def who_as_typed(src: str, out: str, lang: str | None) -> str:
         if not t:
             return m[0]
         a, b = (prompts._norm(x).strip(" '’") for x in (t[1], m[1]))
+        if t[2].lower() not in {"t": ("as",), "nous": ("avons",), "vous": ("avez",)}.get(a, (t[2].lower(),)):  # "je t'ai", "il vous a"
+            return m[0]
         be = not re.search(r"a[is]?$|ont$|avons$|avez$", m[2], re.I)
         same = b in {"on": ("on", "nous"), "nous": ("on", "nous"), "tu": ("tu", "t", "vous"), "t": ("tu", "t", "vous"), "j": ("j", "je")}.get(a, (a,))
         if same and (not be or _BE_TOO.match(prompts._norm(m[3]))) or prompts._norm(src).count(prompts._norm(m[1]).strip()) and not same:

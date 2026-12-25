@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import draft
 import keep
 import accents
+import french
 import prompts
 import shorthand
 import typed
@@ -546,10 +547,106 @@ class Drift(unittest.TestCase):
         ]:
             self.assertEqual(verbs.settle(prompts.settle(text, "Spanish"), "Spanish"), want or text)
 
+    def test_french_verbs_that_need_no_judgement(self):
+        for text, want in [
+            ("tu peut venir si tu veut", "tu peux venir si tu veux"),
+            ("on vas manger, il fais froid", "on va manger, il fait froid"),
+            ("jai fais les courses", "j'ai fait les courses"),
+            ("elle a prit le bus", "elle a pris le bus"),
+            ("vous avez finit vos devoirs", "vous avez fini vos devoirs"),
+            ("on a etait au cinema", "on a été au cinéma"),
+            ("je suis allez au marché", "je suis allé au marché"),
+            ("il c'est endormi, on c'est bien amusé", "il s'est endormi, on s'est bien amusé"),
+            ("je c'est pas quoi faire", "je sais pas quoi faire"),
+            ("je lui est donné mon numéro", "je lui ai donné mon numéro"),
+            ("il mon dit de venir", "ils m'ont dit de venir"),
+            ("il son partis sans nous", "ils sont partis sans nous"),
+            ("tu leurs a dit quoi", "tu leur as dit quoi"),
+            ("sait tu ou est mon chargeur", "sais-tu où est mon chargeur"),
+            ("c'est toi qui a raison", "c'est toi qui as raison"),
+            ("j'aurai du t'écouter", "j'aurais dû t'écouter"),
+            ("tu pense quoi, tu sera là", "tu penses quoi, tu seras là"),
+            ("je voulait te dire, il voulais pas", "je voulais te dire, il voulait pas"),
+            ("tes parents sont déjà partit", "tes parents sont déjà partis"),
+            ("elle s'est casse la jambe", "elle s'est cassé la jambe"),
+            ("appel moi des que tu peux", "appelle-moi dès que tu peux"),
+            ("on c'est trompe de route", "on s'est trompé de route"), ("je suis pas prete", "je suis pas prête"),
+            ("quand il s'est arrete", "quand il s'est arrêté"), ("elle s'est leve tard", "elle s'est levée tard"),
+            ("la ou tu habites", "là où tu habites"), ("dis-moi si il vient", "dis-moi s'il vient"), ("jy vais", "j'y vais"), ("vous etiez ou hier soir", "vous étiez où hier soir"),
+            ("ca marche a plus tard", "ça marche à plus tard"), ("on part a quelle heure", "on part à quelle heure"),
+            ("elle dis quelle est malade", "elle dit qu'elle est malade"), ("dis-moi quelle est ta couleur", None),
+            ("ta manger quoi", "t'as manger quoi"), ("le livre que tu ma prete", "le livre que tu m'as prêté"),
+            # nothing wrong with these
+            ("la soupe que j'ai était chaude", None), ("as-tu fait tes devoirs", None), ("c'est nous qui sommes venus", None),
+            ("il y a dis donc du monde", None), ("il n'a jamais dit ça", None), ("il est assez tard, il est chez lui", None),
+            ("j'ai du pain et du mal à dormir", None), ("j'ai du faire-part", None), ("il y a des que je connais pas", None), ("tu et moi", None), ("il y a peu de monde", None),
+            ("vrai ou faux, tu viens ou tu restes", None), ("elle c'est ma sœur", None), ("que veux-tu, que fait-il", None),
+        ]:
+            self.assertEqual(accents.settle(text, "French"), want or text)
+
+    def test_french_stays_as_typed(self):
+        for src, out, want in [
+            ("je lui dirai demain", "Je dirai demain.", "Je lui dirai demain."),
+            ("il y en a plus", "Il y a plus.", "Il y en a plus."),
+            ("tu avais faim", "Tu as faim.", "Tu avais faim."),
+            ("son mari est la", "Ton mari est là.", "Son mari est là."),
+            ("je suis prête", "Je suis prêt.", "Je suis prête."),
+            ("penses-tu venir", "Pensez-vous venir ?", "Penses-tu venir ?"),
+            ("où puis-je apprendre", "Où je peux apprendre ?", "Où puis-je apprendre ?"),
+            ("tu as ouvert la porte", "Tu es ouvert la porte.", "Tu as ouvert la porte."),
+            ("comment appelle-t-on ça", "Comment appelle ça ?", "Comment appelle-t-on ça ?"),
+            ("je ne pense pas que ce soit vrai", "Je ne pense pas que c'est vrai.", "Je ne pense pas que ce soit vrai."),
+            ("on part samedi", "On part ce samedi.", "On part samedi."),
+            ("on s'est pas vu", "On ne se voit pas vu.", "On ne s'est pas vu."),
+            ("on s'est pas vu", "On ne se voit pas.", "On ne s'est pas vu."),
+            ("j'en peux plus de lui", "Je ne peux plus supporter lui.", None),
+            ("j'en peux plus", "Je peux plus.", "J'en peux plus."),
+            ("ne t'approche pas, il est contagieux", "Ne pas t'approcher pas, il est contagieux.", "Ne t'approche pas, il est contagieux."),
+            ("on mange a midi", "On mange midi.", "On mange à midi."),
+            ("son frère et lui sont proches", "Tu frère et il sont proches.", "Son frère et lui sont proches."),
+            ("je suis trop contente pour toi", "Je suis trop contents pour toi.", "Je suis trop contente pour toi."),
+            ("nos voisins font du bruit", "Nous voisins font du bruit.", "Nos voisins font du bruit."),
+            ("quel âge avais-tu quand tu as fait ça", "Quel âge avais-tu quand tu as fait ça ?", None),
+            ("quel âge avais-tu quand tu as fait ça", "Quel âge as-tu quand tu as fait ça ?", "Quel âge avais-tu quand tu as fait ça ?"),
+            ("désolé si je t'ai causé des ennuis", "Désolé si j'ai causé des ennuis.", "Désolé si je t'ai causé des ennuis."),
+            ("je l'ai surprise à mentir", "Je me suis surprise à mentir.", "Je l'ai surprise à mentir."),
+            ("laisse ton oncle y réfléchir", "Laisse ton oncle et réfléchir.", "Laisse ton oncle y réfléchir."),
+            ("ne te décourage pas", "Ne pas te décourager.", "Ne te décourage pas."),
+            ("ne pas te décourager", "Ne pas te décourager.", None),
+            ("s'il vient cet après-midi", "Si il vient ce après-midi.", "S'il vient cet après-midi."),
+            ("comme si j'étais là", "Comme si je suis là.", "Comme si j'étais là."),
+            ("je le ferai demain", "Je ferai cela demain.", "Je ferai cela demain."),
+            ("t'as mis où les clés", "T'as mis où sont les clés ?", "T'as mis où les clés ?"),
+            ("on va chez lea", "On va chez la.", "On va chez Lea."),
+            # a mistake is no reason to go back
+            ("elle a prit le bus", "Elle a pris le bus.", None),
+            ("vous avez finit", "Vous avez fini.", None),
+            ("je suis allez au marché", "Je suis allé au marché.", None),
+            ("c'est moi qui a fait ça", "C'est moi qui ai fait ça.", None),
+            ("on a etait au cinéma", "On était au cinéma.", None),
+            ("je lui est donné", "Je lui donne.", None),
+            ("il voulais venir", "Il voulait venir.", None),
+            ("hier je mange chez lui", "Hier, j'ai mangé chez lui.", None),
+            ("on a manger", "On a mangé.", None),
+            ("je lui aide", "Je l'aide.", None),
+            ("il les parle", "Il leur parle.", None),
+            ("nous avons été au parc", "Nous sommes allés au parc.", None),
+            ("il est plus grand de moi", "Il est plus grand que moi.", None),
+        ]:
+            self.assertEqual(french.as_typed(src, out, 2, 0), want or out)
+        for src, out, grammar in [  # Polished and Formal put things another way on purpose
+            ("tu peux venir", "Vous pouvez venir.", 4), ("t'as vu mon message", "Avez-vous vu mon message ?", 4), ("penses-tu venir", "Pensez-vous venir ?", 4),
+            ("dis-moi quand t'es là", "Dites-moi quand vous serez là.", 4), ("je t'appelle", "Je vous appelle.", 4), ("je veux te parler", "Je souhaiterais vous parler.", 4),
+            ("on se voit demain", "Nous nous voyons demain.", 4), ("on a fini", "Nous avons fini.", 3), ("je veux un café", "Je voudrais un café.", 3),
+        ]:
+            self.assertEqual(french.as_typed(src, out, grammar, 0), out)
+
     @unittest.skipUnless(importlib.util.find_spec("lingua"), "needs the engine's packages")
     def test_language_of_short_messages(self):
         for text, want in [("on va au resto samdi, tu vien?", "French"), ("on part a quwelle heure", "French"),
-                           ("me voy al cine con tu hermano", "Spanish"), ("we go to the resto on sunday", "English")]:
+                           ("me voy al cine con tu hermano", "Spanish"), ("we go to the resto on sunday", "English"),
+                           ("j'adore dormir", "French"), ("jadore ca", "French"), ("tu es bavard", "French"), ("jadmire ta perseverance", "French"),
+                           ("no me acuses", "Spanish"), ("ntp", "Spanish"), ("voy a dormir", "Spanish"), ("d'you mind", "English")]:
             self.assertEqual(prompts.detect_lang(text), want, text)
 
     def test_who_is_speaking(self):

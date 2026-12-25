@@ -21,7 +21,10 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
   for others that sound the same), `shorthand.py` (writes "nbd" out for the
   model and puts it back after), `typed.py` (puts words back that
   the model turned into made-up or unrelated ones), `verbs.py` (Spanish verbs
-  and pronouns keep the person and tense they were typed in), `main.py`
+  and pronouns keep the person and tense they were typed in), `french.py` (the
+  same for French, and its small words, "son" or "ton", and feminine endings),
+  `agree.py` (French verb mistakes that need no judgement: "tu peut", "on c'est
+  trompé", "j'ai fais"), `main.py`
   (stdin/stdout loop). `tests/` are evals against the real model, except
   `test_rules.py`, which needs no model and runs in CI. A new engine
   file must be added to `ENGINE_FILES` in the Makefile; `make bundle` fails
@@ -38,7 +41,7 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
   English 0/20, French 0/10, language problems 0/330, keep 0/285 lost.
   Look at the keep eval's unchanged results too (`-v`, about 7): a broken
   check makes the engine leave text alone, which counts as nothing lost.
-  Meaning: 222/228, 202/204 and, for Spanish verbs, 236/240 right. Rare
+  Meaning: 223/228, 203/204 and, for Spanish verbs, 236/240 right. Rare
   words: 2 of 171 changed. Accents: 403 of 420 sentences right (1.1.2 had
   286); some of them were used to write the rules, so try new messages too.
 - `make engine`: Python venv with MLX in
@@ -94,8 +97,8 @@ DMG the way the updater does and publishes it. The in-app updater needs the
   from the first run, with its log in `finetune/train-step100.log`;
   `make train` overwrites it.
 - Known model limits: real-word errors that `mixups.py` has no certain context
-  for ("form" for "from", "peor"/"pero"), French tense and dropped pronouns
-  ("tu avais l'air" -> "tu as l'air", "on en parlera" -> "on parlera"),
+  for ("form" for "from", "peor"/"pero"), French words swapped for others
+  that fit ("figues" -> "figures", "grand-mère" -> "grand-père"),
   Spanish tense ("ayer yo voy"), and occasional extra small words the drift check ignores ("that
   is this good"). It misses dropped 3-letter words ("cal mom" -> "mom");
   counting those was tried and undid more fixes ("buy" -> "bought") than it
@@ -103,7 +106,11 @@ DMG the way the updater does and publishes it. The in-app updater needs the
 - Shorthand the model already knows ("tbh", "brb") is better left out of
   `shorthand.py`: written out, "i dont think so tbh" gained "Honestly, I'm not
   sure". Compare both ways before adding one.
-- `accents.settle` (with `prompts.settle` and `verbs.settle`) corrects text
+- `french.as_typed` puts back what was typed right, so each rule in it can also
+  undo a good correction. Its first version put back "vous avez finit" and "on a
+  manger", and at Formal wrote "nous nous voit". After changing it, try typed
+  mistakes and Polished and Formal too, not only correct sentences.
+- `accents.settle` (with `prompts.settle`, `agree.settle` and `verbs.settle`) corrects text
   without the model, so it may only hold what is certain. After changing it, run
   `engine/tests/test_clean.py` (no model) over macOS's own text, Lexique and
   Tatoeba's sentences: "sélecteur" and "nautisme" looked like missing
@@ -113,9 +120,8 @@ DMG the way the updater does and publishes it. The in-app updater needs the
   French words that look like that are in `whole_fr.txt`, made by `build_whole_fr.py`.
 - `test_plain.py` (needs the model and Tatoeba's sentences) types correct
   everyday sentences the way people do and lists what comes back different. It
-  finds more than the evals do. Of 250 sentences (seed 2), 1.1.4 changes 10 in
-  English (1.1.3: 35), 44 in French and 15 in Spanish. French mostly loses "le",
-  "lui" or "en". After changing `mixups.py`, run
+  finds more than the evals do. Of 250 sentences (seed 2), 1.1.5 changes 10 in
+  English, 15 in French (1.1.4: 44) and 14 in Spanish. After changing `mixups.py`, run
   `test_mixups.py` (no model): 600,000 correct sentences, 19 changed, nearly
   all typos in Tatoeba; 462,909 planted mistakes, 104,847 fixed, 40 wrong.
 - `rare_*.txt` (made by `build_rare_words.py`) holds real words that aren't in
