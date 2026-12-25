@@ -24,7 +24,8 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
   and pronouns keep the person and tense they were typed in), `french.py` (the
   same for French, and its small words, "son" or "ton", and feminine endings),
   `agree.py` (French verb mistakes that need no judgement: "tu peut", "on c'est
-  trompé", "j'ai fais"), `main.py`
+  trompé", "j'ai fais"), `minimal.py` (at Minimal, takes only the garbled words from the
+  model's text and leaves the rest as typed), `main.py`
   (stdin/stdout loop). `tests/` are evals against the real model, except
   `test_rules.py`, which needs no model and runs in CI. A new engine
   file must be added to `ENGINE_FILES` in the Makefile; `make bundle` fails
@@ -39,7 +40,7 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
 - `make eval`: typo, language, drift, keep, meaning, rare word and accent evals
   (needs the engine installed). Baselines: typo word accuracy 0.938, Spanish drift 1/75,
   English 0/20, French 0/10, language problems 0/330, keep 0/285 lost.
-  Look at the keep eval's unchanged results too (`-v`, about 7): a broken
+  Look at the keep eval's unchanged results too (`-v`, 19, 18 of them at Minimal): a broken
   check makes the engine leave text alone, which counts as nothing lost.
   Meaning: 223/228, 203/204 and, for Spanish verbs, 236/240 right. Rare
   words: 2 of 171 changed. Accents: 403 of 420 sentences right (1.1.2 had
@@ -90,7 +91,7 @@ DMG the way the updater does and publishes it. The in-app updater needs the
 ## Paused work
 
 - LoRA fine-tune, paused by the user: `make train` (about 75 minutes, no
-  resume), then `finetune/eval_valid.py` (prompt-only baseline F1 0.864;
+  resume), then `finetune/eval_valid.py` (prompt-only baseline F1 0.879, Minimal alone 0.939;
   Formal alone moves between 0.72 and 0.75 on near-ties) and `make eval`.
   Copy the adapter to `engine/adapter/` only if it beats the baseline on
   every check. `finetune/adapter` (gitignored) holds the step-100 checkpoint
@@ -110,6 +111,10 @@ DMG the way the updater does and publishes it. The in-app updater needs the
   undo a good correction. Its first version put back "vous avez finit" and "on a
   manger", and at Formal wrote "nous nous voit". After changing it, try typed
   mistakes and Polished and Formal too, not only correct sentences.
+- `minimal.as_written` decides what counts as garbled. After changing it, give it
+  correct sentences as both the typed text and the model's: of 80,000 from
+  Tatoeba per language, plain and typed without accents, it changes 0 in
+  English, about 5 in French and 7 in Spanish.
 - `accents.settle` (with `prompts.settle`, `agree.settle` and `verbs.settle`) corrects text
   without the model, so it may only hold what is certain. After changing it, run
   `engine/tests/test_clean.py` (no model) over macOS's own text, Lexique and

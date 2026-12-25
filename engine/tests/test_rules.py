@@ -8,6 +8,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import draft
 import keep
+import minimal
 import accents
 import french
 import prompts
@@ -686,6 +687,30 @@ class Drift(unittest.TestCase):
         self.assertFalse(prompts.has_note("At 6 (or 7).", "at 6 (or 7)"))
         self.assertTrue(prompts.same_words("voy al super, necesitas algo", "Voy al súper. Necesitas algo?"))
         self.assertFalse(prompts.same_words("voy al super", "Voy a super"))
+
+    def test_minimal(self):
+        for lang, src, out, want in [
+            # the model corrects all of it; only the garbled words are taken from it
+            ("English", "dont forget teh keys, she want them bakc", "Don't forget the keys, she wants them back.", "dont forget the keys, she want them back"),
+            ("English", "Thansk for the the help", "Thanks for the help.", "Thanks for the help"),
+            ("English", "i got it form my brother", "I got it from my brother.", "i got it from my brother"),
+            ("English", "sooo tired, cu tmrw", "So tired, see you tomorrow.", "sooo tired, cu tmrw"),
+            ("English", "me and him was late", "He and I were late.", "me and him was late"),
+            ("English", "im on the 4th floor", "I'm on the 4 the floor", "im on the 4th floor"),
+            ("English", "i went forthe milk", "I went for the milk.", "i went for the milk"),
+            ("Spanish", "cuando lo metio no me creyo", "cuando lo metí no me creo", "cuando lo metio no me creyo"),
+            ("Spanish", "esta pesadisima, sugeri otra", "está pesadilla, sugerir otra", "esta pesadisima, sugeri otra"),
+            ("Spanish", "te mando el docmuento mañana xfa", "Te mando el documento mañana, por favor.", "te mando el documento mañana xfa"),
+            ("Spanish", "la emjor", "la emjor", "la mejor"),
+            ("French", "jpeux pas, jai oublier mes clés", "Je ne peux pas, j'ai oublié mes clés.", "jpeux pas, jai oublier mes clés"),
+            ("French", "vous avez manger au retsaurant ?", "Avez-vous mangé au restaurant ?", "vous avez manger au restaurant ?"),
+            ("French", "promets de pas t'enerver", "promets de ne pas énerver", "promets de pas t'enerver"),
+        ]:
+            self.assertEqual(minimal.as_written(src, out, lang), want, src)
+        self.assertTrue(minimal.is_typed("hey can u send me that", "English"))
+        self.assertTrue(minimal.is_typed("Nos vemos mañana", "Spanish"))
+        self.assertFalse(minimal.is_typed("Moreover, this pivotal solution lets us delve into the details.", "English"))
+        self.assertFalse(minimal.is_typed("I'll see you tomorrow.", "English"))
 
 
 if __name__ == "__main__":

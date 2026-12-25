@@ -3,6 +3,21 @@
 What changed for people using Rinsewrite. The full list of pull requests is
 on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
+## 1.1.6
+
+Minimal keeps your message as you wrote it
+
+- At the Minimal step only garbled words change now. Your lowercase, commas,
+  grammar, missing accents and apostrophes stay exactly as typed: "dont forget
+  teh keys" becomes "dont forget the keys".
+- Before, Minimal also corrected grammar and sometimes changed what you meant:
+  "cuando lo metio" could become "cuando lo metí", and "vous avez manger ?"
+  "Ouvez-vous manger ?".
+- Messages with a lot of typing slips get fixed instead of left alone:
+  "sotp tpying so fsat" becomes "stop typing so fast".
+- With Humanize on, text that sounds like AI is still rewritten.
+- If you liked Minimal adding accents and apostrophes, use Light.
+
 ## 1.1.5
 
 French that was right stays right

@@ -19,6 +19,7 @@ import accents
 import draft
 import french
 import keep
+import minimal
 import mlx_vlm
 import prompts
 import shorthand
@@ -205,6 +206,7 @@ class Engine:
             in_code ^= fence and "```" not in parts[i].lstrip().lstrip("`")
         r.pop("ids", None)
         r.pop("note", None)
+        r.pop("raw", None)
         r["text"] = "".join(parts)
         r["ms"] = round((time.time() - t0) * 1000)
         r["grammar_step"], r["humanize_step"] = prompts.split_mode(level)
@@ -224,7 +226,15 @@ class Engine:
         if words and not keep.has_words(masked):  # nothing but words on the list
             return {"text": marker + lead + keep.unmask(masked, kept) + trail, "tokens": 0}
         grammar, humanize = prompts.split_mode(level)
+        as_is = masked
         masked, short = shorthand.write_out(masked, prompts._CODES.get(lang or "", ""))
+        if grammar == 0 and lang in prompts._CODES and (humanize == 0 or minimal.is_typed(prose, lang)):
+            r = self._correct_one(masked, 0, lang)
+            out = minimal.as_written(as_is, r.pop("raw"), lang)
+            if keep.lost(as_is, out):
+                return {"text": line, "tokens": r["tokens"], "fallback": "unchanged"}
+            r["text"] = marker + lead + keep.unmask(out, kept) + trail
+            return r
         r = self._correct_safe(masked, level, lang)
         out = r["text"]
         if humanize > 0:
@@ -369,11 +379,12 @@ class Engine:
         written = self.tok.decode(out, skip_special_tokens=True)
         ids = out[: -len(self.close_seq)] if self._done(out) else out
         # A note still going after NOTE tokens: the model is discussing the text, not correcting it.
-        fixed = typed.as_typed(core, self._clean(written, core), lang, g, h, hints)
+        raw = self._clean(written, core)
+        fixed = typed.as_typed(core, raw, lang, g, h, hints)
         if lang == "French":
             fixed = french.as_typed(core, fixed, g, h)
         fixed = verbs.as_typed(core, verbs.whom_as_typed(core, fixed, lang, formal=g >= 4), lang, formal=g >= 4)
-        return {"text": lead + fixed + trail, "tokens": len(out), "ids": ids,
+        return {"text": lead + fixed + trail, "tokens": len(out), "ids": ids, "raw": raw,
                 "note": prompts.has_note(written, core) and not self._done(out)}
 
     def _bias_for(self, core: str, hints: list, copy_bias: float, keep: list[str] | None, keep_bias: float):

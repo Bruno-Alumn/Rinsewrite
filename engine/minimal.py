@@ -1,0 +1,200 @@
+"""Minimal fixes only garbled words, so a typed message stays as it was written but for those.
+
+The model can't hold back that well: asked for the same, it corrects grammar, adds apostrophes, and at
+times changes what was meant ("lo metio" -> "lo metí"). So here its text only says what each garbled
+word was meant to be."""
+from __future__ import annotations
+
+import re
+from collections import Counter
+from difflib import SequenceMatcher
+from functools import lru_cache
+
+import prompts
+import typed
+import verbs
+from shorthand import MEANS
+
+_WORD = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*")
+_LAUGH = re.compile(r"(?:(?:[jh][aeiou]+){2,}[jh]*|a?(?:ha|ja){2,}\w?|x+d*|k+|w+|l+o+l+|a+h+|o+h+|u+h+|h+m+|m+h*m+|e+h+|z+)$")
+_TWO = {"en": set("am an as at be by do go he if in is it me my no of oh ok on or so to up us we hi yo ya im id ur rn tv pc nd bc bf gf dm pm lmk omw ig".split()),
+        "es": set("al da de di el en es fe ha he ir la le lo me mi ni no os se si su te ti tu un va ve vi ya yo ok pa tb xq pq hs ay oh eh ey".split()),
+        "fr": set("ai as au bu ce ci de du en es et eu fa il je la le lu ma me mi mu ne ni nu on or ou pu sa se si su ta te tu un us va vu ya ok pk dc tt bi ah eh oh ho cv sv ca".split())}
+_SURE = {"en": {"th": "the", "teh": "the", "hte": "the", "adn": "and", "yuo": "you", **{w: w + "'t" for w in ("wasn", "didn", "doesn", "isn", "couldn", "wouldn", "shouldn", "hasn", "aren", "weren")}}, "es": {"qu": "que", "uqe": "que"}, "fr": {"uqe": "que", "qeu": "que"}}
+_SPOKEN = re.compile(r"(?:j[mtsl]?|ch)([^\W\d_]{3,})$")  # "jpeux", "jtappelle"
+_ENDING = re.compile(r"(?:e?s|e?d|ing|n)$")
+_TWICE = {"no", "muy", "ha", "ja", "so", "very", "bye", "non", "oui", "si", "nous", "vous", "ya", "really", "had", "that", "yeah", "ok", "tres", "trop", "vraiment", "hi", "hey"}
+_ATTACHED = re.compile(r"(?:[mts]e|n?os|l[aeo]s?){1,2}$")
+_CASUAL = {"ben", "bah", "pis", "ouai", "chui", "chuis", "nah", "wut", "wat", "dat", "dis", "dem", "tho", "thru", "pos", "pus", "nel", "nop"}
+_ANYWHERE = set("ex cd tv dj pc mr dr sr st km cm kg ml vs ai qr wc xl xs hq hr eu uk la el al".split())
+_KEYS = ("qwertyuiop", "asdfghjkl", "zxcvbnm")
+_SOUND_ALIKE = [set(s.split()) for s in (
+    "then than", "loose lose", "affect effect", "accept except", "quite quiet", "there their", "were where", "advise advice", "breath breathe", "weather whether",
+    "valla vaya", "halla haya", "ces ses", "ces des", "mes mais", "dans sans", "peu peut", "leur leurs", "tous tout")]
+
+
+def _bare(w: str) -> str:
+    return prompts._norm(w).replace("'", "").replace("’", "")
+
+
+def _verb(k: str) -> bool:
+    """k is a form of a Spanish verb, perhaps one the word list lacks: "compadeces", "comportate", "esperandolos"."""
+    for base in {k, _ATTACHED.sub("", k)}:
+        if base != k and verbs.infinitives(base):
+            return True
+        for i in range(4, len(base)):
+            if verbs._ENDING.fullmatch(prompts._norm(base[i:])) and any(typed._exists(base[:i] + end, "es") for end in ("ar", "er", "ir")):
+                return True
+    return False
+
+
+@lru_cache(maxsize=4096)
+def _fine(w: str, lang: str) -> bool:
+    """w is how people write a word, if not always correctly: "dont", "jai", "jpeux", "sooo", "tmrw"."""
+    code = prompts._CODES[lang]
+    k = w.lower().replace("’", "'")
+    if k in prompts._SLANG or k in MEANS[code] or _LAUGH.match(k):
+        return True
+    if len(k) < 3:
+        return len(k) == 1 or k in _ANYWHERE or prompts._norm(k) in _TWO[code]
+    if typed._known(k, code) or prompts.with_apostrophe(k, lang):
+        return True
+    if code == "es" and _verb(k):
+        return True
+    if code == "es" and (m := re.match(r"(\w{2,}?)(?:c?it|[ií]sim|[oó]n|ot|az)[oa]?s?$", k)) and any(typed._exists(m[1] + end, code) for end in ("", "o", "a", "e")):
+        return True  # "pesadisima", "ratito"
+    if code == "fr" and "'" in k and all(len(part) < 3 or _fine(part, lang) for part in k.split("'")):  # "t'enerver"
+        return True
+    if code == "fr" and (m := re.match(r"(\w{3,})e(?:e|s|es)$", k)) and typed._known(m[1] + "é", code):  # "envoyes"
+        return True
+    if code == "fr" and (m := re.match(r"(\w{4,}?)(?:ai[st]|aient|ions|ez|ons|er(?:ai[st]?|as?|ez|on[st]|aient)|ant)$", k)) and typed._known(m[1] + "er", code):  # "renovais"
+        return True
+    if code == "fr" and (prompts._contraction(k) or (m := _SPOKEN.match(k)) and prompts._freqs(code).get(m[1], 0.0) >= 3.5):
+        return True
+    if re.search(r"([^aeiouy])\1\1$", k) and _fine(k[:-1], lang):  # "stufff" is a slip, "sooo" isn't
+        return False
+    short = re.sub(r"(.)\1{2,}", r"\1", k)
+    return short != k and (len(short) < 3 or _fine(short, lang) or _fine(re.sub(r"(.)\1{2,}", r"\1\1", k), lang))
+
+
+def _slip(x: str, y: str) -> str:
+    """How a finger's one slip makes x of y: "swap" (two letters), "key" (the one next to it), "more" or "less" (a letter)."""
+    if len(x) == len(y):
+        off = [i for i, (p, q) in enumerate(zip(x, y)) if p != q]
+        if len(off) == 2 and off[1] == off[0] + 1 and x[off[0]] == y[off[1]] and x[off[1]] == y[off[0]]:
+            return "swap"
+        return "key" if len(off) == 1 and any(y[off[0]] in row and x[off[0]] in row and abs(row.index(x[off[0]]) - row.index(y[off[0]])) == 1 for row in _KEYS) else ""
+    a, b = sorted((x, y), key=len)
+    return ("less" if a is x else "more") if len(b) == len(a) + 1 and any(b[:i] + b[i + 1 :] == a for i in range(len(b))) else ""
+
+
+def _cost(x: str, y: str) -> float:
+    kind = _slip(x, y)
+    return 0.5 if kind == "swap" else 0.7 if kind else float(typed._distance(x, y))
+
+
+def _limit(x: str, y: str, joined: bool) -> float:
+    if joined:
+        return 0
+    if len(x) < 3:  # "th" -> "the", but "om" is a club, not "on"
+        return 0.7 if _slip(x, y) in ("swap", "less") else 0
+    return 1 if len(x) < 5 else 2 if len(x) < 9 else 3
+
+
+def _slipped(x: str, y: str, code: str) -> bool:
+    """x, a real word, is y mistyped: "form" for "from". Not "veux" for "veut", which someone may write."""
+    kind = _slip(x, y)
+    if len(x) < 3 or len(y) < 3 or not kind or any({x, y} <= s for s in _SOUND_ALIKE) or x.lstrip("h") == y.lstrip("h"):
+        return False
+    if x in prompts._SLANG or x in MEANS[code] or x in _CASUAL or (code, x) in prompts._DISPLAY or code == "fr" and (x[1:] == y or prompts._contraction(x)):  # "jpeux" isn't "peux"
+        return False
+    freq = prompts._freqs(code)
+    if x not in freq and code == "es" and (kind != "swap" and prompts._undoubled(x) != prompts._undoubled(y) or verbs.infinitives(x) & verbs.infinitives(y)):  # "sugeri"
+        return False
+    if kind != "swap" and freq.get(x, 0.0) >= 3.0 or typed._exists(x, code) and x not in freq:
+        same = next((i for i, (p, q) in enumerate(zip(x, y)) if p != q), min(len(x), len(y)))
+        if code != "en" and same >= min(3, max(len(x), len(y)) - 2) or code == "en" and _ENDING.sub("", x).rstrip("e") == _ENDING.sub("", y).rstrip("e"):
+            return False
+    return freq.get(y, 0.0) - freq.get(x, 0.0) >= 1.0
+
+
+@lru_cache(maxsize=1024)
+def _guesses(w: str, lang: str) -> tuple[str, ...]:
+    """What w may have been meant as, going by its letters: "teh", "wasn" (wasnt), "gnl" (ngl)."""
+    code = prompts._CODES[lang]
+    casual = [c for c in (*prompts._SLANG, *(k for (of, k) in prompts._DISPLAY if of == code), *(prompts._CONTRACTED if code == "fr" else ()))
+              if len(c) > 2 and _slip(w, c) == "swap" or len(c) > 3 and "'" not in c and _slip(w, c)]
+    return (*prompts._word_cands(w, code), *sorted(casual))
+
+
+def is_typed(text: str, lang: str | None) -> bool:
+    """Someone typed this, going by how it's written: AI writing has capitals, apostrophes and a final period."""
+    if lang not in prompts._CODES or prompts.looks_ai(text):
+        return False
+    code, words = prompts._CODES[lang], [m[0] for m in _WORD.finditer(text)]
+    if not words:
+        return False
+    if words[0][0].islower() or any(w.islower() and (w in prompts._SLANG or w in MEANS[code] or not typed._exists(w, code)) for w in words):
+        return True
+    return not re.search(r"[.!?…:)\"”»]\s*$", text) and not any(p.search(text.replace("’", "'")) for p in prompts._AI_TELLS)
+
+
+def as_written(src: str, out: str, lang: str) -> str:
+    """src, with its garbled words the way they are in out, the model's text."""
+    code = prompts._CODES[lang]
+    a, b = list(_WORD.finditer(src)), list(_WORD.finditer(out))
+    na, nb = ([_bare(m[0]) for m in ms] for ms in (a, b))
+    garbled = [not (_fine(m[0], lang) and m[0].lower() not in _SURE[code] or m[0][0].isupper() and m.start() > 0 or re.search(r"[\d_@#/\\.]$", src[: m.start()]) or re.match(r"[\d_@/\\]|\.\w", src[m.end() :])) for m in a]
+    bare = not re.search(r"\w['’]\w", src) and any(prompts.with_apostrophe(m[0].lower(), lang) or code == "fr" and prompts._contraction(m[0].lower()) for m in a)
+    spare = Counter(nb) - Counter(na)  # what the model wrote that wasn't there
+    back: list[tuple[int, int, str]] = []
+
+    def put(i: int, i2: int, new: str) -> None:
+        if a[i][0][0].islower() and new[0].isupper() and prompts._freqs(code).get(new.lower(), 0.0) >= 3.0:
+            new = new[0].lower() + new[1:]
+        elif a[i][0][0].isupper():
+            new = new.upper() if len(a[i][0]) > 1 and a[i][0].isupper() else new[0].upper() + new[1:]
+        back.append((a[i].start(), a[i2 - 1].end(), re.sub(r"['’]", "", new) if bare else new))
+
+    for op, i, i2, j, j2 in SequenceMatcher(None, na, nb, autojunk=False).get_opcodes():
+        if op == "equal":  # the model missed "emjor" and "aamiga", or it's a name
+            for k in range(i, i2):
+                if garbled[k] and na[k] in _SURE[code]:
+                    put(k, k + 1, _SURE[code][na[k]])
+                elif garbled[k] and a[k][0].islower() and len(na[k]) > 4:
+                    w = next(iter(_guesses(a[k][0], lang)), "")
+                    if prompts._freqs(code).get(w, 0.0) >= 4.5 and (_slip(na[k], _bare(w)) == "swap" or _slip(na[k], _bare(w)) == "more" and "ee" not in na[k] and prompts._undoubled(na[k]) == prompts._undoubled(_bare(w))):
+                        put(k, k + 1, w)
+            continue
+        if op == "delete" and i2 == i + 1 and i and na[i] == na[i - 1] and na[i] not in _TWICE:  # "my my charger"
+            back.append((a[i - 1].end(), a[i].end(), ""))
+            continue
+        j, j2 = max(0, j - 2), min(len(b), j2 + 2)  # what it was meant to be may be next to it
+        k = i
+        while k < i2:
+            picks: list[tuple[float, int, str]] = [(0.6, 1, _SURE[code][na[k]])] if garbled[k] and na[k] in _SURE[code] else []
+            for n in range(j, j2):
+                for m, q in ((1, 1), (1, 2), (2, 1)):  # one word, two typed as one, one typed as two
+                    if k + m > i2 or n + q > j2 or not any(garbled[k : k + m]) or not any(spare[w] for w in nb[n : n + q]):
+                        continue
+                    x, y = "".join(na[k : k + m]), "".join(nb[n : n + q])
+                    d = _cost(x, y)
+                    if d <= _limit(x, y, m + q > 2) and all(typed._exists(w[0], code) or _fine(w[0], lang) or w[0][0].isupper() for w in b[n : n + q]):
+                        picks.append((d, m, out[b[n].start() : b[n + q - 1].end()]))
+            if garbled[k]:
+                for rank, w in enumerate(_guesses(a[k][0].lower(), lang)):
+                    if (d := _cost(na[k], _bare(w))) <= _limit(na[k], _bare(w), False) and d < 1:
+                        picks.append((d + 0.45 + rank * 0.1, 1, w))
+            if picks:
+                _, m, new = min(picks)
+                put(k, k + m, new)
+                k += m
+                continue
+            if not garbled[k]:
+                slip = next((b[n][0] for n in range(j, j2) if spare[nb[n]] and not re.search(r"['’]", b[n][0]) and _slipped(na[k], nb[n], code)), None)
+                if slip:
+                    put(k, k + 1, slip)
+            k += 1
+    for start, stop, new in sorted(back, reverse=True):
+        src = src[:start] + new + src[stop:]
+    return src
