@@ -3,6 +3,31 @@
 What changed for people using Rinsewrite. The full list of pull requests is
 on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
+## 1.1.3
+
+Better French and Spanish
+
+- Accents you leave out go back in before anything else is corrected, from a
+  list of 36,000 words. Before, a word without its accent could turn into a
+  different one: "un colis abime" (abîmé) became "un colis aime".
+- French past tenses are understood without accents or apostrophes: "le chien
+  a mange mes chaussons" stays in the past, and "mon patron ma refuse mes
+  conges" becomes "mon patron m'a refusé mes congés".
+- Spanish past tenses too: "me quede dormido" becomes "me quedé dormido", and
+  "la reunion se alargo" no longer turns into "se alarga".
+- "me", "te", "nos", "os" and "le" stay who you typed: "me prestas el tuyo"
+  could come back as "te prestas el tuyo".
+- French keeps who did it, and when: "on a trouve un appart" no longer turns
+  into "on trouve".
+- "no se donde", "ya no se" and "de mas" get the accents they need.
+
+Your words stay
+
+- A word Rinsewrite doesn't know no longer becomes a made-up or unrelated
+  one: "perceuse" came back as "percerce", "suegros" as "tíos de tu familia".
+- Shorthand like "dsl", "pk", "xq", "omw" and "lmk" is read as what it means,
+  and written out at Polished and Formal.
+
 ## 1.1.2
 
 Less common words stay
