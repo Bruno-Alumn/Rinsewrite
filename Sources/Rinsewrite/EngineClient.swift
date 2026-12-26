@@ -57,6 +57,8 @@ final class EngineClient {
     /// The same for starting, which takes a second or two, or up to a minute
     /// when the Mac has just started and reads the model from a slow disk.
     var loadTimeout: TimeInterval = 180
+    /// The wait before each restart after a crash. Six in a row, and it's given up.
+    var restartDelay: (_ restarts: Int) -> TimeInterval = { Double($0) }
 
     static var supportDirectory: URL {
         if let path = ProcessInfo.processInfo.environment["RINSEWRITE_SUPPORT"] { return URL(fileURLWithPath: path) }
@@ -187,6 +189,8 @@ final class EngineClient {
         // Python would write __pycache__ next to the engine, inside the app,
         // which breaks the app's code signature.
         env["PYTHONDONTWRITEBYTECODE"] = "1"
+        // Accents and emoji, whatever the language settings.
+        env["PYTHONUTF8"] = "1"
         // Only Install Engine… downloads the model.
         env["HF_HUB_OFFLINE"] = "1"
         p.environment = env
@@ -201,13 +205,27 @@ final class EngineClient {
         _ = try? log?.seekToEnd()
         p.standardError = log ?? FileHandle.nullDevice
 
+        // Its last words may come after its end: a reply, or why it failed.
+        var isDrained = false, hasExited = false // both used on `queue`
         output.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
-            guard !data.isEmpty else { handle.readabilityHandler = nil; return }
+            guard !data.isEmpty else {
+                handle.readabilityHandler = nil
+                self?.queue.async {
+                    isDrained = true
+                    if hasExited { self?.handleExit(p) }
+                }
+                return
+            }
             self?.queue.async { if self?.launches == launch { self?.consume(data) } }
         }
         p.terminationHandler = { [weak self] proc in
-            self?.queue.async { self?.handleExit(proc) }
+            self?.queue.async {
+                hasExited = true
+                if isDrained { return self?.handleExit(proc) ?? () }
+                // Something it started may keep its output open.
+                self?.queue.asyncAfter(deadline: .now() + 0.5) { self?.handleExit(proc) }
+            }
         }
         do {
             try p.run()
@@ -238,9 +256,9 @@ final class EngineClient {
             return
         }
         let (g, h) = lastSliders
-        queue.asyncAfter(deadline: .now() + Double(restarts)) {
+        queue.asyncAfter(deadline: .now() + restartDelay(restarts)) {
             // Unless Try Again got there first.
-            if self.process == nil, self.state != .notInstalled { self.launch(grammar: g, humanize: h) }
+            if self.process == nil, !self.stopping, self.state != .notInstalled { self.launch(grammar: g, humanize: h) }
         }
     }
 
@@ -252,7 +270,8 @@ final class EngineClient {
             guard let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { continue }
             if let event = object["event"] as? String {
                 switch event {
-                case "ready", "warmed": restarts = 0; state = .ready
+                case "ready": state = .ready
+                case "warmed": restarts = 0; state = .ready
                 case "unloaded": state = .unloaded
                 case "fatal" where object["unfinished"] as? Bool == true:
                     // Python is there but not all its packages, or not the
@@ -267,6 +286,7 @@ final class EngineClient {
             }
             guard let id = object["id"] as? Int, let callback = pending.removeValue(forKey: id) else { continue }
             if let text = object["text"] as? String {
+                restarts = 0 // it works; "ready" alone doesn't say so
                 if state == .unloaded { state = .ready } // it reloaded for this request
                 callback(.success(Rinsed(text: text, otherLanguage: object["other"] as? String)))
             } else {

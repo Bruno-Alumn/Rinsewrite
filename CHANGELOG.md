@@ -43,12 +43,19 @@ More typos fixed, less of the rest touched
 
 Copying and pasting
 
-- In an app that is slow to paste, your old clipboard could land in the text
-  instead of the rinsed version. Rinsewrite now waits longer there.
+- In an app that is slow or busy, your old clipboard could land in the text
+  instead of the rinsed version. Rinsewrite now waits until the app has taken
+  the text, up to five seconds.
+- An app that always answers late could get the word you had selected pasted
+  over the whole message. And what it copies after Rinsewrite has given up no
+  longer replaces your clipboard.
 - Nothing is pasted if you clicked somewhere else or sent the message during
   the rinse, in apps that say where the cursor is. If the next key you typed
   replaced the whole message, it comes back.
-- Text with a picture in it isn't rinsed, since the picture would be lost.
+- Text with a picture in it isn't rinsed, since the picture would be lost. That
+  goes for web pages too, where emoji that are pictures don't count.
+- If you switch apps while Rinsewrite is copying, it no longer selects
+  everything in the other one.
 - An empty line above or below your text no longer makes Rinsewrite give up.
 - The terminal inside a code editor is left alone, and in the Finder and code
   editors Rinsewrite no longer selects everything when nothing is selected.

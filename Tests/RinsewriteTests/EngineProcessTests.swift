@@ -119,6 +119,48 @@ final class EngineProcessTests: XCTestCase {
         wait(for: [failed, restarted], timeout: 10)
     }
 
+    /// How often engine.sh was started, if it notes that down.
+    private var starts: Int { ((try? String(contentsOf: file("starts"))) ?? "").split(separator: "\n").count }
+
+    /// It loads and crashes, again and again.
+    func testAnEngineThatKeepsCrashingIsGivenUp() throws {
+        try write("""
+        echo x >> "$(dirname "$0")/starts"
+        echo '{"event": "ready"}'
+        exit 1
+        """, to: "engine.sh")
+        client.restartDelay = { _ in 0.05 }
+        let failed = state("failed", Self.isFailed)
+        client.start(grammar: 0.5, humanize: 0.5)
+        wait(for: [failed], timeout: 10)
+        XCTAssertEqual(starts, 6)
+    }
+
+    /// What an engine writes just before its end may be read after it.
+    func testLastWordsCount() throws {
+        client.restartDelay = { _ in 0.05 }
+        for round in 1...20 {
+            try write("""
+            echo x >> "$(dirname "$0")/starts"
+            echo '{"event": "ready"}'; read line
+            echo '{"id": \(round), "text": "ok"}'; echo '{"event": "fatal", "error": "No model"}'; exit 1
+            """, to: "engine.sh")
+            let ready = state("ready") { $0 == .ready }
+            if round == 1 { client.start(grammar: 0.5, humanize: 0.5) } else { client.restart() }
+            wait(for: [ready], timeout: 10)
+            let answered = expectation(description: "answered"), failed = state("failed", Self.isFailed)
+            client.rinse("x", grammar: 0.5, humanize: 0.5) {
+                XCTAssertEqual(try? $0.get().text, "ok")
+                answered.fulfill()
+            }
+            wait(for: [answered, failed], timeout: 10)
+        }
+        let restarted = state("starting again") { $0 == .starting }
+        restarted.isInverted = true
+        wait(for: [restarted], timeout: 0.3)
+        XCTAssertEqual(starts, 20)
+    }
+
     // MARK: main.py
 
     /// Runs the real engine/main.py with these files next to it, on the Python

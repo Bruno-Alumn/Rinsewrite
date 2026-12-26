@@ -7,6 +7,8 @@ import XCTest
 /// and your clipboard isn't used.
 final class CopyTests: XCTestCase {
     private var pressed = ""
+    /// How often you pressed a key or a mouse button.
+    private var touched: UInt32 = 0
     /// What the app does with a key.
     private var answer: (String) -> Void = { _ in }
 
@@ -19,17 +21,24 @@ final class CopyTests: XCTestCase {
             self?.pressed += letter
             self?.answer(letter)
         }
+        TextReplacer.presses = { [self.touched] }
+        TextReplacer.pressRight = { [weak self] in self?.pressed += "→" }
+        TextReplacer.slowApps = []
+        TextReplacer.quickApps = []
     }
 
     override func tearDown() {
         TextReplacer.unrestored = nil
         TextReplacer.unconfirmed = nil
+        TextReplacer.forgetCopy()
         TextReplacer.pasteboard.releaseGlobally()
         TextReplacer.pasteboard = .general
         TextReplacer.pressCommand = { _, _ in }
         TextReplacer.focusedField = { nil }
         TextReplacer.place = { _ in nil }
         TextReplacer.written = { _, _ in nil }
+        TextReplacer.pressRight = {}
+        TextReplacer.select = { _, _ in false }
     }
 
     private var pasteboard: NSPasteboard { TextReplacer.pasteboard }
@@ -41,6 +50,25 @@ final class CopyTests: XCTestCase {
 
     private func after(_ delay: TimeInterval, _ work: @escaping () -> Void) {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    private func pause(_ time: TimeInterval) {
+        let passed = expectation(description: "a moment")
+        after(time) { passed.fulfill() }
+        wait(for: [passed], timeout: time + 3)
+    }
+
+    private var text: String? { pasteboard.string(forType: .string) }
+
+    private func isConfirmed() -> Bool {
+        let answered = expectation(description: "confirmed")
+        var isConfirmed = false
+        TextReplacer.confirmCopy {
+            isConfirmed = $0
+            answered.fulfill()
+        }
+        wait(for: [answered], timeout: 2)
+        return isConfirmed
     }
 
     private func copied(wholeField: Bool = true) -> TextReplacer.Copied? {
@@ -161,7 +189,8 @@ final class CopyTests: XCTestCase {
         XCTAssertEqual(since((11, 0, 11), isAll: true, written: nil), .changed) // the app doesn't say
         XCTAssertEqual(since((11, 0, 11), isAll: true, written: "Hey, thanks"), .typedOver)
         XCTAssertEqual(since((3, 0, 10)), .changed) // a click
-        XCTAssertEqual(since((10, 0, 10)), .changed) // a click at the end
+        XCTAssertEqual(since((10, 0, 10), written: "Hello wrld"), .changed) // a click at the end
+        XCTAssertEqual(since((10, 0, 10), written: "and also i"), .typedOver) // as many letters
         XCTAssertEqual(since((6, 4, 10)), .changed) // a double-click on a word
         XCTAssertEqual(since((0, 0, 0)), .changed) // sent
         XCTAssertEqual(since((0, 0, 1)), .changed) // sent, and the app keeps a line break
@@ -249,5 +278,181 @@ final class CopyTests: XCTestCase {
         XCTAssertEqual(copied(), .text("the selection"))
         TextReplacer.restoreNow()
         XCTAssertEqual(pasteboard.string(forType: .string), "newer")
+    }
+
+    /// Every answer takes a quarter of a second: the answer to ⌘A, ⌘C looks
+    /// like it came at once, but it's the one to the first ⌘C.
+    func testAnAppThatIsAlwaysLate() {
+        var field = "Hello wrld, how are you", selection = "wrld"
+        answer = { key in
+            self.after(0.25) {
+                switch key {
+                case "a": selection = field
+                case "v": field = field.replacingOccurrences(of: selection, with: self.text ?? "")
+                default: self.write(selection)
+                }
+            }
+        }
+        XCTAssertEqual(copied(), .text("wrld"))
+        XCTAssertFalse(isConfirmed())
+        TextReplacer.restoreNow()
+        pause(0.3)
+        XCTAssertEqual(field, "Hello wrld, how are you")
+        XCTAssertEqual(text, "yours")
+    }
+
+    /// Only the first rinse in an app waits for a second answer.
+    func testAnAppThatWasQuickIsTrusted() throws {
+        answer = { _ in if self.pressed.hasSuffix("cac") { self.write("the whole field") } }
+        try XCTSkipIf(TextReplacer.frontApp == nil, "no app in front")
+        var times: [TimeInterval] = []
+        for _ in 1...2 {
+            XCTAssertEqual(copied(), .text("the whole field"))
+            let start = Date()
+            XCTAssertTrue(isConfirmed())
+            times.append(Date().timeIntervalSince(start))
+        }
+        XCTAssertGreaterThan(times[0], 0.17)
+        XCTAssertLessThan(times[1], 0.15)
+    }
+
+    /// The answer comes when Rinsewrite has given up and put your clipboard back.
+    func testAnAnswerAfterTheEndDoesNotTakeYourClipboard() {
+        answer = { _ in self.after(0.5) { self.write("the selection") } }
+        XCTAssertEqual(copied(wholeField: false), .nothing)
+        TextReplacer.restoreNow()
+        pause(0.4)
+        XCTAssertEqual(text, "yours")
+        write("from a script") // once is enough
+        pause(0.2)
+        XCTAssertEqual(text, "from a script")
+    }
+
+    func testWhatYouCopyAfterTheEndStays() {
+        XCTAssertEqual(copied(wholeField: false), .nothing)
+        TextReplacer.restoreNow()
+        touched += 1
+        write("newer")
+        pause(0.3)
+        XCTAssertEqual(text, "newer")
+    }
+
+    func testAnotherAppComesToTheFront() {
+        answer = { _ in self.after(0.05) { TextReplacer.frontID = { "com.apple.finder" } } }
+        XCTAssertEqual(copied(), .switchedApps)
+        XCTAssertEqual(pressed, "c")
+    }
+
+    /// The app gets to ⌘V when the clipboard would long have been put back.
+    func testABusyAppPastesTheRinsedText() {
+        var pasted: String?
+        answer = { key in
+            if key == "c" { self.write("teh message") }
+            if key == "v" { self.after(1.3) { pasted = self.text } }
+        }
+        XCTAssertEqual(copied(), .text("teh message"))
+        TextReplacer.paste("the message")
+        pause(1.35)
+        XCTAssertEqual(pasted, "the message")
+        XCTAssertEqual(text, "the message")
+        pause(0.5)
+        XCTAssertEqual(text, "yours")
+    }
+
+    /// The same with an app of its own: macOS asks Rinsewrite for the text.
+    func testAnotherProcessReadsTheRinsedText() throws {
+        answer = { if $0 == "c" { self.write("teh message") } }
+        XCTAssertEqual(copied(), .text("teh message"))
+        TextReplacer.paste("the message, á 👍")
+        let script = """
+        ObjC.import("AppKit"); delay(1.2)
+        $.NSPasteboard.pasteboardWithName("\(pasteboard.name.rawValue)").stringForType("public.utf8-plain-text").js
+        """
+        let reader = Process(), output = Pipe(), ended = expectation(description: "read")
+        reader.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        reader.arguments = ["-l", "JavaScript", "-e", script]
+        reader.standardOutput = output
+        reader.terminationHandler = { _ in ended.fulfill() }
+        try reader.run()
+        wait(for: [ended], timeout: 10)
+        XCTAssertEqual(String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self), "the message, á 👍\n")
+        pause(0.5)
+        XCTAssertEqual(text, "yours")
+    }
+
+    func testAPasteNobodyReadsEnds() {
+        TextReplacer.readTime = 1.3
+        defer { TextReplacer.readTime = 5 }
+        answer = { if $0 == "c" { self.write("teh message") } }
+        XCTAssertEqual(copied(), .text("teh message"))
+        TextReplacer.paste("the message")
+        pause(1.2)
+        XCTAssertNotNil(TextReplacer.unrestored) // still waiting
+        pause(0.4)
+        XCTAssertEqual(text, "yours")
+    }
+
+    /// You typed over the message and copied something: the message comes
+    /// back, and so does what you copied.
+    func testBringingTheMessageBackKeepsANewCopy() {
+        answer = { if $0 == "c" { self.write("Hello world") } }
+        XCTAssertEqual(copied(), .text("Hello world"))
+        pause(1.1)
+        write("newer")
+        XCTAssertTrue(TextReplacer.hasNewCopy)
+        TextReplacer.paste("Hello world")
+        XCTAssertEqual(text, "Hello world")
+        TextReplacer.restoreNow()
+        XCTAssertEqual(text, "newer")
+    }
+
+    func testPicturesInAWebPage() {
+        func hasPicture(_ html: String, _ text: String = "look at teh chart") -> Bool {
+            write(text)
+            pasteboard.setString(html, forType: .html)
+            return TextReplacer.hasPicture(in: text)
+        }
+        for html in [#"<p>look at</p><img src="data:image/png;base64,AA=="><p>teh chart</p>"#, #"look <IMG alt='a > b' src=x>"#, #"<img alt="Chart" src="x">"#,
+                     #"<img class="emoji" alt="🙂"><img src="x" alt="">"#] {
+            XCTAssertTrue(hasPicture(html), html)
+        }
+        for html in ["<b>look at</b> teh chart", "&lt;img src=x&gt;", #"look <img class="c-emoji" data-stringify-text=":smile:">"#, #"<img src="x" alt="🙂">"#,
+                     #"<img src='x' alt=':partyparrot:'>"#, "<image-list>look</image-list>"] {
+            XCTAssertFalse(hasPicture(html), html)
+        }
+        for text in ["see \u{FFFC} here", "see \u{FFFC}\u{FE0F}", "see \u{FFFC}\u{301}"] { XCTAssertTrue(hasPicture("", text)) }
+    }
+
+    /// After ⌘A with nothing to paste, whatever you type next would replace it all.
+    func testDeselecting() {
+        let field = AXUIElementCreateApplication(1)
+        var range = CFRange(location: 4, length: 0), now = (0, 11, 11)
+        var isBack = false
+        func rinse(cursor: Bool = true) {
+            pressed = ""
+            isBack = false
+            now = (0, 11, 11)
+            answer = { if $0 == "c", self.pressed == "cac" { self.write("Hello world") } }
+            TextReplacer.focusedField = { cursor ? field : nil }
+            TextReplacer.place = { _ in .init(location: now.0, length: now.1, characters: now.2) }
+            XCTAssertEqual(copied(), .text("Hello world"))
+            TextReplacer.setCursor(cursor ? (field, AXValueCreate(.cfRange, &range)!) : nil)
+        }
+        TextReplacer.select = { isBack = CFEqual($0, field) && CFEqual($1, AXValueCreate(.cfRange, &range)!); return true }
+        for pressingKey in [true, false] { // also with another app in front
+            rinse()
+            TextReplacer.deselect(pressingKey: pressingKey)
+            XCTAssertTrue(isBack)
+            XCTAssertEqual(pressed, "cac")
+        }
+        rinse()
+        now = (3, 0, 11) // a click
+        TextReplacer.deselect(pressingKey: true)
+        XCTAssertFalse(isBack)
+        for pressingKey in [true, false] { // the app doesn't say
+            rinse(cursor: false)
+            TextReplacer.deselect(pressingKey: pressingKey)
+            XCTAssertEqual(pressed, pressingKey ? "cac→" : "cac")
+        }
     }
 }

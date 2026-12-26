@@ -182,10 +182,13 @@ final class AppState: ObservableObject {
             let isInFront = TextReplacer.frontApp == target
             // Selecting the whole field made it easy to type over: bring it back.
             if isInFront, let text, TextReplacer.hasTypedOverAll { return TextReplacer.paste(text) }
+            let hadNewCopy = TextReplacer.hasNewCopy // which stays
             TextReplacer.restoreNow()
-            if isInFront, TextReplacer.sinceCopy == .same { TextReplacer.deselect() }
+            // Left all selected, the next key you type in it replaces the message.
+            TextReplacer.deselect(pressingKey: isInFront && !hadNewCopy && TextReplacer.sinceCopy == .same)
         }
         let copiedLate = "This app didn't copy in time, so nothing was changed. Try again"
+        let switchedApps = "You switched apps, so nothing was pasted"
         TextReplacer.copy(wholeField: wholeField) { [weak self] copied in
             guard let self else { return }
             guard case .text(let text) = copied else {
@@ -193,6 +196,7 @@ final class AppState: ObservableObject {
                 switch copied {
                 case .clipboardBusy: return self.fail("Couldn't read your clipboard. Try again, or copy something else")
                 case .late: return self.fail(copiedLate)
+                case .switchedApps: return self.fail(switchedApps)
                 case .selectFirst: return self.fail("In this app, select the text first")
                 case .oneLine: return self.fail("Select part of the line, or several: this app also copies a line that isn't selected")
                 default: return self.fail(self.wholeField ? "No text found here" : "Nothing selected")
@@ -206,7 +210,7 @@ final class AppState: ObservableObject {
                 putBack()
                 return self.fail(inTerminal)
             }
-            guard !text.contains("\u{FFFC}") else { // what stands in for a picture
+            guard !TextReplacer.hasPicture(in: text) else {
                 putBack()
                 return self.fail("There's a picture in this text, which would be lost. Select only words")
             }
@@ -224,9 +228,9 @@ final class AppState: ObservableObject {
                         if TextReplacer.frontApp != target {
                             // ⌘V would land in whatever is in front now.
                             putBack()
-                            self.fail("You switched apps, so nothing was pasted")
+                            self.fail(switchedApps)
                         } else if TextReplacer.hasNewCopy {
-                            TextReplacer.restoreNow() // which keeps the new copy
+                            putBack()
                             self.fail("You copied something else, so nothing was pasted")
                         } else if TextReplacer.sinceCopy == .changed {
                             TextReplacer.restoreNow()
