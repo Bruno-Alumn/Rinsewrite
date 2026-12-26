@@ -18,8 +18,8 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
   checks many tokens), `prompts.py` (prompts, language detection, typo hints,
   drift checks), `others.py` (cuts a message in two languages where the language
   changes, and leaves Catalan, Portuguese and other languages alone; its word
-  list `others.tsv` comes from `build_others.py`), `keep.py` (links, emails, code, list markers, emoji and the
-  user's own word list kept as typed), `accents.py` (puts Spanish and French
+  lists `others.tsv` and `rare_ca.txt`, `pt`, `it`, `de`, `nl` come from `build_others.py`), `keep.py` (links, emails, code, list markers, emoji, smileys,
+  words in other alphabets and the user's own word list kept as typed; cuts long paragraphs), `accents.py` (puts Spanish and French
   accents in before the model reads the text), `mixups.py` (English words typed
   for others that sound the same), `shorthand.py` (writes "nbd" out for the
   model and puts it back after), `typed.py` (puts words back that
@@ -51,7 +51,7 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
   Messages (`messages.txt`, all 15 slider positions), Minimal to the letter:
   English 269/276, Spanish 262/270, French 252/261, two languages 198/210, odd
   inputs 141/144. Standard: 172/184, 165/180, 155/174, 121/140, 90/96. Nothing
-  lost: 1329/1335, 1313/1320, 1229/1260, 988/1050, 629/630, and 825/825 in other
+  lost: 1329/1335, 1313/1320, 1229/1260, 996/1050, 629/630, and 825/825 in other
   languages. The rules were written with these, so they say little about new
   messages. `messages_unseen.txt` does (1.1.6 in brackets): Minimal 92/105 (92),
   99/105 (98), 97/105 (94), 75/90 (39), 45/45 (42). Standard: 52/70 (50), 49/70
@@ -76,6 +76,11 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
   near-ties: about 6% of outputs differ from one-at-a-time decoding, and
   Spanish drift moves by 1 or 2 with it. `mx.fast.rope` instead of mlx-vlm's
   rotary code was 4% faster but drifted 6/75, so it was left out.
+- A retry (`_correct_one` with `last`) first tries its nudges on the rows of the
+  attempt before it (`_again`), and doesn't run the model if no token changes.
+  `bench_spec.py` checks that this gives the same text. Besides the model a
+  rinse takes 3 ms (slowest tenth: 8), as in 1.1.6; look at that too after
+  adding rules, `others._elsewhere` had made it 8 (17).
 - Memory: MLX may keep 64 MB of freed buffers. 256 MB took about 200 MB more and
   was no faster; 0 was slower.
 
@@ -135,11 +140,20 @@ DMG the way the updater does and publishes it. The in-app updater needs the
   Grammar's small words count less, or "he no like coffee" and "i enjoy to swim"
   stay as typed: English may lose them and gain those people leave out, Spanish
   and French may only swap them ("tengo el dentista" is asked again). Irregular
-  forms ("bring", "brought") are one word: `_IRREGULAR_EN`.
+  forms ("bring", "brought") are one word: `prompts.IRREGULAR_EN`.
 - After changing `reworded`, `_related` or `as_typed`, run `test_mistakes.py`
-  (learners' mistakes: Light 39/63, Standard 53/63, as in 1.1.6) and compare new
-  mistakes with the last release too. A rule that put "your dog are cute" back
-  passed every other eval and three reviews, at 31 and 43 of 63.
+  (learners' mistakes: Light 73/119, Standard 109/119; 1.1.6: 69 and 105) and
+  compare new mistakes with the last release too. A rule that put "your dog are
+  cute" back passed every other eval and three reviews, and at 401eb7c only 69
+  of the 119 came out right at Standard while the eval's first 63 looked fine.
+  `typed._linked` and `_linked_fr` say which small words a language needs ("voy
+  playa" -> "Voy a la playa"), `typed.mistaken` which English nobody writes ("a
+  so nice day"): neither counts as reworded. Before widening them, look at what
+  the model changes in correct sentences: it adds "un", "de" and "la" there too.
+- In a paragraph the model may pass over a whole sentence, about one in 60 of
+  350 letters, and one of 1,600 letters in Spanish lost two thirds.
+  `prompts.skipped` notices four words in a row gone (never a false alarm in
+  4,965 eval outputs), and the paragraph is corrected in smaller parts.
 - `french.as_typed` puts back what was typed right, so each rule in it can also
   undo a good correction. Its first version put back "vous avez finit" and "on a
   manger", and at Formal wrote "nous nous voit". After changing it, try typed
@@ -160,7 +174,8 @@ DMG the way the updater does and publishes it. The in-app updater needs the
   everyday sentences the way people do and lists what comes back different. It
   finds more than the evals do. Of 250 sentences (seed 2), it changes 7 in
   English, 10 in French and 10 in Spanish; of 300 no rule was written with (seed 11),
-  21, 9 and 12 (1.1.6: 25, 21 and 20). After changing `mixups.py`, run
+  21, 8 and 12 (1.1.6: 25, 21 and 20). After changing `others.py`, run
+  `test_others.py` (no model, needs Tatoeba's sentences). After changing `mixups.py`, run
   `test_mixups.py` (no model): 600,000 correct sentences, 31 changed, nearly
   all typos in Tatoeba; 462,909 planted mistakes, 105,642 fixed, 50 wrong.
 - `rare_*.txt` (made by `build_rare_words.py`) holds real words that aren't in
