@@ -240,6 +240,8 @@ def detect(text: str) -> tuple[str | None, float]:
             scores["French"] += 2 / len(words)
     for lang, only in _ONLY.items():
         scores[lang] += min(3 * len(only.findall(text)) / len(words), 1.5)
+    if (m := re.search(r"(?<!\bje )(?<!y )\bvais a (\w+[aeií]r)(?:[mts]e|l[eoa]s?|nos)?\b", text, re.I)) and _bare_freqs("es").get(_norm(m[1]), 0.0) > 3.6:
+        scores["Spanish"] += 1.5  # "vais a venir", not "vais a montpellier"
     if re.search(r"[ñ¿¡]", text):
         scores["Spanish"] += 0.5
     if re.search(r"[çœèêë]", text):
@@ -565,6 +567,8 @@ def negation_changed(src: str, out: str) -> bool:
         return not ({n.lower() for n in s} == {"no"} and re.search(r"\bkn[eo]w", out, re.I))
     # Typed wrong ("nto", "didtn") or not the whole word ("i dun wanna"), it was there all along.
     there = {_norm(w) for w in re.findall(r"[\wÀ-ÿ'’]+", out)}
+    if not re.search(r"\bnos (?:se|me|te|l[aeo]s?|es|hay|\w{2,}o)\b", _norm(src)):  # "nos se que hacer", but "nos da igual"
+        there.add("nos")
     typed = [w for w in (_norm(w) for w in re.findall(r"[\wÀ-ÿ'’]+", src)) if w not in there]  # "nos cobraron" -> "no nos cobraron"
     return not any(sorted(n) == sorted(w) or SequenceMatcher(None, w, n).ratio() >= 0.7
                    for n in (_norm(x.replace("'", "").replace("’", "")) for x in o) for w in typed)
@@ -824,15 +828,18 @@ def _whole_words() -> frozenset[str]:
     return _word_file("whole_fr.txt")
 
 
+# Names the lists don't have, often typed in small letters: "temu" isn't "time", nor "eoin" "even".
+_NAMED = """temu shein canva revolut wordle strava duolingo primark grindr costco lyft hinge discord eoin aoife niamh saoirse cillian roisin oisin tadhg sinead maeve caoimhe ngozi chidi amara
+    mehmet deniz ayse fatma arjun priya aarav ananya divya kavya itzel citlali dayana yuliana olena bogdan kasia jakub matej mateja maelys haruto minji jisoo """
 # Words of today's messages that the lists don't have.
-_TEXTED = {code: frozenset(words.split()) for code, words in {
+_TEXTED = {code: frozenset((_NAMED + words).split()) for code, words in {
     "en": """vibin bussin simping goated venmo zelle tiktok tiktoks facetimed facetiming dming dmed soz bdays wk wks yr yrs pto wfh kpi kpis doordash ubered ubering rizz sus sussy delulu yeet
         yeeted bestie besties situationship doomscrolling ghosted ghosting airdropped chatgpt figma jira trello repo repos deets preggo chillin hangry bougie cringey cringy yikes oof aight
         dud bib lob lobs nth ilk oat jot wry cig gab ewe wok tux jib zag yap tut vim eon fib lox nob hew hic caw fez cur gad hag gob pun sod yip wye dibs
         ight fam hubby wifey doggo pupper kiddo vacay staycation brekkie arvo barbie kno checkin checkins standup signup screenshotted lowkey highkey nite tonite""",
     "es": """varos laburo laburando laburar parcero parcera parce bacano bacana berraco berraca amix pringao currelo currar currando bizum tiktok tiktoks reels iaia yaya yayo glovo wasap wasaps guasap
         chamba chambear chambeando chamaco chamaca morro morra morrito cuate cuates peda majo maja mola molan molaba flipar flipando flipas guay chuches bocata bocatas botellón chiringuito pibe pibes
-        birra birras bondi fiaca quilombo arrecho guagua chimba cole compi compis peque peques porfi churri ofi laia tons nomas""",
+        birra birras bondi fiaca quilombo arrecho guagua chimba cole compi compis peque peques porfi churri ofi laia tons nomas ceno""",
     "fr": """apero apéro aperos apéros coloc colocs colloc venere vénère niquel nickel frerot frérot visio visios calls briefs vinted kiffe kiffer kiffé taffer taf taff relou relous chelou chelous
         meufs keuf keufs teuf teufs daron daronne darons reuf reufs reum zouz poto potos blaze boloss seum cringe crush crushs stalker ghoster ghosté liker spoiler doudou tata tonton papi mamie
         doliprane monop macdo mcdo deliveroo blablacar leboncoin insta snap""",
@@ -961,8 +968,11 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"hubieron(?= (?:(?:much|poc|vari|tant|algun|demasiad|un)[oa]s|problemas|dos|tres|m[aá]s de)\b)", "hubo"),
         (r"han habido(?= (?:(?:much|poc|vari|tant|algun|demasiad|un)[oa]s|problemas|dos|tres|m[aá]s)\b)", "ha habido"),
         (r"hacia(?= (?:(?:much|tant|un|vari)[oa]s |\d+ |dos |tres |como )?(?:a[ñn]os|meses|siglos|semanas|d[ií]as) que\b)", "hacía"),
-        (r"((?:me|nos) )dejo(?= (?:en (?:visto|le[ií]do)|plantad[oa]|tirad[oa])\b)", r"\1dejó"),
-        (r"(lo que (?:me|nos|les?) )paso(?! (?:por|en) )", r"\1pasó"),
+        (r"((?:me|nos|(?:[eé]l|ella|mi (?:ex|novi[oa]|amig[oa])) (?:me|te|le|nos|les|l[oa]s?)) )dejo(?= (?:en (?:visto|le[ií]do)|plantad[oa]s?|tirad[oa]s?)\b)", r"\1dejó"),
+        (r"(lo que (?:me|nos) )paso(?! (?:por (?:el (?:forro|arco)|los? |las? )|(?:todo )?(?:el d[ií]a|la (?:vida|tarde|noche|semana)|las? \w+ |horas)))", r"\1pasó"),
+        (r"(lo que les? )paso(?! (?:por|en) (?:correo|e?-?mail|wh?[au]ts\w*|wsp|privado|interno|mensaje|aqu[ií]|(?:el|un|este) (?:grupo|chat|correo|e?-?mail|mensaje|link|enlace|archivo|documento|pdf))\b)", r"\1pasó"),
+        (r"(lo que te )paso(?= (?:ayer|anoche|antier|anteayer|el otro d[ií]a|la semana pasada|a ti)\b)", r"\1pasó"),
+        (r"((?:ayer|anoche|antier|anteayer) (?:me|te|les?) )(toc|falt)o\b", r"\1\2ó"),
         (r"((?:que|pero|y|si|porque|pq|cuando|como) )el(?= no (?:(?:me|te|se|lo|la|le|les|nos) )?(?:tiene|quiere|puede|sabe|viene|va|est[aá]|es|era|fue|hizo|dijo|contesta|entiende|cree|hace|dice|vino|quiso|pudo|come|bebe|sale|trabaja)\b)", r"\1él"),
         (r"(no (?:me )?(?:entiendo|entend[ií]|imagino|imaginas) )que(?= (?:(?:me|te|le|les|nos|se) )?(?:pasa|pas[oó]|hace|haces|hacer|quiere|quieres|decir)\b)", r"\1qué"),
         (r"((?:entiendo|entend[ií]|imagino|imaginas) )que(?= (?:(?:me|te|le|les|nos|se) )?(?:pasa|pas[oó]|haces?|hacer|decir|quieres?(?: (?:decir|hacer))?)\s*(?:$|[.,;!?]))", r"\1qué"),
@@ -1042,7 +1052,7 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"yavait", "y avait"), (r"yaura", "y aura"),
         (r"ya(?= (?:plus|pas|rien|trop|une?|des|du|de|quoi|personne|moyen|encore|toujours|que|jamais|beaucoup|d[ée]j[àa]|vraiment|tellement|deux|\d)\b| quelqu)", "y a"),
         (r"j['’]?aimerai(?= (?:bien|trop|tellement|juste|savoir|que|avoir|aller|[êe]tre|faire|pouvoir|vous|te|\w+(?:er|ir|re)\b)| qu['’])",
-         lambda m: m[0] if re.search(r"\b(?:quand|lorsque|d[eè]s que)\b", m.string, re.I) else "j'aimerais"),  # "quand tu viendras, j'aimerai ..."
+         lambda m: m[0] if re.search(r"\b(?:quand|lorsque|d[eè]s que)\b", m.string[: m.start()], re.I) else "j'aimerais"),  # "quand tu viendras, j'aimerai ..."
         (r"((?:(?:j['’]?|t['’]|n['’])?(?:ai|as|avais|avait)|a|avons|avez|ont) (?:trop |tellement |vraiment |tr[eè]s |pas )?)hate", r"\1hâte"),
         (r"a l['’]?aise|à laise", "à l'aise"),
         (r"(t['’]?es|tu es|vous [êe]tes|il est|elle est|ils sont|on est) ou(?= (?:je|la\s*(?:$|[.,!?])|l[àa]|exactement|stp|pr[ée]cis[ée]ment|bordel|putain|mec|frr|bro)\b)", r"\1 où"),

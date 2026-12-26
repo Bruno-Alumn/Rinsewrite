@@ -253,6 +253,8 @@ class Languages(unittest.TestCase):
         self.assertEqual(others.join(["que tal? ", "we went home"], ["Qué tal?", "We went home."]), "Qué tal? We went home.")
         self.assertEqual(others.join(['he said "', 'no quiero pagar mas" ', "and left"], ['He said "', 'No quiero pagar más".', "And left."]), 'He said "no quiero pagar más" and left.')
         self.assertEqual(others.join(["pan y huevos... ", "and dont forget the food"], ["Pan y huevos...", "Don't forget the food."]), "Pan y huevos... and don't forget the food.")
+        self.assertEqual(others.join(["mi hermana ", "is gonna be late"], ["Mi hermana.", "He's gonna be late."]), "Mi hermana is gonna be late.")
+        self.assertEqual(others.join(["la cosa ", "is that's not mine"], ["La cosa.", "That's not mine."]), "La cosa is that's not mine.")
 
     def test_a_message_is_never_cut_inside_a_link(self):
         for text, want in [("llamame al 612345678 or send me an email to ana@acme.com cuando puedas", "ana@acme.com"), ("mira https://a.com/this-is-the-best-post/la-casa que te parece", "https://a.com/this-is-the-best-post/la-casa"),
@@ -427,11 +429,15 @@ class Drift(unittest.TestCase):
         for lang, src, want in [
             ("French", "j'ai remercie ton pere", "j'ai remercié ton père"), ("French", "il a apprecie le repas", "il a apprécié le repas"),
             ("French", "j'ai envie des frites", None), ("French", "j'ai perdue mon sac", "j'ai perdu mon sac"),
-            ("French", "quand tu viendras j'aimerai te montrer la ville", None), ("French", "j'aimerai te montrer la ville", "j'aimerais te montrer la ville"), ("French", "je m'on fous", "je m'en fous"),
+            ("French", "quand tu viendras j'aimerai te montrer la ville", None), ("French", "j'aimerai te montrer la ville", "j'aimerais te montrer la ville"), ("French", "j'aimerai savoir quand tu rentres", "j'aimerais savoir quand tu rentres"), ("French", "je m'on fous", "je m'en fous"),
             ("Spanish", "entiendo que quieres irte", None), ("Spanish", "no entiendo que pasa", "no entiendo qué pasa"),
             ("Spanish", "cuando estoy nerviosa me toco el pelo", None), ("Spanish", "me toco pagar otra vez", "me tocó pagar otra vez"),
             ("Spanish", "siempre lo dejo en visto", None), ("Spanish", "me dejo en visto", "me dejó en visto"),
             ("Spanish", "revisa lo que te paso por correo", None), ("Spanish", "no sabes lo que me paso ayer", "no sabes lo que me pasó ayer"),
+            ("Spanish", "no sabes lo que me paso en el trabajo", "no sabes lo que me pasó en el trabajo"), ("Spanish", "lo que me paso el dia haciendo", "lo que me paso el día haciendo"), ("Spanish", "lo que me paso por el forro", None),
+            ("Spanish", "lo que te paso ayer fue horrible", "lo que te pasó ayer fue horrible"), ("Spanish", "lo que le paso por correo", None), ("Spanish", "lo que le paso en el pie", "lo que le pasó en el pie"),
+            ("Spanish", "ella lo dejo en visto", "ella lo dejó en visto"), ("Spanish", "me falto el respeto", "me faltó el respeto"), ("Spanish", "le falto el respeto", None), ("Spanish", "me falto comprar leche", "me faltó comprar leche"),
+            ("Spanish", "esta vez te toco a ti", "esta vez te tocó a ti"), ("Spanish", "ayer me toco el turno de noche", "ayer me tocó el turno de noche"),
             ("Spanish", "no te falto al respeto", None), ("Spanish", "creo que tarde o temprano va a pasar", None), ("Spanish", "ya deje de molestar", None),
             ("Spanish", "creo que deje la estufa prendida", "creo que dejé la estufa prendida"), ("Spanish", "me pille un resfriado", "me pillé un resfriado"),
             ("Spanish", "pon estas aqui y las otras alla", "pon estas aquí y las otras allá"), ("Spanish", "ya estas aqui", "ya estás aquí"),
@@ -454,13 +460,27 @@ class Drift(unittest.TestCase):
             ("es", "nos apasiona la mecanica", "No me apasiona la mecánica.", True), ("es", "mas tarde", "Máscara tarde.", True), ("es", "a que hora cenas", "A qué hora cen?", True),
             ("en", "she go to school", "She goes to school.", False), ("en", "i going home", "I am going home.", False), ("en", "they was late", "They were late.", False),
             ("fr", "tu a raison", "Tu as raison.", False), ("fr", "ça va", "Ça va ?", False),
+            ("en", "he no like coffee", "He doesn't like coffee.", False), ("en", "i want that he stops", "I want him to stop.", False), ("en", "i did a mistake", "I made a mistake.", False),
+            ("en", "i enjoy to swim", "I enjoy swimming.", False), ("en", "it didnt happened", "It didn't happen.", False), ("en", "he didnt stopped", "He didn't stop.", False),
+            ("es", "depende en el tiempo", "Depende del tiempo.", False), ("es", "nos da igual", "Nos me igual.", True), ("es", "hoy ceno contigo", "Hoy cen contigo.", True),
+            ("fr", "je pense de toi", "Je pense à toi.", False), ("fr", "on y est", "On et je.", True), ("en", "i like the red one", "I like the blue one.", True),
+            ("en", "my back hurts form sitting", "My back hurts from sitting.", False), ("en", "running late traffic is awful", "Running late in traffic is awful.", True), ("en", "i am waiting you", "I am waiting for you.", False), ("en", "i need 2 pay u", "I need to pay you.", False),
+            ("es", "tengo dentista", "Tengo el dentista.", True), ("fr", "bonne nuit mon coeur", "Bonne nuit à mon cœur.", True),
         ]:
             self.assertEqual(typed.reworded(src, out, code) > 0, changed, out)
         self.assertEqual(typed.as_typed("a que hora cenas", "A qué hora cen?", "Spanish", 2, 1), "A qué hora cenas?")
         self.assertEqual(typed.as_typed("pan de muerto and flores", "Pan de muerto y flores.", "Spanish", 2, 0), "Pan de muerto and flores.")
 
+    def test_names_in_small_letters(self):
+        for lang in ("English", "Spanish", "French"):
+            for name in ("temu", "shein", "eoin", "priya"):
+                self.assertEqual(prompts.typo_hints(name, lang), [], name)
+
     def test_capitals(self):
         self.assertEqual(keep.unshout("USA VS IRAN AT `a1`"), "USA vs iran at `a1`")
+        for lang, src, want in [("French", "ON A PAS EU LE TEMPS", "on a pas eu le temps"), ("English", "THE EU", "the EU"), ("English", "BUSY ATM", "busy atm"), ("English", "WHERE IS THE ATM", "where is the ATM"),
+                                ("Spanish", "YO IVA A IR", "yo iva a ir"), ("Spanish", "CON EL IVA", "con el IVA"), ("Spanish", "QUIEN USA ESTO EN USA", "quien usa esto en USA"), ("French", "IL USA", "il usa")]:
+            self.assertEqual(keep.unshout(src, lang), want)
         self.assertTrue(keep.shouted("CALL ME WHEN YOU GET HOME"))
         self.assertFalse(keep.shouted("SELECT NAME FROM USERS WHERE ID = 5"))
         self.assertEqual(list(keep.mask("the password is casa2024")[1].values()), ["casa2024"])
@@ -610,6 +630,8 @@ class Drift(unittest.TestCase):
 
     def test_who_did_it_must_stay(self):
         self.assertTrue(prompts.negation_changed("nos cobraron de más", "No nos cobraron más."))
+        self.assertTrue(prompts.negation_changed("nos da igual", "No me importa."))
+        self.assertFalse(prompts.negation_changed("nos se que hacer", "No sé qué hacer."))
         self.assertTrue(prompts.negation_changed("me dijo que descansara", "Me dijo que deje de descansar."))
         self.assertFalse(prompts.negation_changed("para ya de gritar", "Deja de gritar ya."))
         self.assertEqual(prompts.small_dropped("on a croisé ton oncle", "On un croisé de ton oncle.", "French"), ["a"])
@@ -677,6 +699,8 @@ class Drift(unittest.TestCase):
             ("ya te dije", "Ya te lo dije.", "Ya te dije."),
             ("me lo dijo ayer", "Me lo dijo ayer.", None),
             ("te las traigo luego", "Te las traigo luego.", None),
+            ("no me dijo nada me lo dijo ella", "No me dijo nada, me lo dijo ella.", None),
+            ("ella lo dejo en visto", "Ella lo lo dejó en visto.", "Ella lo dejó en visto."),
         ]:
             self.assertEqual(verbs.it_as_typed(src, out, "Spanish"), want or out)
 
@@ -857,7 +881,7 @@ class Drift(unittest.TestCase):
         for text, want in [("on va au resto samdi, tu vien?", "French"), ("on part a quwelle heure", "French"),
                            ("me voy al cine con tu hermano", "Spanish"), ("we go to the resto on sunday", "English"),
                            ("j'adore dormir", "French"), ("jadore ca", "French"), ("tu es bavard", "French"), ("jadmire ta perseverance", "French"),
-                           ("no me acuses", "Spanish"), ("ntp", "Spanish"), ("voy a dormir", "Spanish"), ("d'you mind", "English")]:
+                           ("no me acuses", "Spanish"), ("ntp", "Spanish"), ("voy a dormir", "Spanish"), ("vais a venir", "Spanish"), ("vais a montpellier demain", "French"), ("d'you mind", "English")]:
             self.assertEqual(prompts.detect_lang(text), want, text)
 
     def test_who_is_speaking(self):

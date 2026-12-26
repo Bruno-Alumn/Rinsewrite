@@ -189,14 +189,19 @@ def going_as_typed(src: str, out: str, lang: str | None) -> str:
 
 
 _IT = re.compile(r"(?<!\w)((?:me|te|se|nos|os) )(l[oa]s? )(\w+)", re.I)
+_TWICE = re.compile(r"(?<!\w)(me|te|se|nos|l[aeo]s?) \1(?!\w)", re.I)
 
 
 def it_as_typed(src: str, out: str, lang: str | None) -> str:
-    """out without a "lo" nobody typed: "me tiene harta" -> "Me lo tiene harta"."""
+    """out without a "lo" nobody typed: "me tiene harta" -> "Me lo tiene harta", "ella lo dejo" -> "Ella lo lo dejó"."""
     if lang != "Spanish":
         return out
     typed = f" {' '.join(prompts._norm(w) for w in _WORD.findall(src))} "
-    return _IT.sub(lambda m: m[1] + m[3] if f" {prompts._norm(m[1])}{prompts._norm(m[3])} " in typed else m[0], out)
+    def was(words: str) -> bool:
+        return f" {prompts._norm(words)} " in typed
+
+    out = _TWICE.sub(lambda m: m[0] if was(m[0]) else m[1], out)
+    return _IT.sub(lambda m: m[1] + m[3] if was(m[1] + m[3]) and not was(m[0]) else m[0], out)
 
 
 def as_typed(src: str, out: str, lang: str | None, formal: bool = False) -> str:
@@ -254,7 +259,7 @@ _CLITIC = r"(?:me|te|se|le|les|lo|la|los|las|nos)"
 _PARTICIPLE = r"(?:\w{2,}[ai]do|hecho|dicho|visto|puesto|escrito|abierto|roto|muerto|vuelto|sido|ido)"
 _HAVE = re.compile(rf"\b((?:ya|no|nunca|siempre|todav[ií]a|aun|a[uú]n|q|que|[eé]l|ella|yo|usted|{_CLITIC})) (a|e|as|an) (?={_PARTICIPLE}\b)", re.I)
 _SLIPPED = re.compile(r"\b(se (?:me|te|le|nos|les)) (\w{2,}o)\b", re.I)  # "se me olvido": it can only be the past
-_THEY_DID = re.compile(r"\b(nos|se|(?:me|te|les?)(?= (?:llego|encanto|costo|toco(?= \w+[aei]r\b)|falto(?= (?:el|la|un|una|uno|dos)\b(?! respeto))|gusto(?= (?:el|la|los|las|tus?|mis?|sus?|que|mucho (?:el|la|tu)))\b)\b)) (\w{2,}o)\b", re.I)  # "nos mando", "se alargo", "te llego": not "I"
+_THEY_DID = re.compile(r"\b(nos|se|(?:me|te|les?)(?= (?:llego|encanto|costo|toco(?= (?:\w+[aei]r|a (?:m[ií]|ti|usted|[eé]l|ella|nosotr[oa]s)(?! mism))\b)|falto(?= (?:el|la|un|una|uno|dos|\w+[aei]r)\b(?! respeto))|(?<=me )falto(?= (?:el|al) respeto)|gusto(?= (?:el|la|los|las|tus?|mis?|sus?|que|mucho (?:el|la|tu)))\b)\b)) (\w{2,}o)\b", re.I)  # "nos mando", "se alargo", "te llego": not "I"
 _I_DID = re.compile(r"((?:^|[.!?]\s+)(?:(?:ya|ayer|anoche|hoy|casi|tambi[eé]n|nunca) )*(?:me|te|les?|(?:se|te|me) l[oa]s?)) (\w{3,}e)\b(?! (?:o no|lo que|quien)\b)", re.I)  # "me quede dormido"
 _I_SAY_I_DID = re.compile(  # "creo que deje la estufa prendida", "ya llegue"; not "no creo que deje"
     r"((?:(?<!\bno )\b(?:creo|juro|s[eé]|menos mal)|(?:^|[.,!?]\s+|\b(?:pero|y) )es) que (?:ya |no |casi )*(?:(?:me|te|les?|l[oa]s?|se l[oa]s?) )?|(?:^|[.,!?]\s+|\b(?:pero|y|porque) )(?:ya|ayer|anoche) (?:(?:me|te|les?|l[oa]s?|se l[oa]s?) )?)"

@@ -263,16 +263,18 @@ class Engine:
 
     def _correct_masked(self, masked: str, level: int, lang: str | None, prose: str, item: bool = False) -> dict:
         """Correct a line, or a part of one, that has stand-ins for its links."""
-        shouted = keep.shouted(masked) and keep.shouted(prose)
-        if shouted:  # the model reads "CALL ME WEHN U GET HOEM" worse than "call me wehn u get hoem"
-            masked = keep.unshout(masked)
         grammar, humanize = prompts.split_mode(level)
+        shouted = keep.shouted(masked)
+        # Standard and up correct capitals, but not one line's of a text in small letters: a heading.
+        in_capitals = shouted and (grammar < 2 or not keep.shouted(prose))
+        if shouted:  # the model reads "CALL ME WEHN U GET HOEM" worse than "call me wehn u get hoem"
+            masked = keep.unshout(masked, lang)
         masked = as_is = minimal.unslip(masked, lang)
         masked, short = shorthand.write_out(masked, prompts._CODES.get(lang or "", ""))
         if grammar == 0 and lang in prompts._CODES and (humanize == 0 or minimal.is_typed(prose, lang)):
             r = self._correct_one(masked, 0, lang)
             out = minimal.as_written(as_is, r.pop("raw"), lang)
-            r["text"] = keep.shout(out) if shouted else out
+            r["text"] = keep.shout(out) if in_capitals else out
             return r
         r = self._correct_safe(masked, level, lang)
         # A garbled word may come back without its accent: "etsas" -> "estas".
@@ -281,9 +283,9 @@ class Engine:
             out = prompts.humanize_post(out, lang, prose)
         out = keep.restore_emoji(out, masked)
         out = shorthand.put_back(out, short, grammar)
-        if item:
+        if item or in_capitals:
             out = keep.tidy_item(out, masked)
-        if shouted and grammar < 2:  # Standard and up correct capitals
+        if in_capitals:
             out = keep.shout(out)
         r["text"] = out
         return r

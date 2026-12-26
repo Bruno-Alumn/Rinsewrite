@@ -32,11 +32,15 @@ More typos fixed, less of the rest touched
 - Short messages keep their words: "nos apasiona" could turn into "no me
   apasiona", "mas tarde" into "máscara tarde", "a que hora cenas" into "a qué
   hora cen".
+- "vais a venir" is read as Spanish, not French.
+- Names in small letters stay names: "temu" could turn into "time", "eoin" into
+  "even".
 - "oat milk" no longer turns into "out milk", nor "me tiene harta" into "me lo
   tiene harta".
 - A number you typed no longer goes missing, and at Casual neither does a word
   that matters.
 - Messages in capitals are corrected as well as others, and "USA" stays "USA".
+  A line in capitals above others keeps its capitals.
 
 Copying and pasting
 

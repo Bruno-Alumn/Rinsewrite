@@ -174,25 +174,44 @@ _SAYS = {code: {w: says.split() for w, says in (pair.split("=") for pair in pair
     "es": "and=y e|the=el la los las|but=pero|with=con|my=mi mis|your=tu tus su|of=de|for=para por|is=es esta",
     "fr": "and=et|the=le la les l|but=mais|with=avec|my=mon ma mes|your=ton ta tes votre|of=de du|for=pour|is=est",
 }.items()}
-_ADDED = set("a an the is are am was were to do does have has".split())  # what grammar may be missing in English
+# Small words that grammar adds, drops and swaps: "he no like" -> "he doesn't like", "did a mistake" -> "made".
+_GRAMMAR = {code: frozenset(words.split()) for code, words in {
+    "en": """a an the is are am was were be been being to do does did done have has had make made no not dont doesnt didnt isnt arent wasnt werent
+        of in on at for from about with that it its would will""",
+    "es": "a al de del en el la los las",
+    "fr": "a au aux de du des le la les l d est ai as",
+}.items()}
+_MISSING = {"en": frozenset("a an the is are am was were to do does did have has not dont doesnt didnt for".split()), "es": frozenset(), "fr": frozenset()}  # those that people leave out
+_SAME_EN = {"im": "i", "hes": "he", "shes": "she", "youre": "you", "theyre": "they", "me": "i", "him": "he", "us": "we", "them": "they", "2": "to", "4": "for", "u": "you", "r": "are", "ur": "your"}  # "i want that he stops" -> "I want him to stop"
 
 
 def _cut(x: str, y: str, code: str) -> bool:
-    """y is what's left of the more common x: "cenas" -> "cen", not "buenos" -> "buen"."""
+    """y is what's left of the more common x: "cenas" -> "cen", not "buenos" -> "buen", nor "didn't stopped" -> "didn't stop"."""
     freq = prompts._bare_freqs(code)
-    return x.startswith(y) and len(x) - len(y) > 1 and freq.get(y, 0.0) < freq.get(x, 0.0)
+    return (x.startswith(y) and (len(x) - len(y) > 1 or code == "es" and bool(verbs.infinitives(x)) and not verbs.infinitives(y)) and freq.get(y, 0.0) < freq.get(x, 0.0)
+            and not (code == "en" and re.fullmatch(f"{y[-1:]}?(?:ed|ing|es)", x[len(y) :])))
 
 
 def reworded(src: str, out: str, code: str) -> int:
-    """How many words out has added, dropped or changed for others, not only for other forms of the same."""
-    a, b = ([w.replace("'", "") for w in re.findall(r"[\w']+", prompts._norm(t.replace("’", "'")))] for t in (src, out))
-    if code == "en" and len(b) > len(a):
-        b = [w for w in b if w in a or w not in _ADDED]
+    """How many words out has added, dropped or changed for others, not only for other forms of the same.
+    Grammar's small words don't count: a second try without them is one without the correction.
+    Unless they are new, where few people leave one out: "tengo dentista" -> "Tengo el dentista"."""
+    word = r"\w+" if code == "fr" else r"[\w']+"  # "l'offrir" is two words
+    a, b = ([(re.sub(r"'(?:m|s|re|ve|ll|d)$", "", w) if code == "en" else w).replace("'", "") for w in re.findall(word, prompts._norm(t.replace("’", "'")))] for t in (src, out))
+    if code == "en":
+        a, b = ([_SAME_EN.get(w, w) for w in t] for t in (a, b))
+    small, new = _GRAMMAR[code], 0
+    for op, i, i2, j, j2 in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if op == "insert":
+            new += sum(w in small - _MISSING[code] and b.count(w) > a.count(w) for w in b[j:j2])
+        elif op == "replace" and i2 - i == j2 - j:  # "form" -> "from"
+            a[i:i2] = [y if len(x) > 3 and y in small and _related(x, y, code) else x for x, y in zip(a[i:i2], b[j:j2])]
+    a, b = ([w for w in t if w not in small] for t in (a, b))
     if "".join(a) == "".join(b):
-        return 0
+        return new
     if len(a) != len(b):
-        return sum(max(i2 - i, j2 - j) for op, i, i2, j, j2 in SequenceMatcher(None, a, b, autojunk=False).get_opcodes() if op != "equal")
-    return sum(x != y and max(len(x), len(y)) > 3 and {x, y} != {"was", "were"} and (_cut(x, y, code) or not _related(x, y, code)) for x, y in zip(a, b))
+        return new + sum(max(i2 - i, j2 - j) for op, i, i2, j, j2 in SequenceMatcher(None, a, b, autojunk=False).get_opcodes() if op != "equal")
+    return new + sum(x != y and (_cut(x, y, code) or not _related(x, y, code) if max(len(x), len(y)) > 3 else code != "en" and not set(x) & set(y)) for x, y in zip(a, b))
 
 
 def _same_place(a: str, b: str) -> bool:

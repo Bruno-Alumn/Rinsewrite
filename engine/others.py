@@ -156,9 +156,9 @@ def parts(text: str, main: str | None) -> list[tuple[str, str | None]]:
     for i, (before, w) in enumerate(zip(typed, typed[1:]), 1):
         if w == "las" and before != "a" and (fits[i - 1][2] >= fits[i - 1][1] - 0.5 or "tu" in typed[i + 1 : i + 2]):  # "tu l'as vu" or "te las doy"
             fits[i][2] = fits[i][1]
-    if main == "Spanish":  # "le envie una foto", "me case", "si me vais a venir": Spanish verbs, though other languages have them
-        for i, w in enumerate(typed[1:], 1):
-            if typed[i - 1] in ("me", "te", "le", "les", "os", "nos", "lo", "la", "se") and verbs.infinitives(plain(w)):
+    if main == "Spanish":  # "le envie una foto", "me case", "vais a venir": Spanish verbs, though other languages have them
+        for i, w in enumerate(typed):
+            if w == "vais" and typed[i + 1 : i + 2] == ["a"] and not (i and typed[i - 1] in ("je", "y", "j'y", "m'y")) or i and typed[i - 1] in ("me", "te", "le", "les", "os", "nos", "lo", "la", "se") and verbs.infinitives(plain(w)):
                 fits[i][1] = max(fits[i])
     # A capital inside a sentence is a name, in any language.
     for i, m in enumerate(words):
@@ -214,6 +214,8 @@ def line_language(line: str, main: str | None) -> str | None:
 
 _AND = re.compile(r"(?:and|but|so|or|is|was|are|y|e|o|pero|es|et|mais|ou|est)\b(?!['’])", re.I)
 
+_WHO_IS = re.compile(r"(?:i|you|he|she|it|we|they|that|there)['’](?:m|s|re)\b", re.I)
+
 
 def join(typed: list[str], out: list[str]) -> str:
     """The corrected parts of a line in one again. The model writes each as a sentence of its own, so
@@ -225,6 +227,8 @@ def join(typed: list[str], out: list[str]) -> str:
         end = re.search(r"[^\w`]*$", was)[0]  # `: a stand-in ends in one
         if i + 1 < len(typed) and not re.search(r"[.!?…]", end):
             now = (re.sub(r"[^\w`]*$", "", now) or now) + end if re.search(r"[\w`]", was) else was
+        if i and (m := re.match(r"(?:is|are)\b", was, re.I)) and (who := _WHO_IS.match(now)) and who[0].lower() not in was.lower():
+            now = m[0] + now[who.end() :]  # "mi hermana | is gonna be late" -> "He's gonna be late"
         if i and (m := _AND.match(was)) and plain(m[0]) not in map(plain, _WORD.findall(now)[:2]):
             now = m[0] + " " + (now if re.match(r"I\b", now) else now[:1].lower() + now[1:])
         goes_on = i and not re.search(r"[.!?…\n][\s\"'”’»)]*$", text)
