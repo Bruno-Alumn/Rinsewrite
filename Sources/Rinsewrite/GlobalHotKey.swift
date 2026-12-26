@@ -11,8 +11,9 @@ final class GlobalHotKey {
     private let action: () -> Void
     private let id: UInt32
 
-    /// nil if macOS refuses the combination: another app owns it. macOS only
-    /// says so when both ask to be the only one; otherwise both get the key.
+    /// nil if macOS refuses the combination: another app asked to be the only
+    /// one with it, as this does. An app that didn't ask stops getting the key
+    /// while Rinsewrite runs; without asking, both would act on it.
     init?(_ shortcut: Shortcut, id: UInt32 = 1, action: @escaping () -> Void) {
         self.action = action
         self.id = id

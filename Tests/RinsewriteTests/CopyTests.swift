@@ -100,6 +100,33 @@ final class CopyTests: XCTestCase {
         XCTAssertEqual(copied(), .text("// a comment"))
     }
 
+    /// Without a selection, code editors copy the line the cursor is in.
+    func testTheLineACodeEditorCopiesIsNotASelection() {
+        TextReplacer.frontID = { "com.jetbrains.pycharm" }
+        answer = { _ in self.write("teh line\n") }
+        XCTAssertEqual(copied(), .selectFirst)
+        XCTAssertEqual(copied(wholeField: false), .nothing)
+        answer = { _ in self.write("teh line\nand another\n") }
+        XCTAssertEqual(copied(), .text("teh line\nand another\n"))
+        // VS Code says which it is; so do the many editors built on it.
+        TextReplacer.frontID = { "dev.some.editor" }
+        for isUnselected in [true, false] {
+            answer = { _ in
+                self.write("teh line\n")
+                let says = #"  vscode-editor-data {"version":1,"isFromEmptySelection":\#(isUnselected),"mode":"markdown"}"#
+                self.pasteboard.setData(says.data(using: .utf16LittleEndian)!, forType: .init("org.chromium.web-custom-data"))
+            }
+            XCTAssertEqual(copied(), isUnselected ? .selectFirst : .text("teh line\n"))
+        }
+        XCTAssertFalse(pressed.contains("a"))
+    }
+
+    func testSelectedSpacesAreNotAnEmptyField() {
+        answer = { _ in self.write("  ") }
+        XCTAssertEqual(copied(), .nothing)
+        XCTAssertEqual(pressed, "c")
+    }
+
     func testASlowAppGetsLongerToPaste() {
         answer = { _ in self.write("quick") }
         _ = copied()
@@ -115,10 +142,10 @@ final class CopyTests: XCTestCase {
     }
 
     func testTerminals() {
-        for text in ["ls\nnotes.txt\nana@mac ~ % ", "ana@mac Projects % git status", "make test\n❯ ", "root@server:/etc# cat hosts", "[ana@server etc]$ ls", "➜  site git:(main)"] {
+        for text in ["ls\nnotes.txt\nana@mac ~ % ", "ana@mac Projects % git status", "make test\n❯ ", "root@server:/etc# cat hosts", "[ana@server etc]$ ls", "➜  site git:(main)", "➜  ~ ls", "ana@mac.local ~/Projects % ls"] {
             XCTAssertTrue(TextReplacer.isFromTerminal(text), text)
         }
-        for text in ["can you send it to ana@example.com", "mail me: ana@example.com 50% off", "ana@example.com 50% off", "50 % of them", "see you\n\n", "", "> quoted", "ana@example.com said 100% yes"] {
+        for text in ["can you send it to ana@example.com", "mail me: ana@example.com 50% off", "ana@example.com 50% off", "50 % of them", "see you\n\n", "", "> quoted", "ana@example.com said 100% yes", "➜ call mum\n➜ buy milk", "❯ first point", "ana@example.com 50 % off"] {
             XCTAssertFalse(TextReplacer.isFromTerminal(text), text)
         }
         TextReplacer.frontID = { "com.apple.Terminal" }

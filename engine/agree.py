@@ -54,6 +54,11 @@ _SETTLED = [(re.compile(rf"(?<![\w'’-]){a}(?![\w'’-])", re.I), b) for a, b i
     (r"((?<!qu['’])(?<!que )(?:j['’]ai|t['’]as|tu as|il a|elle a|on a|nous avons|vous avez|ils ont|elles ont) (?:(?:pas|bien|d[ée]j[àa]|encore|trop|m[êe]me|enfin|juste) )*\w{2,}(?:é|[^aeiouqg]u|[^aeiou]i))(?:es?|(?<=é)s)"
      r"(?= (?:mon|ma|mes|ton|ta|tes|un|une|le|la|les|des|du|notre|nos|votre|vos)\b(?! (?:mois|jour|semaine|soir|matin|ann[ée]e|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)))", r"\1"),
     (r"nous somme", "nous sommes"),
+    (r"((?:il|elle|on|qui|[cç]a) )([mt])a(?= (?:pas|plus|jamais|rien|m[êe]me pas|d[ée]j[àa]|encore|trop|bien|tout|vraiment|juste) (?:\w{2,}(?:é|er|u|is|it)|dit|fait|mis|pris|vu)\b)", r"\1\2'a"),
+    (r"((?:les|mes|tes|ses|nos|vos|leurs|ces|ils|elles)(?: \w+[sx])? )on (?=(\w{3,}er)\b(?! \w+er\b))(?:\2)", lambda m: f"{m[1]}ont {_done(m[2])}"),
+    (r"(elles sont (?:(?:pas|d[ée]j[àa]|toutes|enfin|bien) )?)(parti|venu|arriv[ée]|all[ée]|rest[ée]|tomb[ée]|sorti|rentr[ée]|pass[ée]|mont[ée]|descendu|revenu|devenu|n[ée])", lambda m: f"{m[1]}{re.sub('e$', 'é', m[2])}es"),
+    (r"(ils sont (?:(?:pas|d[ée]j[àa]|tous|enfin|bien) )?)(parti|venu|arriv[ée]|all[ée]|rest[ée]|tomb[ée]|sorti|rentr[ée]|pass[ée]|mont[ée]|descendu|revenu|devenu|n[ée])", lambda m: f"{m[1]}{re.sub('e$', 'é', m[2])}s"),
+    (r"(elle est (?:(?:pas|d[ée]j[àa]|enfin|bien) )?)(parti|venu|sorti|descendu|revenu|devenu)", r"\1\2e"),
     (r"((?:dis|dit|disait|pense|penses|pensait|crois|croit|croyait|esp[eè]re|parce|faut|faudrait|veut|veux|voudrais|trouve|para[iî]t|s[uû]re?|jure|peur|alors|pour|avant) )quelle"
      r"(?= (?:est|[ée]tait|sera|a|va|avait|veut|peut|doit|fait|vient|vienne|soit|ait|aille|fasse|puisse|ne|n['’]\w+|m['’]\w+|t['’]\w+|me|te|se|s['’]\w+|viendrai?t?)\b(?! (?:l['’]|(?:la|le|les|ma|mon|ta|ton|sa|son|votre|notre|cette|cet|ce|tu|vous)\b)))", r"\1qu'elle"),
     (r"(^|(?<=[,.!?] )|(?:et|pk|pourquoi|quand|mais|que|si|comme|vu que|puisque) )ta(?= (?:pas |bien |d[ée]j[àa] )?(?:manger|dormir?|parler|trouver|acheter|regarder|appeler|oublier|gagner|payer|jouer|essayer|envoyer|demander|passer|commencer|penser|laisser|rater)\b)", r"\1t'as"),

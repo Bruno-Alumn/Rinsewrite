@@ -122,6 +122,7 @@ def _was_wrong(x: str, y: str, i: int, j: int, src: list[str], out: list[str], s
 
 _WHOM = {"me", "te", "nos", "os", "le", "les"}
 _WHAT = {"lo", "la", "los", "las"}
+_GOING = {"voy", "vas", "va", "vamos", "vais", "van"}
 
 
 def whom_as_typed(src: str, out: str, lang: str | None, formal: bool = False) -> str:
@@ -131,6 +132,9 @@ def whom_as_typed(src: str, out: str, lang: str | None, formal: bool = False) ->
         return out
     typed, words = _WORD.findall(src), list(_WORD.finditer(out))
     xs, ys = [prompts._norm(w) for w in typed], [prompts._norm(m[0]) for m in words]
+    for i, x in enumerate(xs[:-1]):  # "me encnata" -> "te encantó"
+        if x in _WHOM and len(xs[i + 1]) > 4 and not infinitives(xs[i + 1]) and xs[i + 1] not in ys:
+            xs[i + 1] = next((prompts._norm(c) for c in prompts._word_cands(xs[i + 1], "es") if infinitives(c)), xs[i + 1])
     back: list[tuple[re.Match, str]] = []
     used: set[int] = set()
 
@@ -162,6 +166,25 @@ def whom_as_typed(src: str, out: str, lang: str | None, formal: bool = False) ->
                 back.append((words[k], typed[k]))
     for m, x in sorted(back, key=lambda t: -t[0].start()):
         out = out[: m.start()] + (x[:1].upper() + x[1:] if m[0][:1].isupper() else x) + out[m.end() :]
+    if "se" not in xs and (m := re.search(r"\b(s)e (me|te|le|nos|les) (?=\w)", out, re.I)) and m[2] in xs:  # "me han cobrado" -> "Se me han cobrado"
+        out = out[: m.start()] + (m[2].capitalize() if m[1] == "S" else m[2]) + out[m.end(2) :]
+    if "al" not in xs and xs.count("el") > ys.count("el"):  # "viajo el domigno" -> "viajo al domingo"
+        out = re.sub(r"\bal (?=(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)\b)", "el ", out, count=1)
+    return out
+
+
+def going_as_typed(src: str, out: str, lang: str | None) -> str:
+    """out with the "voy a" it lost: "no se si voy a poder ir" -> "No sé si poder ir"."""
+    if lang != "Spanish":
+        return out
+    typed, words = _WORD.findall(src), list(_WORD.finditer(out))
+    xs, ys = [prompts._norm(w) for w in typed], [prompts._norm(m[0]) for m in words]
+    for i in range(len(xs) - 2):
+        if xs[i] in _GOING and xs[i + 1] == "a" and re.search("[aei]r(?:me|te|se|l[aeo]s?|nos)?$", xs[i + 2]) and xs[i + 2] in ys and not _GOING & set(ys):
+            k = ys.index(xs[i + 2])
+            who = typed[i - 1] + " " if i and xs[i - 1] in _WHOM | _WHAT | {"se"} and xs[i - 1] not in ys else ""
+            new = f"{who}{typed[i]} a {words[k][0].lower()}"
+            return out[: words[k].start()] + (new if words[k][0][0].islower() else new[0].upper() + new[1:]) + out[words[k].end() :]
     return out
 
 
@@ -248,6 +271,8 @@ _IT_DID = re.compile(  # "la vecina me regalo unos tomates", "el cartero dejo un
 _IT_IS = re.compile(  # "la sopa esta sosa", not "mi hermana esta noche"
     rf"({_START}(?:el|la|mi|tu|su) {_NOT_WHO}\w{{3,}} (?:de \w{{3,}} )?(?:(?:ya|no|nunca|tambi[eé]n) )*)esta "
     r"(en|muy|bien|mal|aqu[ií]|ah[ií]|all[ií]|lej\w+|cerca|(?!(?:ma[ñn]ana|noche|tarde|semana|temporada|casa|cosa)\b)\w{3,}[ao])(?!\w)", re.I)
+_WHAT_THEY_DID = re.compile(r"\b((?:que|cuando|como|donde|qué|cuándo|cómo|dónde) (?:me|te|le|nos|les|se)) (\w{3,}o)\b(?= (?:ella|ellos|usted|él|(?:tu|mi|su) \w+)\s*(?:$|[?.!,]))", re.I)  # "que te contesto ella?"
+_WHO_MADE = re.compile(rf"({_START}(?:mi|tu|su) {_WHO} )hacia\b(?= (?:el|la|los|las|un|una|unos|unas|lo|todo|much[oa]s?|de) )", re.I)  # "mi abuela hacia el mejor pozole"
 _ALSO_VERBS = {"lista", "listo", "duro", "dura", "seco", "seca", "vacio", "vacia", "lleno", "llena", "limpio", "limpia", "harto", "harta", "frio", "fria", "suelto", "suelta"}
 _ONE = re.compile(  # "la gente estan"
     rf"({_START}(?:la gente|todo el mundo|nadie|alguien)(?: (?:no|ya|nunca|siempre|tambi[eé]n|{_CLITIC}))* )"
@@ -289,6 +314,7 @@ def settle(text: str, lang: str | None) -> str:
         infs = infinitives(m[2])
         return f"{m[1]} {new}" if infs and all(i.endswith("ar") for i in infs) and real(new) and not m[2].isupper() else m[0]
 
+    text = _WHAT_THEY_DID.sub(past, _WHO_MADE.sub(r"\1hacía", text))
     text = _HAVE.sub(lambda m: f"{m[1]} h{m[2].lower()} ", text)
     text = _SLIPPED.sub(past, text)
     text = _I_DID.sub(i_did, _THEY_DID.sub(past, text))

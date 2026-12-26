@@ -244,6 +244,23 @@ class Languages(unittest.TestCase):
     def test_joins_what_was_corrected_apart(self):
         self.assertEqual(others.join(["im so ", "cansado de esto"], ["I'm so.", "Cansado de esto."]), "I'm so cansado de esto.")
         self.assertEqual(others.join(["que tal? ", "we went home"], ["Qué tal?", "We went home."]), "Qué tal? We went home.")
+        self.assertEqual(others.join(['he said "', 'no quiero pagar mas" ', "and left"], ['He said "', 'No quiero pagar más".', "And left."]), 'He said "no quiero pagar más" and left.')
+        self.assertEqual(others.join(["pan y huevos... ", "and dont forget the food"], ["Pan y huevos...", "Don't forget the food."]), "Pan y huevos... and don't forget the food.")
+
+    def test_a_message_is_never_cut_inside_a_link(self):
+        for text, want in [("llamame al 612345678 or send me an email to ana@acme.com cuando puedas", "ana@acme.com"), ("mira https://a.com/this-is-the-best-post/la-casa que te parece", "https://a.com/this-is-the-best-post/la-casa"),
+                           ("hablamos mañana en la oficina, src/the-user-page/index.tsx is broken again", "src/the-user-page/index.tsx")]:
+            masked, kept = keep.mask(text)
+            pieces = [keep.unmask(piece, kept) for piece, _ in others.parts(masked, "Spanish")]
+            self.assertEqual("".join(pieces), text)
+            self.assertTrue(any(want in piece for piece in pieces), pieces)
+        self.assertTrue(pieces[-1].startswith("src"), pieces)
+
+    def test_a_name_or_one_word_is_no_other_language(self):
+        for text in ["hi david", "salut joan", "hola marc", "non", "ah non", "onde andas", "cachai o no po", "merci bien"]:
+            self.assertIsNone(others.name(text), text)
+        for text, name in [("obrigado", "Portuguese"), ("bon dia", "Catalan"), ("danke schön", "German")]:
+            self.assertEqual(others.name(text), name, text)
 
     def test_borrowed_words(self):
         for text, code, words in [("no puedo mas con este homework", "es", ["homework"]), ("je suis so tired la", "fr", ["tired"]), ("we went to la playa", "en", ["playa"]),

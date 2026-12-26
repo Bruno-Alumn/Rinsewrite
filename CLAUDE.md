@@ -28,7 +28,7 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
   same for French, and its small words, "son" or "ton", and feminine endings),
   `agree.py` (French verb mistakes that need no judgement: "tu peut", "on c'est
   trompé", "j'ai fais"), `minimal.py` (at Minimal, takes only the garbled words from the
-  model's text and leaves the rest as typed), `main.py`
+  model's text and leaves the rest as typed; `unslip` moves misplaced spaces at every step), `main.py`
   (stdin/stdout loop). `tests/` are evals against the real model, except
   `test_rules.py`, which needs no model and runs in CI. A new engine
   file must be added to `ENGINE_FILES` in the Makefile; `make bundle` fails
@@ -48,12 +48,17 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
   Meaning: 225/228, 204/204 and, for Spanish verbs, 236/240 right. Rare
   words: 2 of 171 changed. Accents: 403 of 420 sentences right (1.1.2 had
   286); some of them were used to write the rules, so try new messages too.
-  Messages (`messages.txt`, all 15 slider positions; 1.1.6 in brackets), Minimal
-  to the letter: English 168/171 (156), Spanish 164/165 (155), French 147/156
-  (147), two languages 120/120 (108), odd inputs 96/99 (93). Standard: 103/114
-  (86), 101/110 (80), 92/104 (66), 68/80 (38), 55/66 (50). Nothing lost: 810/810,
-  808/810, 751/765, 557/600, 410/420, and 600/600 (110) in other languages.
-  The rules were written with these too.
+  Messages (`messages.txt`, all 15 slider positions), Minimal to the letter:
+  English 269/276, Spanish 262/270, French 252/261, two languages 198/210, odd
+  inputs 141/144. Standard: 170/184, 162/180, 155/174, 118/140, 83/96. Nothing
+  lost: 1322/1335, 1313/1320, 1229/1260, 991/1050, 619/630, and 825/825 in other
+  languages. The rules were written with these, so they say little about new
+  messages. `messages_unseen.txt` does (1.1.6 in brackets): Minimal 92/105 (92),
+  98/105 (98), 97/105 (94), 75/90 (39), 45/45 (42). Standard: 52/70 (50), 49/70
+  (46), 48/70 (47), 25/60 (8), 28/30 (26). Nothing lost: 525/525 (525), 522/525
+  (523), 525/525 (525), 349/450 (237), 210/210 (196), other languages 225/225
+  (40). Look only at its totals, never at `-v`; once it has been read, write
+  new messages to replace it.
 - `make engine`: Python venv with MLX in
   `~/Library/Application Support/Rinsewrite/venv`, plus the model. Only
   `mlx-vlm` is pinned, so a new install can get a newer MLX than this Mac has;
@@ -136,9 +141,9 @@ DMG the way the updater does and publishes it. The in-app updater needs the
   everyday sentences the way people do and lists what comes back different. It
   finds more than the evals do. Of 250 sentences (seed 2), it changes 9 in
   English, 15 in French and 12 in Spanish; of 300 no rule was written with (seed 11),
-  23, 19 and 20 (1.1.6: 25, 21 and 20). After changing `mixups.py`, run
-  `test_mixups.py` (no model): 600,000 correct sentences, 19 changed, nearly
-  all typos in Tatoeba; 462,909 planted mistakes, 104,847 fixed, 40 wrong.
+  23, 17 and 18 (1.1.6: 25, 21 and 20). After changing `mixups.py`, run
+  `test_mixups.py` (no model): 600,000 correct sentences, 31 changed, nearly
+  all typos in Tatoeba; 462,909 planted mistakes, 105,650 fixed, 50 wrong.
 - `rare_*.txt` (made by `build_rare_words.py`) holds real words that aren't in
   `words_*.tsv`; they get no typo hints. Without them, 26 of 153 rare words in
   correct sentences from macOS were swapped for others, with them 3.

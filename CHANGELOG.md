@@ -10,6 +10,8 @@ Messages in two languages, and other languages left alone
 - "que tal el weekend? we went to la playa" keeps both its languages. Each
   part is corrected in its own, and borrowed words like "weekend", "teacher"
   or "deploy" stay.
+- Typos in the odd word of another language are fixed too: "tomorow" in
+  Spanish, "luanch" in French.
 - Catalan, Portuguese, Italian, German and other languages come back exactly
   as you typed them, and the menu says why. Before, they were often turned
   into bad English or Spanish.
@@ -18,6 +20,8 @@ More typos fixed, less of the rest touched
 
 - Minimal repairs more garbled words, "resheduel" and "telfono" among them,
   and still leaves your lowercase, commas, accents and apostrophes alone.
+- A space typed a letter early or late is put right, or put in: "ante sdel"
+  is "antes del", "porquenos" is "porque nos".
 - Light and Standard keep u, ur, tmrw, finde, pal and other shorthand as you
   typed it, as they were meant to.
 - No more made-up openings: "on mange quoi ce soir" could gain an
@@ -36,6 +40,8 @@ Copying and pasting
 - Text with a picture in it isn't rinsed, since the picture would be lost.
 - The terminal inside a code editor is left alone, and in the Finder and code
   editors Rinsewrite no longer selects everything when nothing is selected.
+- VS Code and its relatives copy the whole line when nothing is selected.
+  Rinsewrite now asks you to select the text instead of pasting over it.
 - If another app owns the shortcut, Settings says so, and Rinsewrite takes it
   as soon as it's free.
 

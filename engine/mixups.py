@@ -57,7 +57,7 @@ _ROWS = [
              "me him us them mine yours usual ever expected anybody anyone everyone two three four five six ten fifteen twenty thirty forty fifty a an most last half"),
     ("then", "than", "rather older younger taller shorter bigger smaller stronger smarter richer prettier cheaper", "i he she we they you the that this my your"),
     ("its", "it's", "", "not been gonna gunna so an a the already probably raining snowing impossible ok okay just still your my our his her too"),
-    ("its", "it's", "^", "going getting hard important like time cold hot late early fine funny weird sad crazy true nice good great", _ENDS + " that how out here"),
+    ("its", "it's", "^", "going getting hard important like time cold hot late early fine funny weird sad crazy true nice good great", _ENDS + " that how out here af asf"),
     ("it's", "its", "", "own"),
     ("lets", "let's", "^ or so now and but ok okay yeah then", "go not get see hope talk take do find make eat wait play meet give be drink sit keep all leave stop buy stay put look discuss call forget walk start try hang grab order have watch just say move bring finish"),
     ("were", "we're", "^", "going gonna gunna having leaving coming at here almost getting moving so still running eating doing waiting headed ready thinking planning not very trying looking just "

@@ -43,7 +43,10 @@ _ROWS = {
         ("tn", "tonight", r"(?<!\bin )(?<!\bfrom )(?<=\w )$", _END, r"\bwyd $", _ANY),
         ("nm", "not much", "^$", r" (?:wbu|hbu|u|you|just)\b", "^$", _END),
         *((short, day, r"\b(?:on|next|last|by|until|till|every|since|free|busy|dinner|lunch|brunch|drinks|party) $", _ANY, r"\bthis $", _END, r"\bthis $",
-           r" (?:night|morning|evening|afternoon|at|if|for|and|or|then|\d)\b") for short, day in _DAYS.items()),
+           r" (?:night|morning|evening|afternoon|at|if|for|and|or|then|\d)\b",
+           # "bring anything sat", not "he sat" or "the cat sat"
+           r"\w \w+ (?<!\bi )(?<!\b(?:he|we|it|so) )(?<!\b(?:she|you|who|and|had|all|mom|dad) )(?<!\b(?:they|that|just|then) )(?<!\bever )(?<!\bthere )(?<!\b(?:my|an) \w{3} )(?<!\b(?:the|his|her|our) \w{3} )"
+           r"(?<!\b(?:the|his|her|our) \w{4} )(?<!\b(?:the|his|her|our) \w{5} )$" if short not in ("mon", "sun", "wed") else "$^", _END) for short, day in _DAYS.items()),
     ],
     "fr": [
         ("jtm", "je t'aime"), ("tfk", "tu fais quoi"), ("tfq", "tu fais quoi"), ("mtn", "maintenant"), ("mnt", "maintenant"),
@@ -60,6 +63,7 @@ _ROWS = {
         ("cv", "ça va", "^$", r" (?:et|toi|vous|bien|mieux|pas|merci|la famille|les)\b", "^$", _END, r"\b(?:slt|yo|bjr|bsr|hey|cc|oui|salut|merci|wesh|coucou|bonjour) $", _ANY),
         ("we", "week-end", r"\b(?:ce|le|du|au|un|bon|les) $", _ANY),
         ("pb", "problème", r"\b(?:de|un|le|du|mon|ton|son|gros|aucun|petit) $", _ANY),
+        ("vs", "vous", _ANY, r" (?:\w{2,}ez|[êe]tes|faites|dites)\b"),
         ("dac", "d'accord", _START, _ANY), ("dab", "d'habitude", r"\bcomme $", _ANY), ("dhab", "d'habitude"),
         # Not shorthand, but without its "il" the model reads "y a plus de lait" as "et à plus du lait".
         *((said, "il " + _SPACED.get(said, said), r"(?:^|[.!?,;:]\s*|\b(?:si|mais|et|quand|car|donc|là|ici|où|comme|puis|sinon|alors|encore|ouais|non|oui) )$",
@@ -80,7 +84,7 @@ _ROWS = {
         ("toy", "estoy", r"(?<!\bun )(?<!\bel )$", r" (?:en|aqu[ií]|bien|mal|muy|ya|cansad[oa]|hart[oa]|\w+[aei]ndo)\b"),
     ],
 }
-_NAMES = {"pq", "np", "ty", "gn", "gm", "dw", "ig", "fr", "fs", "sm", "tn", "nm", "cc", "pr", "dc", "cv", "we", "pb", "ds", "tp", "ns", "bn", "tb", "att", "icl"}  # in capitals, something else
+_NAMES = {"pq", "np", "ty", "gn", "gm", "dw", "ig", "fr", "fs", "sm", "tn", "nm", "cc", "pr", "dc", "cv", "we", "pb", "ds", "tp", "ns", "bn", "tb", "att", "icl", "vs"}  # in capitals, something else
 _STAYS = {"fyi": "FYI"}  # fine in polished writing too
 MEANS = {code: {short: words for short, words, *_ in reversed(rows)} for code, rows in _ROWS.items()}
 MEANS["en"] = {short: words for short, words in MEANS["en"].items() if short not in _DAYS}  # "sat" is also a word
@@ -170,7 +174,7 @@ _OUT = {
         kinda:kind of sorta:sort of lemme:let me gimme:give me dunno:don't know|do not know tho:though sry:sorry ppl:people prob:probably probs:probably
         bday:birthday bf:boyfriend gf:girlfriend msg:message pic:picture|photo pics:pictures|photos fave:favorite|favourite def:definitely w:with ok:okay
         doc:document docs:documents nite:night tonite:tonight thru:through min:minutes|minute mins:minutes hr:hour hrs:hours sec:second secs:seconds wk:week wks:weeks
-        yo:hey|i uni:university convo:conversation vibes:atmosphere""",
+        yo:hey|i abt:about uni:university convo:conversation vibes:atmosphere""",
     "es": """q:que|qué k:que|qué x:por porfa:por favor porfis:por favor finde:fin de semana fds:fin de semana profe:profesor|profesora profes:profesores compu:computadora|ordenador|computador
         tele:televisión peli:película pelis:películas cumple:cumpleaños uni:universidad bici:bicicleta boli:bolígrafo insti:instituto cole:colegio|escuela super:supermercado
         pa:para d:de mail:correo|correo electrónico min:minutos""",

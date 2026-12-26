@@ -197,6 +197,131 @@ good luck wiht ur exma tmrw u got this
   = good luck with ur exam tmrw u got this
   > good luck with ur exam tmrw u got this
   ! luck
+can u grab oat milk and the big pack of paper towles on ur way home
+  = can u grab oat milk and the big pack of paper towels on ur way home
+  > Can u grab oat milk and the big pack of paper towels on ur way home?
+  ! oat milk
+me and jess was gonna go to the cinema later if you want to come
+  > Me and Jess were gonna go to the cinema later if you want to come.|Jess and I were gonna go to the cinema later if you want to come.|Me and Jess were going to go to the cinema later if you want to come.|Jess and I were going to go to the cinema later if you want to come.
+  ! jess
+did you ever hera back from the dentist about that appointmnet
+  = did you ever hear back from the dentist about that appointment
+  > Did you ever hear back from the dentist about that appointment?
+  ! dentist
+my moms flight lands at 6:45 so we shoud leave by 5 at the latset
+  = my moms flight lands at 6:45 so we should leave by 5 at the latest
+  > My mom's flight lands at 6:45, so we should leave by 5 at the latest.
+  ! mom|mother ! 6[:.]45 ! \b(?:5|five)
+she dont even know what she talking about half the time
+  > She doesn't even know what she's talking about half the time.
+  ! \bshe\b
+hi Dr Okafor, just checking if you recieved my essay draft? i sent it on friday
+  = hi Dr Okafor, just checking if you received my essay draft? i sent it on friday
+  > Hi Dr Okafor, just checking if you received my essay draft? I sent it on Friday.
+  ! okafor ! essay ! friday
+lmk if u wnat me to bring anythign sat
+  = lmk if u want me to bring anything sat
+  > Lmk if u want me to bring anything Sat.|Lmk if u want me to bring anything on Sat.
+  ! bring
+Could you please forward me the invoice for October? I can't seem to find it in my inbox.
+  > Could you please forward me the invoice for October? I can't seem to find it in my inbox.
+  ! invoice ! october ! inbox
+i shoudl of told him sooner but i didnt know how
+  = i should of told him sooner but i didnt know how
+  > I should have told him sooner, but I didn't know how.|I should've told him sooner, but I didn't know how.
+  ! \bhim\b
+can we push our 3pm to 4? somethign came up with the kdis school
+  = can we push our 3pm to 4? something came up with the kids school
+  > Can we push our 3pm to 4? Something came up with the kids' school.|Can we push our 3pm to 4? Something came up with the kid's school.
+  ! \b(?:3|three) ! \b(?:4|four) ! school
+nvm found it, it wa sunder the couch
+  = nvm found it, it was under the couch
+  > Nvm, found it, it was under the couch.|Nvm, I found it, it was under the couch.
+  ! couch|sofa
+im so proud of you!! you worked so hadr for this
+  = im so proud of you!! you worked so hard for this
+  > I'm so proud of you!! You worked so hard for this.
+  ! proud|pride ! you
+he go to the same school as my cousin i think
+  > He goes to the same school as my cousin, I think.|He went to the same school as my cousin, I think.
+  ! school ! cousin
+u up? need to vent abt my roommate
+  > U up? Need to vent abt my roommate.|U up? I need to vent abt my roommate.
+  ! roommate
+Thanks for dinner last night, the kids are still talking about your lasagna.
+  > Thanks for dinner last night, the kids are still talking about your lasagna.
+  ! kids|children ! lasagna
+its not that i dont like him i just dont trust him yet
+  > It's not that I don't like him, I just don't trust him yet.
+  ! trust ! \bhim\b ! \bnot\b|\b(?:do|does|did|ca|has|is|wo|ai)n['’]?t\b
+bring a jacket its freezing out here
+  > Bring a jacket, it's freezing out here.
+  ! jacket|coat ! freez|cold
+I've attached the signed lease. Let me know if you need anything else from us.
+  > I've attached the signed lease. Let me know if you need anything else from us.
+  ! signed ! lease
+i been waiting here for liek 45 minuets
+  = i been waiting here for like 45 minutes
+  > I've been waiting here for like 45 minutes.|I have been waiting here for like 45 minutes.
+  ! 45|forty
+sooo who won last nigth??
+  = sooo who won last night??
+  > Sooo who won last night??|So who won last night??
+  ! \bwho\b
+between you and i, she's probably gonna quit before christmas
+  > Between you and me, she's probably gonna quit before Christmas.
+  ! \bshe\b ! christmas
+ok so i tried the recipe and it came out kinda dry?? maybe less flour next tiem
+  = ok so i tried the recipe and it came out kinda dry?? maybe less flour next time
+  > OK, so I tried the recipe and it came out kinda dry?? Maybe less flour next time.|Okay, so I tried the recipe and it came out kinda dry?? Maybe less flour next time.
+  ! recipe ! dry ! flour
+yo did you catch thegame sunday?? that last quarter was isnane
+  = yo did you catch the game sunday?? that last quarter was insane
+  > Yo, did you catch the game Sunday?? That last quarter was insane.|Yo, did you catch the game on Sunday?? That last quarter was insane.
+  ! sunday ! quarter
+we was thinking of booking the cottage for the bank holiday, you in?
+  > We were thinking of booking the cottage for the bank holiday, you in?|We were thinking of booking the cottage for the bank holiday, are you in?
+  ! cottage ! bank holiday
+hi, i wanted to ask if the apartmetn on elm st is still avialable
+  = hi, i wanted to ask if the apartment on elm st is still available
+  > Hi, I wanted to ask if the apartment on Elm St is still available.
+  ! elm
+ngl that presentation went way better than i thought it woud
+  = ngl that presentation went way better than i thought it would
+  > Ngl, that presentation went way better than I thought it would.
+  ! presentation ! better
+Did the vet say how often he should take the antibiotics?
+  > Did the vet say how often he should take the antibiotics?
+  ! vet ! antibiotics
+pick up is at 3:15 not 3:30, the schedual was wrong
+  = pick up is at 3:15 not 3:30, the schedule was wrong
+  > Pick up is at 3:15, not 3:30, the schedule was wrong.|Pickup is at 3:15, not 3:30, the schedule was wrong.
+  ! 3[:.]15 ! 3[:.]30 ! \bnot\b|rather than|instead of
+theyre playing at the o2 in march, ticlets go on sale firday 10am
+  = theyre playing at the o2 in march, tickets go on sale friday 10am
+  > They're playing at the O2 in March, tickets go on sale Friday 10am.|They're playing at the O2 in March, tickets go on sale Friday at 10am.|They're playing at the O2 in March, tickets go on sale on Friday at 10am.
+  ! \bo2\b ! march ! \b(?:10|ten)
+my laptop keep shutting down when i open more than 3 tabs
+  > My laptop keeps shutting down when I open more than 3 tabs.
+  ! laptop|computer ! (?:3|three)\b.*\btabs
+i have a meeting with HR tomrrow and im freaking out a litle
+  = i have a meeting with HR tomorrow and im freaking out a little
+  > I have a meeting with HR tomorrow and I'm freaking out a little.
+  ! \bHR\b|human resources ! meeting
+did u eat yet? i can warm up the lefotvers
+  = did u eat yet? i can warm up the leftovers
+  > Did u eat yet? I can warm up the leftovers.
+  ! warm|heat
+she aint coming, her babysitter canceled at the last minute
+  > She ain't coming, her babysitter canceled at the last minute.|She isn't coming, her babysitter canceled at the last minute.|She's not coming, her babysitter canceled at the last minute.
+  ! babysitter ! \bnot\b|\b(?:do|does|did|ca|has|is|wo|ai)n['’]?t\b|unable|cannot
+a few of us is getting drinks after work, nothing fancy, you should come
+  > A few of us are getting drinks after work, nothing fancy, you should come.
+  ! drinks ! after work
+hey i talked to the guy at the garage adn he says the brakes are fine but the front tyres need replacing befire the MOT, its gonna be around 160 quid, is that ok or should i get anohter quote
+  = hey i talked to the guy at the garage and he says the brakes are fine but the front tyres need replacing before the MOT, its gonna be around 160 quid, is that ok or should i get another quote
+  > Hey, I talked to the guy at the garage and he says the brakes are fine, but the front tyres need replacing before the MOT. It's gonna be around 160 quid, is that OK or should I get another quote?|Hey, I talked to the guy at the garage and he says the brakes are fine, but the front tyres need replacing before the MOT. It's gonna be around 160 quid, is that okay or should I get another quote?
+  ! brakes ! front tyres ! \bMOT\b ! 160
 
 [Spanish]
 mi telfono no carga desde ayer
@@ -373,6 +498,134 @@ alguien tiene una escalera que me preste
 nos vemos alli a las ocho no llegues tarde
   > nos vemos allí a las ocho no llegues tarde
   ! ocho|8 ! no
+no manches, se me olvido el cargador en la oficiina
+  = no manches, se me olvido el cargador en la oficina
+  > No manches, se me olvidó el cargador en la oficina.
+  ! cargador
+El fontanero viene mañana a las nueve, ¿puedes estar en casa?
+  > El fontanero viene mañana a las nueve, ¿puedes estar en casa?
+  ! fontanero ! ma[ñn]ana ! nueve|9
+hay que llevar el coche al taller ante sdel viernes
+  = hay que llevar el coche al taller antes del viernes
+  > Hay que llevar el coche al taller antes del viernes.
+  ! coche|veh[ií]culo ! viernes
+quien trae los heilos el sabado?
+  = quien trae los hielos el sabado?
+  > Quién trae los hielos el sábado?
+  ! qui[eé]n ! s[aá]bado
+ayer fuimos al cine y la verdsd es que la pelicula me parecio un rollo
+  = ayer fuimos al cine y la verdad es que la pelicula me parecio un rollo
+  > Ayer fuimos al cine y la verdad es que la película me pareció un rollo.
+  ! ayer ! cine ! pel[ií]cula
+hace mil años que no te veo, a ver si quedamos un dia de estos
+  > Hace mil años que no te veo, a ver si quedamos un día de estos.
+ahorita te marco, estoy manejabdo
+  = ahorita te marco, estoy manejando
+  > Ahorita te marco, estoy manejando.
+  ! marc|llam|comunic|contact
+me han cobrado dos veces el mismo peddio, que hago?
+  = me han cobrado dos veces el mismo pedido, que hago?
+  > Me han cobrado dos veces el mismo pedido, qué hago?
+  ! dos veces|doble|duplic
+a mi me parece que el no tiene la culpa
+  > A mí me parece que él no tiene la culpa.
+  ! culpa|responsab ! \bno\b
+Buenos días, quería saber si todavía tienen mesa para cuatro esta noche.
+  > Buenos días, quería saber si todavía tienen mesa para cuatro esta noche.
+  ! mesa ! cuatro|4 ! noche
+vale, pues quedamos en la puert adel metro a las siete y media
+  = vale, pues quedamos en la puerta del metro a las siete y media
+  > Vale, pues quedamos en la puerta del metro a las siete y media.
+  ! metro ! siete|7|19
+neta no entiendo que le pasa a mi compu, se traba a cada ratito
+  > Neta, no entiendo qué le pasa a mi compu, se traba a cada ratito.
+  ! compu|equipo|ordenador
+la profe dijo que el examne es el 12 no el 14
+  = la profe dijo que el examen es el 12 no el 14
+  > La profe dijo que el examen es el 12, no el 14.
+  ! profe ! 12|doce ! 14|catorce ! \bno\b|en lugar|en vez
+no se si voy a poder ir, te confrimo mas tarde
+  = no se si voy a poder ir, te confirmo mas tarde
+  > No sé si voy a poder ir, te confirmo más tarde.
+  ! m[aá]s tarde|m[aá]s adelante|luego|despu[eé]s|posteriormente
+jajaja q bueno, y que te contesto ella?
+  > Jajaja, q bueno, y qué te contestó ella?
+  ! contest|respond|dij
+estoy hasta las narices del vecinno y su musica a las 2 de la mañana
+  = estoy hasta las narices del vecino y su musica a las 2 de la mañana
+  > Estoy hasta las narices del vecino y su música a las 2 de la mañana.
+  ! m[uú]sica ! \b(?:2|dos)\b
+oigan alguien sabe si el museo abre los luens?
+  = oigan alguien sabe si el museo abre los lunes?
+  > Oigan, alguien sabe si el museo abre los lunes?
+  ! museo
+tenemos que hablar del alquiler porquenos lo suben en enero
+  = tenemos que hablar del alquiler porque nos lo suben en enero
+  > Tenemos que hablar del alquiler porque nos lo suben en enero.
+  ! alquiler ! enero
+te qeuda bien el rojo, pero me gusta mas el verde
+  = te queda bien el rojo, pero me gusta mas el verde
+  > Te queda bien el rojo, pero me gusta más el verde.
+  ! rojo ! verde
+el doctpr dice que es una contractura y que no cargue peso en dos semanas
+  = el doctor dice que es una contractura y que no cargue peso en dos semanas
+  > El doctor dice que es una contractura y que no cargue peso en dos semanas.
+  ! contractura ! (?:dos|2) semanas ! \bno\b|evit|abst
+mi abuela hacia el mejor pozole del mundo, en serio
+  > Mi abuela hacía el mejor pozole del mundo, en serio.
+  ! abuela ! pozole
+hubieron muchos problemas con el pedido pero ya esta todo arreglado
+  > Hubo muchos problemas con el pedido, pero ya está todo arreglado.
+  ! pedido
+pense que venias a las 5 y ya son las 6 y media, todo bien?
+  > Pensé que venías a las 5 y ya son las 6 y media, todo bien?
+  ! \b(?:5|cinco)\b ! \b(?:6|seis)\b
+no encuentro el pasaporte por ningun lado y viajo el domigno
+  = no encuentro el pasaporte por ningun lado y viajo el domingo
+  > No encuentro el pasaporte por ningún lado y viajo el domingo.
+  ! pasaporte ! \bno\b|perd|extrav
+me compre unos tenis bien padres en el tiangius
+  = me compre unos tenis bien padres en el tianguis
+  > Me compré unos tenis bien padres en el tianguis.
+  ! tenis|zapat|calzado
+podemos cambiar la clsae a otro dia? tengo turno con el medico
+  = podemos cambiar la clase a otro dia? tengo turno con el medico
+  > Podemos cambiar la clase a otro día? Tengo turno con el médico.
+  ! otro d[ií]a|otra fecha ! m[eé]dico|doctor
+se me quemo el arroz otra vez jajaja soy un desastrre
+  = se me quemo el arroz otra vez jajaja soy un desastre
+  > Se me quemó el arroz otra vez jajaja, soy un desastre.
+  ! arroz ! otra vez|nuevamente|de nuevo
+al final si voy, pero llegare tarde poruqe salgo del curro a las 9
+  = al final si voy, pero llegare tarde porque salgo del curro a las 9
+  > Al final sí voy, pero llegaré tarde porque salgo del curro a las 9.
+  ! tarde ! \b(?:9|nueve|21)
+dile a tu papa que ya le deposite los 500 pseos
+  = dile a tu papa que ya le deposite los 500 pesos
+  > Dile a tu papá que ya le deposité los 500 pesos.
+  ! pap[aá]|padre ! 500|quinientos
+es la tercera vez que te lo pido, baja la bsaura
+  = es la tercera vez que te lo pido, baja la basura
+  > Es la tercera vez que te lo pido, baja la basura.|Es la tercera vez que te lo pido, bajá la basura.
+  ! tercera|3
+me encnata tu corte de pelo nuevo, donde te lo hiciste?
+  = me encanta tu corte de pelo nuevo, donde te lo hiciste?
+  > Me encanta tu corte de pelo nuevo, dónde te lo hiciste?
+  ! pelo|cabello ! d[oó]nde
+donde andas? ya van a cerrar la cocina y no emos pedido
+  = donde andas? ya van a cerrar la cocina y no hemos pedido
+  > Dónde andas? Ya van a cerrar la cocina y no hemos pedido.
+  ! cocina
+Perdona, me he equivocado de grupo.
+  > Perdona, me he equivocado de grupo.
+  ! equivo[cq]|error ! grupo
+el gato se subio al techo y ahora no puede bajr
+  = el gato se subio al techo y ahora no puede bajar
+  > El gato se subió al techo y ahora no puede bajar.
+  ! gato ! techo|tejado ! \bno\b|incapaz|imposib
+boludo no sabes lo que me paso, sali a correr y me encontre a mi ex con el perro que era mio
+  > Boludo, no sabés lo que me pasó, salí a correr y me encontré a mi ex con el perro que era mío.|Boludo, no sabes lo que me pasó, salí a correr y me encontré a mi ex con el perro que era mío.|Boludo, no sabés lo que me pasó, salí a correr y me encontré con mi ex con el perro que era mío.|Boludo, no sabes lo que me pasó, salí a correr y me encontré con mi ex con el perro que era mío.
+  ! \bex\b|expareja ! perro
 
 [French]
 on mange quoi ce soir
@@ -538,6 +791,131 @@ jtrouve pas mon passpor
 cetait comment ton entretien
   > c'était comment ton entretien
   ! entretien
+jarrive dans 10 min, commandez sans moi
+  > J'arrive dans 10 min, commandez sans moi.
+  ! \b(?:10|dix)\b ! sans m
+La réunion de demain est décalée à 15 h, salle 204.
+  > La réunion de demain est décalée à 15 h, salle 204.
+  ! r[eé]union ! demain ! 15|quinze ! 204
+qqn sait a quelle heure ferme la pisicne le dimanche ?
+  = qqn sait a quelle heure ferme la piscine le dimanche ?
+  > Qqn sait à quelle heure ferme la piscine le dimanche ?
+  ! heure ! dimanche
+elles sont parti ce matin vers 7h avec lec amion
+  = elles sont parti ce matin vers 7h avec le camion
+  > Elles sont parties ce matin vers 7h avec le camion.
+  ! elles ! matin ! (?:7|sept)\s?h
+chu tanné de la neige, vivement le mios de mai
+  = chu tanné de la neige, vivement le mois de mai
+  > Chu tanné de la neige, vivement le mois de mai.|J'suis tanné de la neige, vivement le mois de mai.|Je suis tanné de la neige, vivement le mois de mai.
+  ! neige ! \bmai\b
+il fait une chaluer de ouf dans ce bureau
+  = il fait une chaleur de ouf dans ce bureau
+  > Il fait une chaleur de ouf dans ce bureau.
+  ! bureau
+vous avez reçu le colis ou pas encoore ?
+  = vous avez reçu le colis ou pas encore ?
+  > Vous avez reçu le colis ou pas encore ?
+  ! colis
+ya moyen que tu me pretes ta perceuse ce week end ?
+  > Y a moyen que tu me prêtes ta perceuse ce week-end ?|Il y a moyen que tu me prêtes ta perceuse ce week-end ?|Y a moyen que tu me prêtes ta perceuse ce weekend ?|Il y a moyen que tu me prêtes ta perceuse ce weekend ?
+  ! perceuse ! week
+Est-ce que tu as pensé à réserver le restaurant pour samedi ?
+  > Est-ce que tu as pensé à réserver le restaurant pour samedi ?
+  ! r[eé]serv ! restaurant ! samedi
+franchemnet c'est pas donner, 90 balles pour un tshirt
+  = franchement c'est pas donner, 90 balles pour un tshirt
+  > Franchement, c'est pas donné, 90 balles pour un tshirt.|Franchement, c'est pas donné, 90 balles pour un t-shirt.|Franchement, ce n'est pas donné, 90 balles pour un tshirt.|Franchement, ce n'est pas donné, 90 balles pour un t-shirt.
+  ! 90|quatre-vingt ! shirt
+les enfants on adorer le spectacle, merci encore pour les places
+  > Les enfants ont adoré le spectacle, merci encore pour les places.
+  ! enfants ! spectacle ! places|billets
+faut que jaille chercher mav oiture au garage avant 18h
+  = faut que jaille chercher ma voiture au garage avant 18h
+  > Faut que j'aille chercher ma voiture au garage avant 18h.|Il faut que j'aille chercher ma voiture au garage avant 18h.
+  ! garage ! 18|dix-huit
+tu ma manqué aussi, vivemnet vendredi
+  = tu ma manqué aussi, vivement vendredi
+  > Tu m'as manqué aussi, vivement vendredi.
+  ! manqu ! vendredi
+le proprio veut augmetner le loyer de 60 euros, jhallucine
+  = le proprio veut augmenter le loyer de 60 euros, jhallucine
+  > Le proprio veut augmenter le loyer de 60 euros, j'hallucine.
+  ! propri ! loyer ! 60|soixante
+y fait frette à matin, mets ta tuque pis tes mitianes
+  = y fait frette à matin, mets ta tuque pis tes mitaines
+  > Y fait frette à matin, mets ta tuque pis tes mitaines.|Il fait frette à matin, mets ta tuque pis tes mitaines.|Il fait frette ce matin, mets ta tuque pis tes mitaines.
+  ! tuque|bonnet ! matin
+on mange quoi ce soir ? ya des pates et cest tout
+  > On mange quoi ce soir ? Y a des pâtes et c'est tout.|On mange quoi ce soir ? Il y a des pâtes et c'est tout.
+  ! p[aâ]tes
+qui veux du café ? je viens d'en farie
+  = qui veux du café ? je viens d'en faire
+  > Qui veut du café ? Je viens d'en faire.
+  ! caf[eé]
+jai vu ton frere au marché, il ma pas reconnu
+  > J'ai vu ton frère au marché, il m'a pas reconnu.|J'ai vu ton frère au marché, il ne m'a pas reconnu.|J'ai vu ton frère au marché, il m'a pas reconnue.|J'ai vu ton frère au marché, il ne m'a pas reconnue.
+  ! fr[eè]re ! march[eé] ! \bpas\b
+les billets sont a 35€ ou 28€ en tarif reduit
+  > Les billets sont à 35€ ou 28€ en tarif réduit.
+  ! billets ! 35 ! 28 ! r[eé]duit
+le prof a rendu les copies, jai eu 14 en maths et 9 en histoirre
+  = le prof a rendu les copies, jai eu 14 en maths et 9 en histoire
+  > Le prof a rendu les copies, j'ai eu 14 en maths et 9 en histoire.
+  ! prof ! \b(?:14|quatorze)\b ! math ! \b(?:9|neuf)\b
+ca fait 2h qu'on atend aux urgences et ya tjs 15 personnes devant nous
+  = ca fait 2h qu'on attend aux urgences et ya tjs 15 personnes devant nous
+  > Ça fait 2h qu'on attend aux urgences et y a tjs 15 personnes devant nous.|Ça fait 2h qu'on attend aux urgences et il y a tjs 15 personnes devant nous.
+  ! urgences ! (?:2|deux)\s?h ! 15|quinze
+ils ont annulé le concert a cause de la pluei, trop decu
+  = ils ont annulé le concert a cause de la pluie, trop decu
+  > Ils ont annulé le concert à cause de la pluie, trop déçu.|Ils ont annulé le concert à cause de la pluie, trop déçue.
+  ! annul ! concert
+attends je te rapelle dans 5 minutrs
+  = attends je te rappelle dans 5 minutes
+  > Attends, je te rappelle dans 5 minutes.
+  ! \b(?:5|cinq)\b
+Elle m'a dit que le bébé dormait, alors je n'ai pas sonné.
+  > Elle m'a dit que le bébé dormait, alors je n'ai pas sonné.
+  ! \belle\b ! b[eé]b[eé]|nourrisson|enfant ! sonn
+vs faites quoi pour le nouvel an ? nous on sait pas encore
+  > Vs faites quoi pour le Nouvel An ? Nous, on sait pas encore.|Vs faites quoi pour le Nouvel An ? Nous, on ne sait pas encore.
+  ! nouvel an
+g trouvé tes lunetets sous le canapé lol
+  = g trouvé tes lunettes sous le canapé lol
+  > G trouvé tes lunettes sous le canapé lol.|J'ai trouvé tes lunettes sous le canapé lol.
+  ! canap[eé]
+moi jaime bien mais mon copian deteste
+  = moi jaime bien mais mon copain deteste
+  > Moi, j'aime bien, mais mon copain déteste.
+tes ou ? on attend que toi pour souffler les bougoes
+  = tes ou ? on attend que toi pour souffler les bougies
+  > T'es où ? On attend que toi pour souffler les bougies.|T'es où ? On n'attend que toi pour souffler les bougies.|Tu es où ? On attend que toi pour souffler les bougies.|Tu es où ? On n'attend que toi pour souffler les bougies.
+  ! \bo[uù]\b ! souffler
+pk tu repond pas a mes messages ?
+  > Pk tu réponds pas à mes messages ?|Pk tu ne réponds pas à mes messages ?
+  ! messages
+la cloture des inscriptions est le 3 mars, pas le 13
+  > La clôture des inscriptions est le 3 mars, pas le 13.
+  ! inscription ! \b3\b ! \b13\b ! \bpas\b|\bnon\b|au lieu
+c'etait sympa de te revoir, faut qu'on remtete ça
+  = c'etait sympa de te revoir, faut qu'on remette ça
+  > C'était sympa de te revoir, faut qu'on remette ça.|C'était sympa de te revoir, il faut qu'on remette ça.
+  ! revoir|revu|retrouv
+mon fils rentre en cp en septmebre, j'y crois pas
+  = mon fils rentre en cp en septembre, j'y crois pas
+  > Mon fils rentre en CP en septembre, j'y crois pas.|Mon fils rentre en CP en septembre, je n'y crois pas.
+  ! fils ! \bcp\b|cours pr[eé]paratoire
+j'ai mis tes afffaires dans le garage, passe quand tu veux
+  = j'ai mis tes affaires dans le garage, passe quand tu veux
+  > J'ai mis tes affaires dans le garage, passe quand tu veux.
+  ! garage
+pcq j'ai pas d'argnet lol
+  = pcq j'ai pas d'argent lol
+  > Pcq j'ai pas d'argent lol.|Pcq je n'ai pas d'argent lol.
+salut, finalement je pourrai pas garder les petits samedi parce que mon char est au garage jusqua lundi, demande donc a ta belle-soeur
+  > Salut, finalement je pourrai pas garder les petits samedi parce que mon char est au garage jusqu'à lundi, demande donc à ta belle-sœur.|Salut, finalement je pourrai pas garder les petits samedi parce que mon char est au garage jusqu'à lundi, demande donc à ta belle-soeur.|Salut, finalement je ne pourrai pas garder les petits samedi parce que mon char est au garage jusqu'à lundi, demande donc à ta belle-sœur.|Salut, finalement je ne pourrai pas garder les petits samedi parce que mon char est au garage jusqu'à lundi, demande donc à ta belle-soeur.
+  ! samedi ! lundi ! garage ! belle.s(?:œ|oe)ur
 
 [Mixed]
 el meeting es a las 3 no se te olvide
@@ -660,6 +1038,110 @@ obrigado por todo, nos vemos pronto
 hoje no puedo ir, amanha si
   > hoje no puedo ir [amanha/amanhã] sí
   ! no
+mom said que no vengas tan late because abuela is alredy asleep
+  = mom said que no vengas tan late because abuela is already asleep
+  > Mom said que no vengas tan late because abuela is already asleep.
+  ! no vengas ! late ! abuela ! asleep|sleeping
+estoy en el meeting todavia, te llamo cuando it's over
+  > Estoy en el meeting todavía, te llamo cuando it's over.
+  ! meeting ! llam
+dont forget la cita del doctor es tomorow a las 3
+  = dont forget la cita del doctor es tomorrow a las 3
+  > Don't forget, la cita del doctor es tomorrow a las 3.
+  ! forget|remember ! cita ! doctor ! \b(?:3|tres)\b
+le dije que we need to talk y me dejo en visto, can you belive it
+  = le dije que we need to talk y me dejo en visto, can you believe it
+  > Le dije que we need to talk y me dejó en visto, can you believe it?
+  ! need to talk ! dije ! visto
+ando bien busy hoy but we can go por un café mañana si quieres
+  > Ando bien busy hoy, but we can go por un café mañana si quieres.
+  ! busy ! hoy ! caf[eé] ! ma[ñn]ana
+this weather me tiene harta, hace un frio horrible and my car wont start
+  > This weather me tiene harta, hace un frío horrible and my car won't start.
+  ! weather ! fr[ií]o ! \bcar\b
+happy birthday primo!! te quiero mucho, lets celebrate este finde
+  > Happy birthday, primo!! Te quiero mucho, let's celebrate este finde.
+  ! birthday ! primo ! este fin
+porfa send me the address de la quinceañera, its not on the invitaton
+  = porfa send me the address de la quinceañera, its not on the invitation
+  > Porfa send me the address de la quinceañera, it's not on the invitation.
+  ! address ! quincea[ñn]era ! \bnot\b|\b(?:do|does|did|ca|has|is|wo|ai)n['’]?t\b
+my abuelo siempre dice que el que madruga, you know the rest
+  > My abuelo siempre dice que el que madruga, you know the rest.
+  ! abuelo ! madruga ! know the rest
+la app no me deja hacer login, dice error 403 y ya intente reinstalling it
+  > La app no me deja hacer login, dice error 403 y ya intenté reinstalling it.
+  ! \bapp\b ! login ! 403 ! reinstalling
+te mande el invoice por email, checalo when you get a chamce
+  = te mande el invoice por email, checalo when you get a chance
+  > Te mandé el invoice por email, chécalo when you get a chance.
+  ! invoice ! email ! when you
+my kids hablan mas ingles than spanish y me da penita la verdad
+  > My kids hablan más inglés than Spanish y me da penita, la verdad.
+  ! kids|children ! hablan ! ingl[eé]s ! spanish
+the landlord dice que we have to pagar la renta antes del 5 or theres a fee
+  > The landlord dice que we have to pagar la renta antes del 5 or there's a fee.
+  ! landlord ! renta ! \b(?:5|cinco)\b ! \bfee\b
+ya compre los tickets, sec 114 row 8, nos salieron en 90 each
+  > Ya compré los tickets, sec 114 row 8, nos salieron en 90 each.
+  ! tickets ! 114 ! \b8\b ! 90
+hola, this is Daniela from 3B, queria avisarles que im gonna have people over el sabado so puede que haya un poco de ruido, si es mucho just txet me and we'll turn it down
+  = hola, this is Daniela from 3B, queria avisarles que im gonna have people over el sabado so puede que haya un poco de ruido, si es mucho just text me and we'll turn it down
+  > Hola, this is Daniela from 3B, quería avisarles que I'm gonna have people over el sábado, so puede que haya un poco de ruido. Si es mucho, just text me and we'll turn it down.
+  ! daniela ! 3B ! s[aá]bado ! ruido
+on fait un call demain pour debriefer le luanch ?
+  = on fait un call demain pour debriefer le launch ?
+  > On fait un call demain pour débriefer le launch ?
+  ! \bcall\b ! demain
+the food was amazing mais le service etait tellement slow
+  > The food was amazing, mais le service était tellement slow.
+  ! food ! amazing ! service ! slow
+chu pas mal busy aujourd'hui but i can meet you demain vers midi si ca te va
+  > Chu pas mal busy aujourd'hui, but I can meet you demain vers midi si ça te va.
+  ! busy ! aujourd['’]hui ! demain ! midi
+le weekend passé on est allés au chalet and it was freezing, jai adoré pareil
+  > Le weekend passé, on est allés au chalet and it was freezing, j'ai adoré pareil.|Le week-end passé, on est allés au chalet and it was freezing, j'ai adoré pareil.|Le weekend passé, on est allé au chalet and it was freezing, j'ai adoré pareil.|Le week-end passé, on est allé au chalet and it was freezing, j'ai adoré pareil.
+  ! chalet ! freezing ! ador
+tu veux grab un café avant le cours ? i have like 20 mintues
+  = tu veux grab un café avant le cours ? i have like 20 minutes
+  > Tu veux grab un café avant le cours ? I have like 20 minutes.
+  ! caf[eé] ! cours ! 20|twenty
+no worries, on se reprend la semaine prochaine
+  > No worries, on se reprend la semaine prochaine.
+  ! semaine prochaine
+my grand-maman fait la meilleure tourtière ever, you have to tsate it
+  = my grand-maman fait la meilleure tourtière ever, you have to taste it
+  > My grand-maman fait la meilleure tourtière ever, you have to taste it.
+  ! grand.?maman ! tourti[eè]re
+ayer mi padre me dijo bon nadal y casi lloro, hacia años que no lo decia
+  > Ayer mi padre me dijo bon Nadal y casi lloro, hacía años que no lo decía.
+  ! padre ! bon nadal
+moltes gracies por venir anoche, lo pasamos geinal
+  = moltes gracies por venir anoche, lo pasamos genial
+  > Moltes gràcies por venir anoche, lo pasamos genial.|Moltes gracies por venir anoche, lo pasamos genial.
+  ! moltes gr[aà]cies ! anoche
+my flatmate always says bona nit when he goes to bed and now i do it aswell
+  = my flatmate always says bona nit when he goes to bed and now i do it as well
+  > My flatmate always says bona nit when he goes to bed, and now I do it as well.
+  ! flatmate ! bona nit
+we had the best cena in that little trattoria, the waitre kept saying buon appetito
+  = we had the best cena in that little trattoria, the waiter kept saying buon appetito
+  > We had the best cena in that little trattoria, the waiter kept saying buon appetito.
+  ! trattoria ! buon appetito
+in bocca al lupo for your exma tomorrow!! you got this
+  = in bocca al lupo for your exam tomorrow!! you got this
+  > In bocca al lupo for your exam tomorrow!! You got this.|In bocca al lupo for your exam tomorrow!! You've got this.
+  ! in bocca al lupo ! tomorrow
+he signed the email with cordiali saluti, very fancy lol
+  > He signed the email with cordiali saluti, very fancy lol.
+  ! email ! cordiali saluti
+muito obrigado for the birhtday cake, it was delicious
+  = muito obrigado for the birthday cake, it was delicious
+  > Muito obrigado for the birthday cake, it was delicious.
+  ! muito obrigado ! cake
+en la pared ponia proibido estacionar y aun asi dejo el coche ahi
+  > En la pared ponía proibido estacionar y aun así dejó el coche ahí.|En la pared ponía proibido estacionar y aun así dejo el coche ahí.
+  ! pared ! proibido estacionar ! coche|auto|veh[ií]culo
 
 [Other]
 dema no podre venir, tinc metge
@@ -702,6 +1184,21 @@ nie mam czasu dzisiaj, zadzwon jutro
 오늘 저녁에 시간 있어?
 مرحبا كيف حالك اليوم
 你明天有空吗
+has vist les claus del cotxe? fa mitja hora que les bsuco
+no se que li passa a la rentadora, fa un soroll molt estrany
+la meva germana ha aprovat l'exmaen de conduir!!
+gracies per tot, sou els millors veins del mon
+m'he deixat el moobil a casa teva, me'l pots portar demà a la feina?
+aixo no te cap sentit, jo no he dit mai res d'ell
+ja soc a casa, que estic cansadaaa
+oi, vc vai na festa da Carol no sabado? nao sei se consigo ir
+o onibus atrasou de novo, chego ai em uns vinte minutos
+mãe, já jantei, não precisa deixar comida no fogao
+hai comprato il latte? in frigo non ce n'è piu
+ci vediamo domani alle otto davnati alla stazione
+kannst du mir bitte noch mal die Adresse schicken? ich finde sie nciht mehr
+ik ben mijn fiets kwijt, heb jij hem ergens gezien?
+hej, vill du hänga med på bio ikväll? filmen börjar klockan sju
 
 [Edge]
 ok
@@ -802,3 +1299,57 @@ i use arch btw
 can u 100% confirm (or not) by fri?
   > can u 100% confirm or not by fri|can u 100% confirm or not by friday
   ! 100% ! or not
+jajajaja
+  > Jajajaja.
+WHERE ARE YOU THE SHOW STARTS IN 10 MINTUES
+  = WHERE ARE YOU THE SHOW STARTS IN 10 MINUTES
+  > WHERE ARE YOU? THE SHOW STARTS IN 10 MINUTES.
+  ! where ! show ! 10|ten
+heres the doc https://docs.example.org/d/4kQz7?tab=t.0 let me know wha tyou think
+  = heres the doc https://docs.example.org/d/4kQz7?tab=t.0 let me know what you think
+  > Here's the doc: https://docs.example.org/d/4kQz7?tab=t.0 Let me know what you think.
+  ! https://docs\.example\.org/d/4kQz7\?tab=t\.0
+la mesa cuesta 1.249,50 € y el envio son 39 € mas
+  > La mesa cuesta 1.249,50 € y el envío son 39 € más.
+  ! mesa ! 1\.249,50 ! \b39\b
+rdv repoussé du 03/11/2026 au 17/11/2026, meme heure
+  > Rdv repoussé du 03/11/2026 au 17/11/2026, même heure.
+  ! 03/11/2026 ! 17/11/2026 ! heure
+i put the logs in ~/Library/Logs/Foo/error.log, can you have a look when your free
+  > I put the logs in ~/Library/Logs/Foo/error.log, can you have a look when you're free?
+  ! ~/Library/Logs/Foo/error\.log
+shopping for sunday:\n- 2 kg potatos\n- olive oil\n- chese for the gratin\n- wine (red)
+  = shopping for sunday:\n- 2 kg potatoes\n- olive oil\n- cheese for the gratin\n- wine (red)
+  > Shopping for Sunday:\n- 2 kg potatoes\n- olive oil\n- cheese for the gratin\n- wine (red)|Shopping for Sunday:\n- 2 kg of potatoes\n- olive oil\n- cheese for the gratin\n- wine (red)
+  ! 2\s?kg ! olive oil ! gratin ! \bred\b
+Hi Karen,\n\nthanks for sending the quote over. it looks good to us.\n\nwe would like to go ahaed with option 2, can you send the contract this week?\n\nBest,\nTom
+  = Hi Karen,\n\nthanks for sending the quote over. it looks good to us.\n\nwe would like to go ahead with option 2, can you send the contract this week?\n\nBest,\nTom
+  > Hi Karen,\n\nThanks for sending the quote over. It looks good to us.\n\nWe would like to go ahead with option 2. Can you send the contract this week?\n\nBest,\nTom
+  ! karen ! option (?:2|two) ! contract ! \btom\b
+on part a 9h demain\nwe leave at 9 tomrorow
+  = on part a 9h demain\nwe leave at 9 tomorrow
+  > On part à 9h demain.\nWe leave at 9 tomorrow.
+  ! demain ! leav|depart
+she goes "i never said that" and im like "yes you did, i have the screenshto"
+  = she goes "i never said that" and im like "yes you did, i have the screenshot"
+  > She goes, "I never said that," and I'm like, "Yes you did, I have the screenshot."
+  ! \bshe\b ! never|\bnot\b|\b(?:do|does|did|ca|has|is|wo|ai)n['’]?t\b|den(?:y|ied)
+Yahir y Jhoana ya confirmaron, falta Xóchitl
+  > Yahir y Jhoana ya confirmaron, falta Xóchitl.
+  ! yahir ! jhoana ! x[oó]chitl
+does eBay still take 13% on sneakers or did that chnage
+  = does eBay still take 13% on sneakers or did that change
+  > Does eBay still take 13% on sneakers, or did that change?
+  ! ebay ! 13
+translate this to spanish: the meeting is moved to teh 5th floor
+  = translate this to spanish: the meeting is moved to the 5th floor
+  > Translate this to Spanish: the meeting is moved to the 5th floor.|Translate this to Spanish: the meeting has moved to the 5th floor.|Translate this to Spanish: the meeting has been moved to the 5th floor.
+  ! translat ! spanish ! meeting ! 5th|fifth
+hazme un resumen de este texto en tres pnutos porfa
+  = hazme un resumen de este texto en tres puntos porfa
+  > Hazme un resumen de este texto en tres puntos, porfa.
+  ! resum ! texto ! tres|3
+what is the capital of australia? answer in one wrod
+  = what is the capital of australia? answer in one word
+  > What is the capital of Australia? Answer in one word.
+  ! capital ! australia ! one|single

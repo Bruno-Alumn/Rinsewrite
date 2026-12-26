@@ -116,6 +116,8 @@ def _slipped(x: str, y: str, code: str) -> bool:
     if x in prompts._SLANG or x in MEANS[code] or x in _CASUAL or (code, x) in prompts._DISPLAY or code == "fr" and (x[1:] == y or prompts._contraction(x)):  # "jpeux" isn't "peux"
         return False
     freq = prompts._freqs(code)
+    if code != "en" and prompts._bare_freqs(code).get(prompts._norm(x), 0.0) >= max(3.0, freq.get(x, 0.0) + 0.5):  # "pates" lacks its accent, not a "t"
+        return False
     if x not in freq and code == "es" and (kind != "swap" and prompts._undoubled(x) != prompts._undoubled(y) or verbs.infinitives(x) & verbs.infinitives(y)):  # "sugeri"
         return False
     if kind != "swap" and freq.get(x, 0.0) >= 3.0 or typed._exists(x, code) and x not in freq:
@@ -132,6 +134,71 @@ def _guesses(w: str, lang: str) -> tuple[str, ...]:
     casual = [c for c in (*prompts._SLANG, *(k for (of, k) in prompts._DISPLAY if of == code), *(prompts._CONTRACTED if code == "fr" else ()))
               if len(c) > 2 and _slip(w, c) == "swap" or len(c) > 3 and "'" not in c and _slip(w, c)]
     return (*prompts._word_cands(w, code), *sorted(casual))
+
+
+@lru_cache(maxsize=4096)
+def _apart(w: str, code: str) -> str | None:
+    """Two words typed as one: "porquenos" -> "porque nos", "thegame" -> "the game"."""
+    freq = prompts._bare_freqs(code)
+    if len(w) < 6 or prompts.one_slip(w, code):
+        return None
+    for i in range(2, len(w) - 1):
+        z = freq.get(w[:i], 0.0), freq.get(w[i:], 0.0)
+        if min(z) >= 5.0 and max(z) >= 5.9:  # one of them a small word: "babyhouse" is one
+            return f"{w[:i]} {w[i:]}"
+    return None
+
+
+@lru_cache(maxsize=4096)
+def _theirs(w: str, code: str) -> str | None:
+    """w is a word of the other two languages, one slip off: "tomorow" in Spanish, "luanch" in French."""
+    if len(w) < 5 or prompts.one_slip(w, code):
+        return None
+    for other in prompts._CODES.values():
+        if other == code or prompts._bare_freqs(other).get(prompts._norm(w), 0.0) >= 2.5:
+            continue
+        for c in (prompts._MISSPELLED[other].get(w), prompts.one_slip(w, other)):
+            if c and prompts._freqs(other).get(c, 0.0) >= 4.2 and _slip(w, prompts._norm(c)) in ("swap", "less") and prompts._freqs(code).get(c, 0.0) < 4.5:
+                return c
+    return None
+
+
+def _word_there(w: str, lang: str) -> bool:
+    """w is a word, if a rare one: "llenad", "comptée"."""
+    code = prompts._CODES[lang]
+    return prompts._freqs(code).get(w, 0.0) < 2 and (_fine(w, lang) or prompts.is_form(prompts._norm(w), code) or code == "es" and bool(re.search("[aei]d$", w)))
+
+
+def unslip(text: str, lang: str | None) -> str:
+    """text with the words put right that need no model and are garbled in any style: a space typed a letter early
+    or late ("ante sdel" -> "antes del") or not at all, and typos in the odd word of another language."""
+    code = prompts._CODES.get(lang or "", "")
+    if not code or not prompts._freqs(code):
+        return text
+    freq = prompts._bare_freqs(code)
+
+    def shifted(a: str, b: str) -> str | None:
+        z = freq.get(prompts._norm(a), 0.0), freq.get(prompts._norm(b), 0.0)
+        odd = a if z[0] < z[1] else b
+        if not (a + b).islower() or min(z) >= 3.0 and code != "en" or min(z) >= 4.3 or max(z) >= 4.3 and _word_there(odd, lang):
+            return None
+        for x, y in ((a + b[0], b[1:]), (a[:-1], a[-1] + b)):
+            new = freq.get(prompts._norm(x), 0.0), freq.get(prompts._norm(y), 0.0)
+            if min(new) >= 4.2 and sum(new) - sum(z) >= 4.0 and max(len(x), len(y)) > 2:
+                return f"{x} {y}"
+        return None
+
+    for m in reversed(list(re.finditer(r"(?<![\w'’@#/.-])(?=([^\W\d_]{2,}) ([^\W\d_]{2,})(?![\w'’@/-]|\.\w))", text))):
+        if new := shifted(m[1], m[2]):
+            text = text[: m.start()] + new + text[m.end(2) :]
+
+    def word(m: re.Match) -> str:
+        w = m[0]
+        if not w.islower() or prompts._norm(w) in freq or _fine(w, lang) and not (others.is_borrowed(w, code) and _theirs(w, code)):
+            return w
+        return _apart(w, code) or _theirs(w, code) or w
+
+    return re.sub(r"(?<![\w'’@#/.-])[^\W\d_]{5,}(?![\w'’@/-]|\.\w)", word, text)
 
 
 def is_typed(text: str, lang: str | None) -> bool:

@@ -1,6 +1,7 @@
 """Real-looking messages at every slider position: English, Spanish, French, two languages in one
 message, languages Rinsewrite doesn't correct, and odd inputs. The messages and what is expected of
-them are in messages.txt.
+them are in messages.txt. The rules were written with those; messages_unseen.txt has others, to be
+scored without reading what went wrong.
 
   test_messages.py [-v] [part/parts] [file]     -v lists what went wrong; 1/3 does every third message
 
@@ -34,7 +35,7 @@ def load(path: str) -> list[dict]:
             elif line[2] == "=":
                 rows[-1]["minimal"] = line[4:].replace("\\n", "\n")
             elif line[2] == ">":
-                rows[-1]["standard"] = [w for answer in line[4:].split("|") for w in either(answer)]
+                rows[-1]["standard"] = [w for answer in line[4:].replace("\\n", "\n").split("|") for w in either(answer)]
             else:
                 rows[-1]["keep"] = re.split(r" ! ", line[4:])
     return rows

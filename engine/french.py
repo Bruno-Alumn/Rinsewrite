@@ -283,9 +283,9 @@ def _as_typed(src: str, out: str, grammar: int, humanize: int) -> str:
                 put(m, m + 1, n, n + 1)
             elif x[:-1] + "s" == y and x.endswith("e") and _woman(na, m, x, y):  # "contente" -> "contents"
                 put(m, m + 1, n, n + 1)
-            elif x in (y + "e", y + "es", y[:-1] + "es") and y != x[:-1] + "s" and _woman(na, m, x, y):  # "je suis prête" -> "prêt"
+            elif x in (y + "e", y + "es", y.rstrip("s") + "es" * y.endswith("s")) and y != x[:-1] + "s" and _woman(na, m, x, y):  # "je suis prête" -> "prêt"
                 back.append((b[n].end() - (x.endswith("es") and y.endswith("s")), b[n].end(), "es" if x.endswith("es") else "e"))
-            elif x == y + "s" and {"vous", "nous", "les"} & set(na[max(0, m - 4) : m]) and (_HAVE | _BE) & set(na[max(0, m - 3) : m]):  # "je vous ai vus"
+            elif x == y + "s" and {"vous", "nous", "les", "on"} & set(na[max(0, m - 4) : m]) and (_HAVE | _BE) & set(na[max(0, m - 3) : m]):  # "je vous ai vus"
                 back.append((b[n].end(), b[n].end(), "s"))
             elif x.endswith("ez") and prev not in _HAVE | _BE and not _YOU & set(na) and re.sub("ez$", "", x) == re.sub("e?s?$", "", y) and grammar < 4:  # "donnez-moi" -> "donne-moi"
                 put(m, m + 1, n, n + 1)

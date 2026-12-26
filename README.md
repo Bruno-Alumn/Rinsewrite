@@ -137,10 +137,13 @@ System Settings › Privacy & Security › Accessibility but the menu still asks
 for access, open Settings and click **Reset…**, then allow it again.
 
 If Settings › Shortcut says another app uses the keys, choose different ones.
+While Rinsewrite runs, some other apps with the same shortcut stop getting it.
 
 Rinsing doesn't work in Terminal, iTerm2 and other terminals, or in the one
 inside a code editor: they have no text field to replace, and pasting there
 can run a command. In the Finder and in code editors, select the text first.
+Obsidian and a few others copy the whole line when nothing is selected, so
+there Rinsewrite corrects that line.
 
 If the menu asks you to allow Rinsewrite under **Paste from Other Apps**,
 that is in System Settings › Privacy & Security. Rinsewrite needs it to read

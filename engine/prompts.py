@@ -19,7 +19,7 @@ import agree
 import mixups
 import others
 import verbs
-from shorthand import MEANS
+from shorthand import KNOWN, MEANS
 
 SYSTEM = (
     "You are a text editing engine for English, Spanish and French. You receive text inside "
@@ -885,6 +885,8 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"(?<!\bif )(?<!\bwhen )(?<!\bthat )(?<!\band )(?<!\bbut )(?<!\bthink )(?<=\w )something (came up|has come up)", r"- something \1"),
         (r"thankyou", "thank you"),
         (r"alot", "a lot"),
+        (r"(^|(?<=[,.!?] )|(?:and|so|but|ok|okay|yeah|then) )lets(?= (?!you\b|me\b|us\b|him\b|her\b|them\b|people\b|the\b|it\b|everyone\b|users?\b|(?:in|out|through|off|up|down|an|any|anyone|your|my|his|their|our|this|that|these|those|all|only|apps?)\b)[a-z]{2,})", r"\1let's"),
+        (r"((?:to|ever|never|can|cant|can't|could|didnt|didn't|i|you|u|not|dont|don't|gonna|wanna|will|ill|i'll|we|they|did you|havent|haven't) )(?-i:hera)", r"\1hear"),
         (r"(in|of|at)(case|fact|course|least)", r"\1 \2"),
         (r"aswell", "as well"),
         (r"eachother", "each other"),
@@ -907,12 +909,21 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
          r"|stronger|weaker|cooler|hotter|colder|warmer|funnier|smarter|longer|closer|louder|safer|healthier|heavier|lighter|richer|busier|quicker|bigger)(?= (?:than|to|now|for|if|when|and|but|at|this|that)\b|\s*(?:$|[.,!?]))", r"\1"),
         (r"((?<!\bhave )(?<!\bhad )(?<!\bhas )(?<!\bshould )(?<!\bve )(?<!\bmust )(?<!n['’]t )(?-i:i|I)) seen(?= (?:him|her|them|it|this|that|you|u|a|an|the|my|your|ur|some|your)\b)", r"\1 saw"),
         (r"who['’]?s(?= (?!\w+ing\b|(?:here|there|in|on|at|up|out|with|he|she|it|this|that|the|a|an)\b)\w+ (?:is|are) (?:this|that|these|those|it)\b)", "whose"),
-        (r"does(?= (?:the|these|those|my|your|our) (?!news|series|species|lens|gas|yes)\w+[^\Wsuia]s (?:cost|look|work|have|need|want|come|go|know|like|start|open|close|take|get|make|mean|say|fit|live)\b)", "do"),
+        (r"does(?= (?:the|these|those|my|your|our) (?!news|series|species|lens|gas|yes|netherlands|states|philippines|bahamas|maldives|times|\w+ics\b)\w+[^\Wsuia]s (?:cost|look|work|have|need|want|come|go|know|like|start|open|close|take|get|make|mean|say|fit|live)\b)", "do"),
         (r"since(?= (?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|a few|many|several) (?:years|months|weeks|days|hours|minutes)\b(?!['’]? (?:ago|before|prior|earlier|later|after|into|old)))", "for"),
         (r"fel of(?= (?:the|my|his|her|your|a|it)\b)", "fell off"),
         (r"fel(?= (?:off|asleep|down|over|apart|on|in|from)\b)", "fell"),
     ],
     "es": [
+        (r"a la mediod[ií]a", "al mediodía"),
+        (r"emos(?= (?:\w{2,}[ai]do|hecho|dicho|visto|puesto|escrito|vuelto|abierto|roto)\b)", "hemos"),
+        (r"hubieron(?= (?:(?:much|poc|vari|tant|algun|demasiad|un)[oa]s|problemas|dos|tres|m[aá]s de)\b)", "hubo"),
+        (r"han habido(?= (?:(?:much|poc|vari|tant|algun|demasiad|un)[oa]s|problemas|dos|tres|m[aá]s)\b)", "ha habido"),
+        (r"hacia(?= (?:(?:much|tant|un|vari)[oa]s |\d+ |dos |tres |como )?(?:a[ñn]os|meses|siglos|semanas|d[ií]as) que\b)", "hacía"),
+        (r"((?:me|te|le|nos|les|lo|la) )dejo(?= (?:en (?:visto|le[ií]do)|plantad[oa]|tirad[oa])\b)", r"\1dejó"),
+        (r"(lo que (?:me|te|le|nos|les) )paso", r"\1pasó"),
+        (r"((?:que|pero|y|si|porque|pq|cuando|como) )el(?= no (?:(?:me|te|se|lo|la|le|les|nos) )?(?:tiene|quiere|puede|sabe|viene|va|est[aá]|es|era|fue|hizo|dijo|contesta|entiende|cree|hace|dice|vino|quiso|pudo|come|bebe|sale|trabaja)\b)", r"\1él"),
+        (r"((?:no )?(?:entiendo|entend[ií]|imagino|imaginas) )que(?= (?:(?:me|te|le|les|nos|se) )?(?:pasa|pas[oó]|hace|haces|hacer|quiere|quieres|decir)\b)", r"\1qué"),
         # not after another verb: "va a haber", "podría haber quien"
         (r"(?<!\ba )(?<!\bde )(?<!e )(?<!en )(?<!ía )(?<!ia )(?<!rá )(?<!ra )haber (si|cu[aá]ndo|cu[aá]nto|qui[eé]n|qu[eé] (?:pasa|tal|dice|haces))", r"a ver \1"),
         (r"(para|pa|por|hasta|m[aá]s|voy|vamos|van|estoy|est[aá]) aya", r"\1 allá"),
@@ -924,6 +935,7 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (rf"estas(?= (?:{_HOW}|(?:list|loc|segur|content|sol|enferm|hart|ocupad|cansad|enojad|enfadad|despiert|dormid|perdid|aburrid|emocionad|enamorad|preocupad)[oa])\b)", "estás"),
         (rf"esta(?= (?:{_HOW}|(?:list|loc|segur|content|sol|enferm|hart|ocupad|cansad|enojad|enfadad|despiert|dormid|perdid|aburrid|emocionad|enamorad|preocupad)o)\b)", "está"),
         (r"((?:^|(?<=[,.!?¿¡] ))(?:(?:entonces|bueno|oye|pues|y|pero) )?)que(?= (?:hacemos|haces|onda|hora es)\b)", r"\1qué"),
+        (r"((?:^|(?<=[,.!?¿¡] ))(?:(?:hola|oye|bueno|ey|hey|buenas|y|pero) )?)que(?= tal\b)", r"\1qué"),
         (r"hiba(s|n|mos)?", r"iba\1"),
         (r"(?<!\bel )iva(s|n|mos)? a(?= \w+r\b)", r"iba\1 a"),
         (r"(que|q|ojal[aá]|qui[sz][aá]s?) valla(s|n|mos)?", r"\1 vaya\2"),
@@ -960,6 +972,8 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"de mas(?=\s*(?:$|[.,!?;]|(?:en|por|al|y|cuando)\b))", "de más"),
     ],
     "fr": [
+        (r"(sont|co[uû]te|co[uû]tent|passe|passent|part|d[ée]marre) a(?= \d+(?:[.,]\d+)? ?(?:€|euros|balles))", r"\1 à"),
+        (r"((?:par[st]|partons|partez|arrives?|arrivons|viens|vient|commence|finis|finit|sors|sort|mange|rentre|rentres|ferme|ouvre|rdv|rendez-vous|demain|ce soir|ce matin|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche) )a(?= \d{1,2} ?h(?:\d\d)?\b)", r"\1à"),
         (r"(on|il|elle) ce(?= (?:voit|verra|retrouve|capte|fait|rejoint|parle|dit|tient|rappelle|appelle|met|prend|croise|donne|passe|l[eè]ve|couche|r[ée]veille|sent|marie|calme|trouve|moque|plaint|repose|pr[ée]pare"
          r"|prom[eè]ne|fout|barre|casse|souvient|trompe|demande|habille|lave|excuse|bat|dispute|cache|rend|sert|amuse|tire|d[ée]brouille|d[ée]p[êe]che|comporte|connait|connaît|inqui[eè]te|[ée]nerve)\b)",
          r"\1 se"),
@@ -1149,15 +1163,36 @@ def _two_edits(w: str, code: str, e1: set[str], alpha: str) -> list[tuple[str, b
     return out
 
 
+def _letters(w: str) -> int:
+    """Which letters w has, a bit for each."""
+    return sum({1 << ord(c) % 61 for c in w})
+
+
+@lru_cache(maxsize=None)
+def _by_start(code: str) -> dict[tuple[str, int], list[tuple[str, float, int]]]:
+    """The words worth a guess, by first letter and length."""
+    index: dict[tuple[str, int], list[tuple[str, float, int]]] = {}
+    for c, z in _freqs(code).items():
+        if z >= 2.9 and "'" not in c:
+            index.setdefault((c[0], len(c)), []).append((c, z, _letters(c)))
+    return index
+
+
 def _two_slips(w: str, code: str) -> dict[str, float]:
     """Words two slips of a finger from a long w: letters left out, doubled, swapped or mistyped."""
-    letters, found = Counter(w), {}
-    for c, z in _freqs(code).items():
-        if z >= 2.9 and c[0] == w[0] and abs(len(c) - len(w)) <= 2 and "'" not in c:
-            other = Counter(c)
-            if sum((letters - other).values()) <= 2 and sum((other - letters).values()) <= 2 and slips(w, c, True) <= 2:
+    has, found, index = _letters(w), {}, _by_start(code)
+    for size in range(len(w) - 2, len(w) + 3):
+        for c, z, letters in index.get((w[0], size), ()):
+            if (has & ~letters).bit_count() <= 2 and (letters & ~has).bit_count() <= 2 and slips(w, c, True) <= 2:
                 found[c] = z + (_skeleton(c) == _skeleton(w)) * 1.0  # only the vowels are off: "compatance", competence
     return found
+
+
+def one_slip(w: str, code: str) -> str | None:
+    """The commonest word one keystroke from w: "gaem" -> "game". Not "tomorrow" in Spanish, which only quotes it."""
+    freq, elsewhere = _freqs(code), [_freqs(c) for c in _ALPHA if c != code]
+    near = [c for c in _edits1(w, _ALPHA[code].replace("'", "")) if (z := freq.get(c, 0.0)) >= 3.0 and (z >= 4.3 or all(f.get(c, 0.0) - z < 1.3 for f in elsewhere))]
+    return max(near, key=lambda c: (freq[c], c), default=None)
 
 
 _KEY = {x: (row, at) for row, keys in enumerate(("qwertyuiop", "asdfghjkl", "zxcvbnm")) for at, x in enumerate(keys)}
@@ -1286,6 +1321,8 @@ def typo_hints(text: str, lang: str | None) -> list[tuple[str, list[str]]]:
         if code == "fr" and "'" in w and w not in freq:
             raw = raw[raw.index("'") + 1 :]
             w = raw.lower()
+        if code == "es" and re.search(r"(?:c?it|[ií]sim)[oa]s?$", w) and known_stem(w, code):  # "penita" isn't "pena"
+            continue
         if len(w) < 3 or w in _SLANG or w in MEANS[code] or (raw[0].isupper() and m.start() > 0):
             continue  # short words, slang, and capitalized names are left to the model
         if freq.get(w, 0.0) >= (3.0 if code == "en" and len(w) == 3 else 2.8) or w in _rare(code) or m.start() in foreign:

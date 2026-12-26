@@ -79,17 +79,32 @@ enum TextReplacer {
     /// Whether this was copied from a terminal: its last line is a prompt.
     static func isFromTerminal(_ text: String) -> Bool {
         let last = text.split(whereSeparator: \.isNewline).last { $0.contains { !$0.isWhitespace } } ?? ""
-        return last.range(of: #"^\s*(\S+@\S+( \S+)? %|\S+@[^\s:]+:\S*[$#]|\[\S+@\S+ \S+\][$#]|[❯➜])( |$)"#, options: .regularExpression) != nil
+        // Not "➜ buy milk" or "ana@acme.com 50 % off".
+        let prompts = [#"\S+@[^\s.]+( \S+)? %( |$)"#, #"\S+@\S+ [~/]\S* %( |$)"#, #"\S+@[^\s:]+:\S*[$#]( |$)"#, #"\[\S+@\S+ \S+\][$#]( |$)"#,
+                       #"[❯➜]\s*$"#, #"➜  (~( |$)|\S+ git:\()"#]
+        return last.range(of: #"^\s*("# + prompts.joined(separator: "|") + ")", options: .regularExpression) != nil
     }
 
     /// Where ⌘A would select every file, or a whole file of code, or a
     /// terminal's scrollback, and the app doesn't say which.
     private static var frontIsNoPlaceForSelectAll: Bool {
         let id = frontID()
-        return ["com.apple.finder", "com.microsoft.VSCode", "com.microsoft.VSCodeInsiders", "com.vscodium",
+        return ["com.apple.finder", "com.apple.dt.Xcode", "com.sublimetext.3", "com.sublimetext.4", "com.microsoft.VSCode", "com.microsoft.VSCodeInsiders", "com.vscodium",
                 "com.todesktop.230313mzl4w4u92", "com.exafunction.windsurf", "com.google.antigravity",
                 "com.google.android.studio", "dev.zed.Zed", "com.panic.Nova"].contains(id)
             || id.hasPrefix("com.jetbrains.")
+    }
+
+    /// Code editors copy the whole line when nothing is selected, and ⌘V would
+    /// add the rinsed one to it. VS Code, and what's built on it, says so on
+    /// the clipboard.
+    private static func isUnselectedLine(_ text: String) -> Bool {
+        if let data = pasteboard.data(forType: NSPasteboard.PasteboardType("org.chromium.web-custom-data")),
+           let name = "vscode-editor-data".data(using: .utf16LittleEndian), data.range(of: name) != nil,
+           let unselected = #""isFromEmptySelection":true"#.data(using: .utf16LittleEndian) {
+            return data.range(of: unselected) != nil
+        }
+        return frontIsNoPlaceForSelectAll && text.last?.isNewline == true && !text.dropLast().contains(where: \.isNewline)
     }
 
     // A private event source, so the shortcut's own held keys (⌥) don't
@@ -164,11 +179,15 @@ enum TextReplacer {
     private static func selection(in field: AXUIElement) -> Selection {
         // A password field doesn't copy, so ⌘A would only leave the password selected.
         if attribute(kAXSubroleAttribute, of: field) as? String == kAXSecureTextFieldSubrole { return .secure }
-        let role = attribute(kAXRoleAttribute, of: field) as? String
+        let role = role(of: field)
         guard let range = selectedRange(in: field) else { return selection(length: 0, role: role, characters: nil) }
         return selection(length: range.length,
                          role: role,
                          characters: attribute(kAXNumberOfCharactersAttribute, of: field) as? Int)
+    }
+
+    private static func role(of field: AXUIElement) -> String? {
+        attribute(kAXRoleAttribute, of: field) as? String
     }
 
     private static func selectedRange(in field: AXUIElement) -> (value: AXValue, length: Int)? {
@@ -240,7 +259,7 @@ enum TextReplacer {
     private static func copy(wholeField: Bool, app: pid_t?, completion: @escaping (Copied) -> Void) {
         let start = pasteboard.changeCount
 
-        // `isOther`: it copied something that isn't text, like a picture.
+        // `isOther`: it copied something without words, like a picture.
         func copyOnce(timeout: TimeInterval, then: @escaping (_ text: String?, _ isOther: Bool) -> Void) {
             let before = pasteboard.changeCount
             let pressed = Date()
@@ -255,7 +274,8 @@ enum TextReplacer {
                     let isFile = pasteboard.types?.contains(.fileURL) == true
                     let text = isFile ? nil : pasteboard.string(forType: .string)
                     then(text.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 },
-                         text == nil)
+                         // Spaces are a selection. An empty line may be what the app copies without one.
+                         text?.contains { $0.isWhitespace && !$0.isNewline } ?? true)
                 }
             }
         }
@@ -293,7 +313,9 @@ enum TextReplacer {
             // There is something to copy, so a slow app gets the time. Its
             // answer after that would stay on your clipboard.
             saidSelected = true
-            copyOnce(timeout: 1.5) { text, isOther in completion(text.map(Copied.text) ?? (isOther ? .nothing : .late)) }
+            copyOnce(timeout: 1.5) { text, _ in completion(text.map(Copied.text) ?? (pasteboard.changeCount != start ? .nothing : .late)) }
+        case .nothing where wholeField && frontIsNoPlaceForSelectAll && field.flatMap(role(of:)) == kAXTextAreaRole:
+            completion(.selectFirst) // a file of code
         case .nothing where wholeField:
             copyAll(cursor: field.flatMap { field in selectedRange(in: field).map { (field, $0.value) } })
         case .nothing, .secure:
@@ -305,8 +327,11 @@ enum TextReplacer {
             let isSlow = app.map(slowApps.contains) ?? false
             let mayTakeAll = wholeField && selected == .unknown && !frontIsNoPlaceForSelectAll
             copyOnce(timeout: mayTakeAll && !isSlow ? 0.15 : 0.35) { text, isOther in
+                if let text, !isUnselectedLine(text) { return completion(.text(text)) }
                 // A selected picture is a selection too: ⌘A would rinse over it.
-                if text == nil, !isOther, mayTakeAll { copyAll(cursor: nil) } else { completion(text.map(Copied.text) ?? (wholeField && !mayTakeAll && !isOther ? .selectFirst : .nothing)) }
+                if text == nil, isOther { return completion(.nothing) }
+                if text == nil, mayTakeAll { return copyAll(cursor: nil) }
+                completion(wholeField ? .selectFirst : .nothing)
             }
         }
     }

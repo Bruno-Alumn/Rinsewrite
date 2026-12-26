@@ -9,6 +9,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 from collections import OrderedDict
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -199,13 +200,14 @@ class Engine:
         Links, emails, handles, code and the writer's own `words` never reach the model (keep.py)."""
         t0 = time.time()
         level = prompts.mode_for(grammar, humanize)
+        given, text = text, unicodedata.normalize("NFC", text)  # an accent of its own, as in file names, reads as a letter
         prose = keep.without_tokens(text)
         lang = prompts.detect_lang(prose)  # whole text: more reliable than per line
         parts = keep.BREAKS.split(text)  # lines at even positions, the breaks between them at odd
         r: dict = {"tokens": 0}
-        in_code, several = False, len(parts) > 1
+        in_code, several, other, ours = False, len(parts) > 1, None, 0
         if not several and (name := others.name(prose)):  # Catalan would come back as Spanish
-            return {**r, "text": text, "ms": round((time.time() - t0) * 1000), "lang": None, "other": name,
+            return {**r, "text": given, "ms": round((time.time() - t0) * 1000), "lang": None, "other": name,
                     **dict(zip(("grammar_step", "humanize_step"), prompts.split_mode(level)))}
         for i in range(0, len(parts), 2):
             fence = parts[i].lstrip().startswith("```")
@@ -216,8 +218,9 @@ class Engine:
                 if several:
                     alone = keep.without_tokens(parts[i])
                     if name := others.name(alone):
-                        r["other"] = name
+                        other = name
                         continue
+                    ours += keep.has_words(alone)
                     line_lang = others.line_language(alone, lang)
                 line = self._correct_line(parts[i], level, line_lang, prose, cell, words)
                 parts[i] = line["text"]
@@ -227,6 +230,8 @@ class Engine:
         r.pop("ids", None)
         r.pop("note", None)
         r.pop("raw", None)
+        if other and not ours:
+            r["other"] = other
         r["text"] = "".join(parts)
         r["ms"] = round((time.time() - t0) * 1000)
         r["grammar_step"], r["humanize_step"] = prompts.split_mode(level)
@@ -242,26 +247,31 @@ class Engine:
             return {"text": line, "tokens": 0}
         core = body.strip()
         lead, trail = body[: body.index(core)], body[body.index(core) + len(core) :]
-        pieces = others.parts(core, lang)
-        if len(pieces) > 1:
-            return self._correct_pieces(marker + lead, pieces, trail, level, prose, words)
         masked, kept = keep.mask(core, words)
+        if words and not keep.has_words(masked):  # nothing but words on the list
+            return {"text": marker + lead + keep.unmask(masked, kept) + trail, "tokens": 0}
+        pieces = others.parts(masked, lang)
+        if len(pieces) > 1:
+            r = self._correct_pieces(pieces, level, prose, bool(marker or cell))
+        else:
+            r = self._correct_masked(masked, level, lang, prose, bool(marker or cell))
+        if keep.lost(masked, r["text"]):  # never send a broken link; leave the line alone
+            return {"text": line, "tokens": r["tokens"], "fallback": "unchanged"}
+        r["text"] = marker + lead + keep.unmask(r["text"], kept) + trail
+        return r
+
+    def _correct_masked(self, masked: str, level: int, lang: str | None, prose: str, item: bool = False) -> dict:
+        """Correct a line, or a part of one, that has stand-ins for its links."""
         shouted = keep.shouted(masked)
         if shouted:  # the model reads "CALL ME WEHN U GET HOEM" worse than "call me wehn u get hoem"
             masked = masked.lower()
-        if words and not keep.has_words(masked):  # nothing but words on the list
-            return {"text": marker + lead + keep.unmask(masked, kept) + trail, "tokens": 0}
         grammar, humanize = prompts.split_mode(level)
-        as_is = masked
+        masked = as_is = minimal.unslip(masked, lang)
         masked, short = shorthand.write_out(masked, prompts._CODES.get(lang or "", ""))
         if grammar == 0 and lang in prompts._CODES and (humanize == 0 or minimal.is_typed(prose, lang)):
             r = self._correct_one(masked, 0, lang)
             out = minimal.as_written(as_is, r.pop("raw"), lang)
-            if keep.lost(as_is, out):
-                return {"text": line, "tokens": r["tokens"], "fallback": "unchanged"}
-            if shouted:
-                out = keep.shout(out)
-            r["text"] = marker + lead + keep.unmask(out, kept) + trail
+            r["text"] = keep.shout(out) if shouted else out
             return r
         r = self._correct_safe(masked, level, lang)
         # A garbled word may come back without its accent: "etsas" -> "estas".
@@ -270,33 +280,33 @@ class Engine:
             out = prompts.humanize_post(out, lang, prose)
         out = keep.restore_emoji(out, masked)
         out = shorthand.put_back(out, short, grammar)
-        if marker or cell:
+        if item:
             out = keep.tidy_item(out, masked)
         if shouted and grammar < 2:  # Standard and up correct capitals
             out = keep.shout(out)
-        if keep.lost(masked, out):  # never send a broken link; leave the line alone
-            return {"text": line, "tokens": r["tokens"], "fallback": "unchanged"}
-        r["text"] = marker + lead + keep.unmask(out, kept) + trail
+        r["text"] = out
         return r
 
-    def _correct_pieces(self, lead: str, pieces: list[tuple[str, str | None]], trail: str, level: int, prose: str,
-                        words: list[str] | tuple) -> dict:
+    def _correct_pieces(self, pieces: list[tuple[str, str | None]], level: int, prose: str, item: bool) -> dict:
         """Correct a line in two languages, each part in its own."""
         out, tokens, grammar = [], 0, prompts.split_mode(level)[0]
         for piece, lang in pieces:
-            settled = accents.settle(piece, lang) if lang and grammar else piece
-            count = len(piece.split())
-            if lang and count >= 3:
-                r = self._correct_line(piece, level, lang, prose, words=words)
+            part = piece.strip()
+            settled = accents.settle(part, lang) if lang and grammar else part
+            count = len(part.split())
+            if lang and count >= 3 and keep.has_words(part):
+                r = self._correct_masked(part, level, lang, prose)
                 tokens += r["tokens"]
                 # A few words have too little around them: "at the latest" -> "at least".
-                if count >= 5 or prompts.same_words(settled, r["text"]) or prompts.typo_hints(piece, lang):
+                if not keep.lost(part, r["text"]) and (count >= 5 or prompts.same_words(settled, r["text"]) or prompts.typo_hints(part, lang)):
                     settled = r["text"]
             out.append(settled)
         text = others.join([piece for piece, _ in pieces], out)
         if grammar >= 2:
             text = re.sub(r"(?<![\w'’])i(?=['’](?:m|ll|ve|d)\b)", "I", text[:1].upper() + text[1:])
-        return {"text": lead + text + trail, "tokens": tokens}
+            if text[-1:].isalpha() and not item:  # the last part was too short to be corrected
+                text += "."
+        return {"text": text, "tokens": tokens}
 
     def _correct_safe(self, text: str, level: int, lang: str | None) -> dict:
         """Correct one line; never return a translation. Retries with Humanize off, then gives up."""
@@ -437,6 +447,7 @@ class Engine:
         if lang == "French":
             fixed = french.as_typed(core, fixed, g, h)
         fixed = verbs.as_typed(core, verbs.whom_as_typed(core, fixed, lang, formal=g >= 4), lang, formal=g >= 4)
+        fixed = verbs.going_as_typed(core, fixed, lang)
         return {"text": lead + fixed + trail, "tokens": len(out), "ids": ids, "raw": raw,
                 "note": prompts.has_note(written, core) and not self._done(out)}
 
