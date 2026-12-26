@@ -31,8 +31,8 @@ while queue:
         elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
             queue.append(node.module.split(".")[0])
 
-files = [name + ".py" for name in needed] + ["requirements.txt"]
-files += [os.path.basename(path) for path in glob.glob(os.path.join(source, "*.tsv"))]
+files = [name + ".py" for name in needed]
+files += [os.path.basename(path) for kind in ("*.tsv", "*.txt") for path in glob.glob(os.path.join(source, kind))]
 missing = sorted(name for name in files if not os.path.exists(os.path.join(bundled, name)))
 if missing:
     sys.exit("error: the engine needs these files and the app doesn't have them; "

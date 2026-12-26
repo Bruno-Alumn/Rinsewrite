@@ -23,6 +23,8 @@ _LETTERS = str.maketrans({"ß": "ss", "ø": "o", "ł": "l", "ı": "i", "đ": "d"
 
 def plain(w: str) -> str:
     """w in small letters without its accents."""
+    if w.isascii():
+        return w.lower()
     return "".join(c for c in unicodedata.normalize("NFD", w.lower().translate(_LETTERS)) if unicodedata.category(c) != "Mn")
 
 
@@ -53,26 +55,62 @@ _SWITCH = 3.0  # what a change of language costs, so one borrowed word isn't one
 _LATIN = re.compile(r"[a-zà-öø-ÿāăąćčďđēęěğīıłńňōőœřśşšťūůűźżžșț]", re.I)
 
 
-def _parts(w: str, known: dict[str, float]) -> float:
+# The letters with an accent that each language has: "ò" is in none of ours, "è" isn't Spanish.
+_ACCENTED = {"en": "", "es": "áéíóúüñ", "fr": "àâæçéèêëîïôœùûüÿ", "ca": "àèéíïòóúüç", "pt": "áàâãçéêíóôõú", "it": "àèéìíîòóùú", "de": "äöüß", "nl": "áéèëïóöúü"}
+_TURNED = str.maketrans("àèìòùáéíóú", "áéíóúàèìòù")
+_MISSPELLED = 1.5  # what an accent costs a language that writes the word without it, or with another
+_RARE = 3.0  # how common the words of rare_ca.txt and the like count as
+
+
+@lru_cache(maxsize=None)
+def _rare(code: str):
+    import prompts
+
+    return prompts._WordList(f"rare_{code}.txt", frozenset())
+
+
+def _part(p: str, known: dict[str, float], code: str) -> float:
+    """How common p is among known, the words of a language. An accent has to fit it too: "és" is Catalan, not Spanish."""
+    import prompts
+
+    k = plain(p)
+    z = max(known.get(k, 0.0), _NONE)
+    if z <= _NONE and code in _NEAR and k in _rare(code) and not _meant(p):
+        z = _RARE
+    if k == p or code not in _ACCENTED:
+        return z
+    spelled = prompts._freqs(code) if code in _KNOWN else known
+    turned = spelled.get(p.translate(_TURNED), 0.0) - _MISSPELLED  # "està" for "está"
+    if p in spelled or turned > _NONE:
+        return max(spelled.get(p, 0.0), turned, _NONE)
+    if len(p) == 1 or any(plain(c) != c and c not in _ACCENTED[code] for c in p):
+        return min(z - _MISSPELLED, _NONE + 1) if z > _NONE else z - 1
+    return z - _MISSPELLED if z > _NONE else z
+
+
+def _parts(w: str, known: dict[str, float], code: str = "") -> float:
     """How common w is among known; for "l'ecole", its two parts together."""
-    parts = [p for p in plain(w).split("'") if p] or [""]
-    return max(sum(max(known.get(p, 0.0), _NONE) for p in parts) / len(parts), known.get("".join(parts), 0.0))
+    if "'" not in w:
+        return _part(w, known, code)
+    parts = [p for p in w.split("'") if p] or [""]
+    return max(sum(_part(p, known, code) for p in parts) / len(parts), known.get("".join(map(plain, parts)), 0.0) if plain(w) == w else 0.0)
 
 
-def _fits(w: str) -> list[float]:
+@lru_cache(maxsize=4096)
+def _fits(w: str) -> tuple[float, ...]:
     """How common w is in English, Spanish and French, however it's typed: "cest", "llegue", "tmrw"."""
     import prompts
     import verbs
 
     k = plain(w).replace("'", "")
-    fits = [max(_parts(w, prompts._bare_freqs(code)), 4.5 if k in prompts.MEANS[code] else 0.0, 3.0 if k in prompts._rare(code) else 0.0) for code in _KNOWN]
+    fits = [max(_parts(w, prompts._bare_freqs(code), code), 4.5 if k in prompts.MEANS[code] else 0.0, 3.0 if k in prompts._rare(code) else 0.0) for code in _KNOWN]
     if k in prompts._SLANG and max(fits) < 4:
         fits = [4.0] * 3
     if fits[1] < 3 and verbs.infinitives(k):  # "despertate"
         fits[1] = 3.0
     if "'" not in w and prompts._contraction(w):  # "jadore", and "mas" is no Spanish there
         fits[2] = max(fits[2], 5.5 if w in prompts._CONTRACTED else 4.0)
-    return fits
+    return tuple(fits)
 
 
 _LOANED, _MUCH_LESS = 4.3, 1.3  # a word less common than that, and by that much less than elsewhere, is quoted
@@ -95,12 +133,13 @@ def _meant(w: str) -> tuple[float, ...] | None:
     return tuple(max(_NONE, z - 0.5) for z in near) if any(near) else None
 
 
-def _elsewhere(words: list[str]) -> tuple[str, float]:
+@lru_cache(maxsize=64)
+def _elsewhere(words: tuple[str, ...]) -> tuple[str, float]:
     """(the other language that fits words best, how much better than English, Spanish and French do)."""
     fits = [_fits(w) for w in words]
     ours = max(max(map(sum, zip(*fits))), sum(map(max, fits)) - _SWITCH)
     most = [max(f) + 0.5 if max(f) >= _KNOWN_HERE else 9.0 for f in fits]
-    theirs = {code: sum(min(_parts(w, known), m) for w, m in zip(words, most)) - ours - (0 if code in _NEAR else _SURE_FAR - _SURE) for code, known in _others().items()}
+    theirs = {code: sum(min(_parts(w, known, code), m) for w, m in zip(words, most)) - ours - (0 if code in _NEAR else _SURE_FAR - _SURE) for code, known in _others().items()}
     best = max(theirs, key=theirs.__getitem__, default="")
     return best, theirs.get(best, 0.0)
 
@@ -108,15 +147,20 @@ def _elsewhere(words: list[str]) -> tuple[str, float]:
 _GREETING = set("hi hey hello hola salut bonjour coucou dear thanks thx gracias merci ok bye".split())
 
 
+def _went(words: list[str]) -> list[str]:
+    """words with "went" for "we goed", which isn't Dutch."""
+    return ["went" if w == "goed" and before in ("i", "you", "he", "she", "we", "they") else w for before, w in zip(["", *words], words)]
+
+
 def name(text: str) -> str | None:
     """The language of text, if it's one that Rinsewrite doesn't correct."""
     letters = [c for c in text if c.isalpha()]
     if letters and sum(bool(_LATIN.match(c)) for c in letters) < 0.5 * len(letters):
         return "another alphabet"
-    words = _WORD.findall(text.lower().replace("’", "'"))
+    words = _went(_WORD.findall(text.lower().replace("’", "'")))
     if not words or len(words) == 2 and words[0] in _GREETING:  # and a name: "salut joan"
         return None
-    code, by = _elsewhere(words)
+    code, by = _elsewhere(tuple(words))
     ours = max(map(min, zip(*map(_fits, words))))  # how common the rarest is, in the one of ours that has them all
     sure = next((sure for common, sure in _SURE_OURS if ours >= common), _SURE)
     return NAMES[code] if by > sure or by > _SURE_SHORT and ours <= _NONE and _short_in(code, words) else None
@@ -125,7 +169,7 @@ def name(text: str) -> str | None:
 def _short_in(code: str, words: list[str]) -> bool:
     """Whether two or three words could all be of that language, and one of them clearly is: "mi" and "il" alone aren't."""
     known = _others().get(code, {})
-    theirs, ours = [_parts(w, known) for w in words], [max(_fits(w)) for w in words]
+    theirs, ours = [_parts(w, known, code) for w in words], [max(_fits(w)) for w in words]
     return (1 < len(words) < 4 and any(a >= b + 1 for a, b in zip(theirs, ours))
             and all(a > _NONE or b <= _NONE and _meant(w) is None for w, a, b in zip(words, theirs, ours)))
 
@@ -145,14 +189,14 @@ def parts(text: str, main: str | None) -> list[tuple[str, str | None]]:
     words = [m for m in _WORD.finditer(text) if (len(m[0]) > 1 or m[0].lower() in "aeiouyà") and not any(a <= m.start() < b for a, b in links)]
     if len(words) < 3:
         return [(text, main)]
-    typed = [m[0].lower().replace("’", "'") for m in words]
+    typed = _went([m[0].lower().replace("’", "'") for m in words])
     fits = [_fits(w) for w in typed]
-    other, _ = _elsewhere(typed)
+    other, _ = _elsewhere(tuple(typed))
     known = _others().get(other, {}) if other in _NEAR else {}
     fits = [_own(list(_meant(w) or f) if max(f) < 2.5 and plain(w) not in known else f) for f, w in zip(fits, typed)]
     states = [*_KNOWN, other] if known else [*_KNOWN]
     if known:
-        fits = [[*f, _parts(w, known) - 0.3] for f, w in zip(fits, typed)]
+        fits = [[*f, _parts(w, known, other) - 0.3] for f, w in zip(fits, typed)]
     for i, (before, w) in enumerate(zip(typed, typed[1:]), 1):
         if w == "las" and before != "a" and (fits[i - 1][2] >= fits[i - 1][1] - 0.5 or "tu" in typed[i + 1 : i + 2]):  # "tu l'as vu" or "te las doy"
             fits[i][2] = fits[i][1]
