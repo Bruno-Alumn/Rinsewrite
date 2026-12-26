@@ -20,29 +20,30 @@ _JOINED = r"(?:[^\W_]|(?<=\d)[.,:/-](?=\d))"
 _SCRIPT = rf"""(?:(?<![^\W_])[$€£¥₩]?{_JOINED}{{0,40}}[{_CLOSE}]|[{_CLOSE}]|(?<![^\W_])(?![\u0370-\u03ff](?![{_APART}]))[{_APART}](?=[{_APART}]*(?![^\W_{_APART}])))
     (?:[{_CLOSE}{_APART}]|(?<=[{_CLOSE}]){_JOINED}+|\s+{_JOINED}{{0,40}}[{_CLOSE}]|\s+(?=[{_APART}]))*""".replace("\n    ", "")
 # Smileys: the model breaks some ("ok <3" -> "OK, 3.") and leaves others out.
-_FACE = r"(?<!\w)(?:[:;]['’]?-?(?:[()/|*]+|[DPpOo3]+)|=['’]?-?[()D]+|</?3+|\(:(?!:)|[xX]D+)(?![\w:])"
+_FACE = r"(?<!\w)(?:>?[:;]['’]?-?(?:[()/|*]+|[DPpOo3]+)|=['’]?-?[()D]+|</?3+|\(:(?!:)|[xX]D+)(?![\w:])"
 # ^_^, >_<, T_T, ( ͡° ͜ʖ ͡°), ¯\_(ツ)_/¯, ಠ_ಠ, (╯°□°)╯︵ ┻━┻
 _KAOMOJI = r"""(?<!\S)(?:\\?\(?(?:\^[_o.]*\^|-_+-|>[_.]+<|;_+;|T_+T|[oO0]_+[oO0]|[xX]_+[xX]|[uU]_+[uU])\)?/?(?![^\s.,!?…])
     |[^\s()\w]{0,3}\((?=[^()\n]{0,24}[ツಠ‿ᴥ益ʖ◕•°´｡ﾟ˘¬﹏╥⊙▽])[^()\nA-Za-z0-9]{2,24}\)(?:[^\s\w.,!?…]|[งづっノﾉ]){0,4}(?!\S)
     |(?=\S*[ツಠ‿ᴥ╯︵┻益ʖ◕づง])(?=\S*[_°¯‿ᴥ╯︵┻◕(])\S+)""".replace("\n    ", "")
 
+# The limits are there for a key of 20,000 letters, which would take half a minute without them.
 _TOKEN = re.compile(
     r"""
       (?P<code>`[^`\n]+`)
     | (?P<face>FACE)
     | (?P<kaomoji>KAOMOJI)
     | (?P<link>\b(?i:https?|ftp|file)://[^\s<>"“”]+ | \b(?i:www)\.[^\s<>"“”]+)
-    | (?P<mail>[\w.+-]+@[\w-]+(?:\.[\w-]+)+)
+    | (?P<mail>(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+)
     | (?P<tag>(?<![\w&/])[@\#](?=\w*[^\W\d])\w(?:[\w.-]*\w)?)
-    | (?P<domain>\b[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*
+    | (?P<domain>\b[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,9}
         (?:\.(?:com|org|net|io|dev|co|edu|gov)(?:\.[a-z]{2})?(?![\w@-])(?:/[^\s<>"“”]*)? | \.[a-z]{2,6}/[^\s<>"“”]+))
     | (?P<path>(?<![\w.~/])(?:~|\.{1,2})?/(?:[\w.@+-]+/)*[\w.@+-]*\w/?
-        | \b\w[\w./-]*\.(?:swift|py|js|ts|tsx|jsx|json|md|txt|pdf|docx?|xlsx?|pptx?|csv|png|jpe?g|gif|mov|mp[34]|zip|dmg|html?|css|sh|ya?ml)\b)
+        | \b\w[\w./-]{0,300}\.(?:swift|py|js|ts|tsx|jsx|json|md|txt|pdf|docx?|xlsx?|pptx?|csv|png|jpe?g|gif|mov|mp[34]|zip|dmg|html?|css|sh|ya?ml)\b)
     | (?P<long>[^\W\d_]{41,})
     | (?P<version>\bv\d+(?:\.\d+)+\b)
     | (?P<login>\b[A-Za-z]{3,}\d{3,}\b)
     | (?P<script>SCRIPT)
-    | (?P<name>\b[a-z]{2,}[a-z0-9]*(?:[A-Z][a-z0-9]{2,})+\b(?:\(\))? | \b[A-Za-z]\w*_\w+\b(?:\(\))? | \b[A-Za-z]\w+\(\))
+    | (?P<name>\b[a-z]{2}[a-z0-9]*(?:[A-Z][a-z0-9]{2,})+\b(?:\(\))? | \b[A-Za-z]\w*_\w+\b(?:\(\))? | \b[A-Za-z]\w+\(\))
     """.replace("SCRIPT", _SCRIPT.replace(" ", r"\ ")).replace("FACE", _FACE).replace("KAOMOJI", _KAOMOJI),
     re.X,
 )
@@ -143,7 +144,7 @@ def between_faces(masked: str, kept: dict[str, str]) -> list[tuple[str, str]]:
     out, start = [], 0
     for m in re.finditer(r"\s+(?:`a\d+`[.,!?…]*\s+)+", masked):
         before, faces = masked[start : m.start()], [kept.get(s, "") for s in STAND_IN.findall(m[0])]
-        heart = faces[0].startswith("<") and (_LOVES.search(before) or _LESS.search(before) or _UNITS.match(masked, m.end()))
+        heart = faces[0].startswith("<") and (_LOVES.search(before[-60:]) or _LESS.search(before[-60:]) or _UNITS.match(masked, m.end()))
         if all(map(_FACES.fullmatch, faces)) and not heart and before.count("(") <= before.count(")"):
             out.append((before, m[0]))
             start = m.end()

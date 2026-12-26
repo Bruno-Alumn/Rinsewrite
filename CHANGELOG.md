@@ -43,6 +43,8 @@ More typos fixed, less of the rest touched
   that matters.
 - Emoji and smileys stay the ones you typed, ( ͡° ͜ʖ ͡°) too: "ok <3" could
   come back as "OK, thank you!", and 🆗 as 👋.
+- A long key or code in the text no longer takes up to a minute, and comes back
+  as it was.
 - An amount keeps its currency: at Formal, ฿100 could turn into "100 rubles".
 - Messages in capitals are corrected as well as others, and "USA" stays "USA".
   A line in capitals above others keeps its capitals.

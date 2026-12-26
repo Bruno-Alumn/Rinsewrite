@@ -3,6 +3,7 @@ import importlib.util
 import os
 import re
 import sys
+import time
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -159,6 +160,14 @@ class Mask(unittest.TestCase):
         for text in ["ça vá", "voy à casa", "nos vemos à la salida", "está nochè no", "a demaìn"]:
             self.assertIsNone(others.name(text), text)
         self.assertEqual(others.parts("she has à dog and à cat", "English"), [("she has à dog and à cat", "English")])
+
+    def test_long_keys_are_quick(self):  # 1.1.6 needed half a minute for one of 20,000 letters
+        started = time.process_time()
+        for text in ["a" * 6000, "a-" * 3000, "a." * 3000, "1" * 6000, "-_" * 3000]:
+            keep.mask(text)
+        masked, back = keep.mask("i <3 " * 3000)
+        self.assertEqual(len(keep.between_faces(masked, back)), 1)
+        self.assertLess(time.process_time() - started, 2)
 
     def test_leaves_prose_alone(self):
         for text in ["no puedo.es que estoy malo", "ok.me too", "and/or w/ 24/7 on 12/04/2026", "we r #1 lol @ 5pm",
@@ -494,7 +503,7 @@ class Drift(unittest.TestCase):
     def test_smileys(self):
         for text, faces in [("ok <3", ["<3"]), ("te extraño :'(", [":'("]), ("xD que risa <3 <3", ["xD", "<3", "<3"]), ("thanks (: ok :3", ["(:", ":3"]), ("at :30 or 1:3", []),
                             ("if x<3 or 5 <30", []), ("it's 5:'30", []), ("(see you :))", [":)"]), ("idk ¯\\_(ツ)_/¯", ["¯\\_(ツ)_/¯"]), ("( ͡° ͜ʖ ͡°) hi", ["( ͡° ͜ʖ ͡°)"]), ("(ง •̀_•́)ง go", ["(ง •̀_•́)ง"]),
-                            ("omg T_T. why -_-", ["T_T", "-_-"]), ("yes \\(^o^)/ ^_^", ["\\(^o^)/", "^_^"]), ("it is 20° (° C), see (•) and (¿?)", []), ("a - b >> c -- d", [])]:
+                            ("omg T_T. why -_-", ["T_T", "-_-"]), ("so mad >:(", [">:("]), ("yes \\(^o^)/ ^_^", ["\\(^o^)/", "^_^"]), ("it is 20° (° C), see (•) and (¿?)", []), ("a - b >> c -- d", [])]:
             masked, back = keep.mask(text)
             self.assertEqual(list(back.values()), faces, text)
             self.assertEqual(keep.unmask(masked, back), text)
