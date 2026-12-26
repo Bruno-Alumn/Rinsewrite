@@ -275,21 +275,13 @@ class Engine:
             if prompts.skipped(part, one["text"]) and len(smaller := keep.portions(part, len(part) // 2)) > 1:
                 left = [*smaller[:-1], (smaller[-1][0], gap), *left]
                 continue
-            if keep.lost(part, one["text"]):
-                if len(smaller := keep.between_faces(part, kept, words)) > 1:
-                    left = [*smaller[:-1], (smaller[-1][0], gap), *left]
-                    continue
-                one = {"text": part, "fallback": "unchanged"}  # never send a broken link; leave this alone
-            one["text"] = keep.beside_smileys(one["text"], part, kept)
-            if gap.strip():
-                one["text"] = keep.before_smiley(one["text"], part)
-            if out.rstrip().endswith("`") and out[-1].isspace():
-                one["text"] = others.go_on(one["text"], part)
+            if keep.lost(part, one["text"]):  # never send a broken link; leave this alone
+                one = {"text": part, "fallback": "unchanged"}
             out += one["text"] + gap
             r = {**r, **one, "tokens": r["tokens"]}
         if trail.strip():
             out = keep.before_smiley(out, masked)
-        r["text"] = marker + lead + keep.unmask(out, kept) + trail
+        r["text"] = marker + lead + keep.restore_smileys(keep.unmask(out, kept), core) + trail
         return r
 
     def _correct_masked(self, masked: str, level: int, lang: str | None, prose: str, item: bool = False) -> dict:
@@ -391,7 +383,7 @@ class Engine:
                     or bool(prompts.small_dropped(text, r["text"], lang)))
 
         def missing(r: dict) -> list[str]:
-            words = prompts.dropped_words(text, r["text"]) + prompts.small_dropped(text, r["text"], lang) + prompts.lost_numbers(text, r["text"]) + keep.left_out(text, r["text"])
+            words = prompts.dropped_words(text, r["text"]) + prompts.small_dropped(text, r["text"], lang) + prompts.lost_numbers(text, r["text"])
             if prompts.negation_changed(text, r["text"]):
                 words += prompts.negations(text)
             return list(dict.fromkeys(words + (prompts.person_words(text, r["text"]) if person_off(r) else [])))

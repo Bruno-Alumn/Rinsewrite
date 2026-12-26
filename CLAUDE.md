@@ -161,13 +161,17 @@ DMG the way the updater does and publishes it. The in-app updater needs the
   undo a good correction. Its first version put back "vous avez finit" and "on a
   manger", and at Formal wrote "nous nous voit". After changing it, try typed
   mistakes and Polished and Formal too, not only correct sentences.
-- Smileys and words in other alphabets are stand-ins (`` `a1` ``) in what the model
-  reads. One must cover a whole word ("10月5日", "home网络"): inside a word the model
-  loses it. Smileys at either end are left out (`keep.around_faces`), and the text is
-  cut at those in between (`between_faces`) only if the model lost one. Always cutting
-  was tried: it broke quotes, "<3" for "less than" and "happy birthday :) to you".
-  So was lending them an emoji: the model writes about it ("I'm so sad."), as it still
-  does for a few typed emoji ("😢🥲💔 my life rn"; 1.1.6 too).
+- Words in other alphabets are stand-ins (`` `a1` ``) in what the model reads. One must
+  cover a whole word ("10月5日", "home网络"): inside a word the model loses it.
+- Smileys at either end are left out of what the model reads (`keep.around_faces`). It
+  reads those in between as typed, loses some (of 133 messages 40 at Standard, 80 at
+  Formal), and `keep.restore_smileys` puts them back where that's clear (all but 5 and
+  22, mostly "<3" it took for "less than"). That may only add or remove smileys and the
+  marks beside them. Anything else in their place misleads the model: an emoji ("I'm so
+  sad."), a stand-in ("we lost :( monday will be better" -> "We lost :( on Monday.
+  It will be better."), and cutting the text there broke quotes and sentences that go
+  on ("happy birthday :) to you"). None of the evals notice, two reviews did. It still
+  writes about a few typed emoji ("😢🥲💔 my life rn"; 1.1.6 too).
 - Paragraphs are cut at 1,000 letters (`LONG`): 60 with 1,050 to 1,900 letters came back
   with 154 wrong words, uncut with 181 (English alone: 41 and 29).
 - `minimal.as_written` decides what counts as garbled. After changing it, give it

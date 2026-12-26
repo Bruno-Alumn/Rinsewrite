@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import itertools
 import re
+import unicodedata
+from difflib import SequenceMatcher
 
 # Words in another alphabet, which the model leaves out or translates: "他 said hi". Those that are
 # written without spaces may stand next to ours, and to digits: "hello你好", "10月5日". Those stay with them, as
@@ -31,8 +33,6 @@ _KAOMOJI = r"""(?<!\S)(?:\\?\(?(?:\^[_o.]*\^|-_+-|>[_.]+<|;_+;|T_+T|[oO0]_+[oO0]
 _TOKEN = re.compile(
     r"""
       (?P<code>`[^`\n]+`)
-    | (?P<face>FACE)
-    | (?P<kaomoji>KAOMOJI)
     | (?P<link>\b(?i:https?|ftp|file)://[^\s<>"“”]+ | \b(?i:www)\.[^\s<>"“”]+)
     | (?P<mail>(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+)
     | (?P<tag>(?<![\w&/])[@\#](?=\w*[^\W\d])\w(?:[\w.-]*\w)?)
@@ -45,7 +45,7 @@ _TOKEN = re.compile(
     | (?P<login>\b[A-Za-z]{3,}\d{3,}\b)
     | (?P<script>SCRIPT)
     | (?P<name>\b[a-z]{2}[a-z0-9]*(?:[A-Z][a-z0-9]{2,})+\b(?:\(\))? | \b[A-Za-z]\w*_\w+\b(?:\(\))? | \b[A-Za-z]\w+\(\))
-    """.replace("SCRIPT", _SCRIPT.replace(" ", r"\ ")).replace("FACE", _FACE).replace("KAOMOJI", _KAOMOJI),
+    """.replace("SCRIPT", _SCRIPT.replace(" ", r"\ ")),
     re.X,
 )
 _FACE_ONLY = re.compile(_FACE)
@@ -96,12 +96,8 @@ def mask(text: str, words: list[str] | tuple = ()) -> tuple[str, dict[str, str]]
     """(text with stand-ins, {stand-in: original}).
     `words` are kept too, in any capitals, and come back spelled as they are on the list."""
     found = []  # (start, end, kind, what to put back)
-    smileys = _smileys(text)
     for m in _TOKEN.finditer(text):
-        if m.lastgroup == "face":
-            token = text[m.start() : smileys.get(m.start(), m.start())]
-        else:
-            token = m.group(0) if m.lastgroup in ("code", "tag") else _trim(m.group(0))
+        token = m.group(0) if m.lastgroup in ("code", "tag") else _trim(m.group(0))
         if token:
             found.append((m.start(), m.start() + len(token), m.lastgroup, token))
     if words:
@@ -142,12 +138,17 @@ def _own_words(text: str, words: list[str] | tuple, taken: list[tuple]) -> list[
 _FACES = re.compile(rf"{_FACE}|({_KAOMOJI})")
 
 
+def _faces(text: str, words: list[str] | tuple = ()) -> list[tuple[int, int]]:
+    """Where the smileys and kaomoji are. `words` are the writer's own: "XD" may be one."""
+    smileys = _smileys(text)
+    found = [(m.start(), smileys.get(m.start(), m.end() if m[1] else m.start())) for m in _FACES.finditer(text)]
+    return [(a, b) for a, b in found if a < b and text[a:b] not in words]
+
+
 def around_faces(text: str, words: list[str] | tuple = ()) -> tuple[int, int]:
     """Where the text begins and ends without the smileys before and after it. Those say nothing about its
-    words, but the model has written "I am so sad." for a heart. `words` are the writer's own: "XD" may be one."""
-    smileys = _smileys(text)
-    faces = [(m.start(), smileys.get(m.start(), m.end() if m[1] else m.start())) for m in _FACES.finditer(text)]
-    faces = [(a, b) for a, b in faces if a < b and text[a:b] not in words]
+    words, but the model has written "I am so sad." for a heart."""
+    faces = _faces(text, words)
     start, end = 0, len(text)
     for a, b in faces:
         if text[start:a].strip():
@@ -160,25 +161,92 @@ def around_faces(text: str, words: list[str] | tuple = ()) -> tuple[int, int]:
     return start, end
 
 
-# A heart as a verb: "i <3 ny", "who doesnt <3 fridays". And "less than": "size is <3 mb", "wait <3 minutes".
-_LOVES = re.compile(r"(?:^|[.!?…,;]\s+|\b(?:and|y|et)\s+)(?:i|we|you|u|they|yo|t[uú]|je|on|nous)(?:\s+(?:really|still|just|all|also|both|do))?$|\b(?:do|does|did)(?:n?['’]?t)?$", re.I)
-_LESS = re.compile(r"(?:^|\s)(?:if|is|are|than|under|only|need|needs|time|versions?|solo|s[oó]lo|necesito|menos de|moins de|seulement|\w)$|\b(?:if|si)\s+\S+$", re.I)
-_UNITS = re.compile(r"""(?:\d|(?:[kmgt]b|[ckm]?m|k?g|lbs?|secs?|seconds?|segundos?|secondes?|mins?|minut[eo]s?|hrs?|hours?|horas?|heures?|days?|d[ií]as?|jours?|weeks?|semanas?|semaines?
-    |months?|mes(?:es)?|mois|years?|a[nñ]os?|ans|times|veces|fois|people|persons?|personas?|personnes?|euros?|dollars?|d[oó]lares|stars?|left)\b)""".replace("\n    ", ""), re.I)
+_LESS_THAN = re.compile(r"<\s+\d|\b(?:less|under|below|fewer|three|menos|tres|moins|trois)\b", re.I)
 
 
-def between_faces(masked: str, kept: dict[str, str], words: list[str] | tuple = ()) -> list[tuple[str, str]]:
-    """masked cut at its smileys, for when the model leaves one out of the whole: [("no puedo", " `a1` "),
-    ("otro dia", "")]. Not in a quote, in brackets or in bold: "he said "haha :) ok" to me"."""
-    out, start = [], 0
-    for m in re.finditer(r"(?<!\s)\s+(?:`a\d+`[.,!?…]*\s+)+", masked):
-        before, faces = masked[start : m.start()], [kept.get(s, "") for s in STAND_IN.findall(m[0])]
-        heart = faces[0].startswith("<") and (_LOVES.search(before[-60:]) or _LESS.search(before[-60:]) or _UNITS.match(masked, m.end()))
-        inside = before.count('"') % 2 or before.count("**") % 2 or any(before.count(a) > before.count(b) for a, b in ("()", "[]", "“”", "«»"))
-        if all(f not in words and _FACES.fullmatch(f) for f in faces) and not heart and not inside:
-            out.append((before, m[0]))
-            start = m.end()
-    return [*out, (masked[start:], "")]
+def restore_smileys(out: str, src: str) -> str:
+    """Puts back smileys that the model dropped or broke in the middle of a sentence: "We lost. Monday will be
+    better." -> "We lost :( Monday will be better.". Only between the words they were typed between, or at the one
+    stop near there: where that's not clear, out stays as it is, and so it does if they're all there."""
+    typed, now = _faces(src), _faces(out)
+    want, got = ([t[a:b] for a, b in faces] for t, faces in ((src, typed), (out, now)))
+    if sorted(want) == sorted(got):
+        return out
+    fixed = _between_words(out, src, now, typed)
+    if fixed is None and len(want) == len(got) and all(x[0] == y[0] and x[-1] == y[-1] for x, y in zip(want, got)):
+        fixed = out  # ":'(" -> ":("
+        for (a, b), face in reversed([*zip(now, want)]):
+            fixed = fixed[:a] + face + fixed[b:]
+    if fixed is None or [fixed[a:b] for a, b in _faces(fixed)] != want or sorted(_EMOJI.findall(fixed)) != sorted(_EMOJI.findall(out)):
+        return out
+    return fixed if all(_open(fixed, *pair) == _open(src, *pair) for pair in ("()", "[]", '""', "“”", "«»")) else out
+
+
+def _between_words(out: str, src: str, now: list[tuple[int, int]], typed: list[tuple[int, int]]) -> str | None:
+    a, b = _words_apart(src, typed), _words_apart(out, now)
+    at = _same_words(a, b)
+    for i in reversed(range(len(a) - 1)):
+        faces = [src[s:e] for s, e in typed if a[i].end() <= s < a[i + 1].start()]
+        if not faces:
+            continue
+        heart = any(f[0] == "<" for f in faces)
+        if heart and len(_LESS_THAN.findall(out)) > len(_LESS_THAN.findall(src)):
+            return None  # "size is <3 mb" -> "The size is less than 3 MB."
+        # What's left of a smiley may look like a word: "We won: D, so happy", "Merci bcp 3, t'es un ange".
+        rest = set(re.findall(r"[^\W_]+", " ".join(faces).lower()))
+        j, k = at.get(i), at.get(i + 1)
+        if j is None and k is None or None not in (j, k) and k <= j:
+            return None
+        first, last = (k - 1 if j is None else j), (j + 1 if k is None else k)
+        while j is None and first >= 0 and b[first][0].lower() in rest:
+            first -= 1
+        while k is None and last < len(b) and b[last][0].lower() in rest:
+            last += 1
+        if first < 0 or last >= len(b):
+            return None
+        between = [n for n in range(first + 1, last) if b[n][0].lower() not in rest]
+        near = None not in (j, k) or last - first > 1
+        spots = [(b[n].end(), b[n + 1].start()) for n in range(first, last)]
+        stops = [x for x in spots if re.search(r"[.,:;!?]", out[slice(*x)])]
+        if near and not between:
+            start, end = b[first].end(), b[last].start()
+        elif len(stops) == 1 and not heart:
+            start, end = stops[0]
+        else:
+            return None
+        gap = src[a[i].end() : a[i + 1].start()]
+        asked = re.search(r"\s?[!?]+", out[start:end])
+        out = out[:start] + (asked[0] if asked and not re.search(r"[!?]", gap) else "") + gap + out[end:]
+    return out
+
+
+def _words_apart(text: str, faces: list[tuple[int, int]]) -> list[re.Match]:
+    """The words of the text, without the letters in its smileys."""
+    for a, b in faces:
+        text = text[:a] + " " * (b - a) + text[b:]
+    return list(re.finditer(r"[^\W_]+(?:['’][^\W_]+)?", text))
+
+
+def _same_words(a: list[re.Match], b: list[re.Match]) -> dict[int, int]:
+    """Which word of b each word of a became, by its number."""
+    x, y = ([unicodedata.normalize("NFD", m[0].lower()).encode("ascii", "ignore").decode() or m[0] for m in t] for t in (a, b))
+    at = {}
+    for op, i, i2, j, j2 in SequenceMatcher(None, x, y, autojunk=False).get_opcodes():
+        if op == "equal":
+            at |= zip(range(i, i2), range(j, j2))
+        elif op == "replace":  # "tomorow" -> "tomorrow"
+            for n in range(i, i2):
+                like = [(SequenceMatcher(None, x[n], y[k]).ratio(), -k) for k in range(max([j - 1, *(at[p] for p in range(i, n) if p in at)]) + 1, j2)]
+                if like and max(like)[0] >= 0.6:
+                    at[n] = -max(like)[1]
+    return at
+
+
+def _open(text: str, a: str, b: str) -> int:
+    """How many brackets or quotes are open at the end, not counting those in smileys."""
+    for s, e in _faces(text):
+        text = text[:s] + " " * (e - s) + text[e:]
+    return text.count(a) % 2 if a == b else text.count(a) - text.count(b)
 
 
 def before_smiley(out: str, src: str) -> str:
@@ -193,29 +261,11 @@ def lost(src: str, out: str) -> int:
     return sum(any(a.count(s) != b.count(s) for a, b in (whole, all_)) for s in {*all_[0], *all_[1]})
 
 
-def left_out(src: str, out: str) -> list[str]:
-    """The stand-ins of src that aren't in out."""
-    return [s for s in dict.fromkeys(STAND_IN.findall(src)) if s not in out]
-
-
-def beside_smileys(out: str, src: str, kept: dict[str, str]) -> str:
-    """out without the commas and periods the model put next to a smiley: "Thank you, <3! You are the best."."""
-    for s, face in kept.items():
-        if s[0] == "`" and _FACES.fullmatch(face):
-            if not re.search(rf"[.,;]\s*{s}", src):
-                out = re.sub(rf"(?<![.,;])[.,;](\s*{s})", r"\1", out)
-            if not re.search(rf"{s}\s*[.,;!?]", src):
-                out = re.sub(rf"({s})\s*[.,;!?](?=\s)", r"\1", out)
-    return out
-
-
 def marked(out: str, src: str) -> str:
-    """out with the marks of stand-ins that the model left out, "a letter from a1", and without the quotes it put around them."""
+    """out with the marks of stand-ins that the model left out: "a letter from a1"."""
     for s in dict.fromkeys(STAND_IN.findall(src)):
         if s[0] == "`" and s not in out:
             out = re.sub(rf"(?<![\w`@#/.]){s[1:-1]}(?![\w`@])", s, out, count=1, flags=re.I)
-        if s[0] == "`" and not re.search(rf"[\"'“‘«]\s?{s}", src):
-            out = re.sub(rf"[\"'“‘«]{s}[\"'”’»]", s, out)
     return out
 
 

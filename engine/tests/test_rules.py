@@ -165,8 +165,7 @@ class Mask(unittest.TestCase):
         started = time.process_time()
         for text in ["a" * 6000, "a-" * 3000, "a." * 3000, "1" * 6000, "-_" * 3000]:
             keep.mask(text)
-        masked, back = keep.mask("i <3 " * 3000)
-        self.assertEqual(len(keep.between_faces(masked, back)), 1)
+        keep.around_faces("i <3 " * 3000)
         self.assertLess(time.process_time() - started, 2)
 
     def test_leaves_prose_alone(self):
@@ -503,49 +502,43 @@ class Drift(unittest.TestCase):
     def test_smileys(self):
         for text, faces in [("ok <3", ["<3"]), ("te extraño :'(", [":'("]), ("xD que risa <3 <3", ["xD", "<3", "<3"]), ("thanks (: ok :3", ["(:", ":3"]), ("at :30 or 1:3", []),
                             ("if x<3 or 5 <30", []), ("it's 5:'30", []), ("(see you :))", [":)"]), ("idk ¯\\_(ツ)_/¯", ["¯\\_(ツ)_/¯"]), ("( ͡° ͜ʖ ͡°) hi", ["( ͡° ͜ʖ ͡°)"]), ("(ง •̀_•́)ง go", ["(ง •̀_•́)ง"]),
-                            ("omg T_T. why -_-", ["T_T", "-_-"]), ("so mad >:(", [">:("]), ("love you <3<3<3 bye", ["<3<3<3"]), ("ok :* bye :*", [":*", ":*"]), ("no puedo XD", ["XD"]), ("lol (ツ) ok", ["(ツ)"]),
-                            ("the XD card and Adobe XD", []), ("**Lieu :** salle 3, *Rappel :* 10h", []), ("a regex (:) here", []), ("a haircut (see pic :) and new shoes", []), ("the angle is ( ° ) today", []), ("yes \\(^o^)/ ^_^", ["\\(^o^)/", "^_^"]), ("it is 20° (° C), see (•) and (¿?)", []), ("a - b >> c -- d", [])]:
-            masked, back = keep.mask(text)
-            self.assertEqual(list(back.values()), faces, text)
-            self.assertEqual(keep.unmask(masked, back), text)
+                            ("omg T_T. why -_-", ["T_T", "-_-"]), ("yes \\(^o^)/ ^_^", ["\\(^o^)/", "^_^"]), ("it is 20° (° C), see (•) and (¿?)", []), ("a - b >> c -- d", []), ("so mad >:(", [">:("]),
+                            ("love you <3<3<3 bye", ["<3<3<3"]), ("ok :* bye :*", [":*", ":*"]), ("no puedo XD", ["XD"]), ("lol (ツ) ok", ["(ツ)"]), ("germany (ドイツ) is", []), ("シャツ(shirt)", []),
+                            ("the XD card and Adobe XD", []), ("**Lieu :** salle 3, *Rappel :* 10h", []), ("a regex (:) here", []), ("a haircut (see pic :) and new shoes", []), ("the angle is ( ° ) today", [])]:
+            self.assertEqual([text[a:b] for a, b in keep._faces(text)], faces, text)
+        self.assertEqual(keep._faces("ok XD", ["XD"]), [])  # on the writer's list
+        self.assertEqual(keep.mask("im sad :( ok ^_^"), ("im sad :( ok ^_^", {}))  # the model reads them as typed
 
     def test_around_smileys(self):
-        for text, words in [("xD ok <3 <3", "ok"), ("i <3 u", "i <3 u"), ("<3!! love u <3!", "love u"), ("love u!! <3", "love u"), ("(just kidding :))", "(just kidding :))"), ("no smileys", "no smileys")]:
+        for text, words in [("xD ok <3 <3", "ok"), ("i <3 u", "i <3 u"), ("<3!! love u <3!", "love u"), ("love u!! <3", "love u"), ("(just kidding :))", "(just kidding :))"), ("no smileys", "no smileys"), ("we design in XD", "we design in XD")]:
             start, end = keep.around_faces(text)
             self.assertEqual(text[start:end].strip(" !"), words, text)
-
-    def test_between_smileys(self):
-        for text, parts in [("no puedo :( otro dia", 2), ("i <3 my dog", 1), ("size is <3 mb", 1), ("who doesnt <3 fridays", 1), ("wait <3 minutes", 1), ("te quiero <3 gracias", 2), ("hey (: how are you :) ok", 3), ("see `x_y` there", 1),
-                            ('he said "sorry :( forgive me" to me', 1), ("**haha :) ok**", 1), ("elle dit « merci :) a demain » ok", 1), ("i need <3 people", 1), ("moins de <3 euros par mois", 1), ("took <3 seconds ok", 1)]:
-            masked, back = keep.mask(text)
-            cut = keep.between_faces(masked, back)
-            self.assertEqual(len(cut), parts, text)
-            self.assertEqual("".join(p + gap for p, gap in cut), masked)
-
-        masked, back = keep.mask("ok XD vale")
-        self.assertEqual(len(keep.between_faces(masked, back, ["XD"])), 1)  # on the writer's list
-
-    def test_beside_smileys(self):
-        kept = {"`a1`": "<3", "`a2`": "你好"}
-        for src, out, want in [("thank you `a1` you are the best", "Thank you, `a1`! You are the best.", "Thank you `a1` You are the best."), ("im late `a1` traffic", "I'm late. `a1` traffic.", "I'm late `a1` traffic."),
-                               ("thanks `a1`, bye", "Thanks `a1`, bye.", "Thanks `a1`, bye."), ("how are you `a1` ok", "How are you? `a1` ok.", "How are you? `a1` ok."), ("he said `a2` to me", "He said, `a2`, to me.", "He said, `a2`, to me.")]:
-            self.assertEqual(keep.beside_smileys(out, src, kept), want)
         for out, src, want in [("Sorry. ", "sorry", "Sorry. "), ("Sorry.", "sorry", "Sorry"), ("Sorry.", "sorry.", "Sorry."), ("Ok...", "ok", "Ok..."), ("In St. Louis. It was nice.", "in st. louis. it was nice", "In St. Louis. It was nice")]:
             self.assertEqual(keep.before_smiley(out, src), want)
 
+    def test_smileys_put_back(self):
+        for src, out, want in [
+            ("we lost :( monday will be better", "We lost. Monday will be better.", "We lost :( Monday will be better."),
+            ("ok :) i will tell him, he is nice :) bye", "Okay! I'll tell him, he's nice. Bye.", "Okay! :) I'll tell him, he's nice :) Bye."),
+            ("she left me :( sunday i was alone", "She left me. On Sunday, I was alone.", "She left me :( On Sunday, I was alone."),
+            ("im so proud of you :') you did it", "I'm so proud of you :). You did it.", "I'm so proud of you :') You did it."),
+            ("we won :D so happy", "We won: D, so happy.", "We won :D so happy."), ("si quieres :) voy contigo", "Si quieres: voy contigo.", "Si quieres :) voy contigo."),
+            ("merci bcp <3 t'es un ange", "Merci beaucoup 3, t'es un ange.", "Merci beaucoup <3 t'es un ange."), ("i need <3 people", "I need 3 people.", "I need <3 people."),
+            ("hey (: how are you", "Hey, how are you?", "Hey (: how are you?"), ("discount is <33% now", "The discount is 33% now.", "The discount is <33% now."),
+            ("hoy no puedo :( lo siento :'( adios", "Hoy no puedo. Lo siento :'( Adiós.", "Hoy no puedo :( Lo siento :'( Adiós.")]:
+            self.assertEqual(keep.restore_smileys(out, src), want)
+
+    def test_smileys_left_alone(self):
+        for src, out in [
+            ("size is <3 mb so ok", "The size is less than 3 MB, so ok."), ("if x <3 then stop", "If x < 3, then stop."), ("necesito <3 personas", "Necesito tres personas."),
+            ("hey ;) are you free", "Are you free?"), ("we <3 you guys", "We like you guys."), ("im sad :( about the news", "I'm sad :( about the news."), ("wait <3 minutes please", "Please wait a few minutes."),
+            ("the XD card is ok", "The XD card is OK."), ("je peux pas :'( une autre fois", "Je ne peux pas :' (une autre fois)"), ("pick :) or :( now", "Pick :( or :) now."), ("no smiley here", "No smiley. Here.")]:
+            self.assertEqual(keep.restore_smileys(out, src), out)
+
     def test_marks_left_out(self):
-        self.assertEqual(keep.marked("I miss you '`a1`' come home", "miss you `a1` come home"), "I miss you `a1` come home")
-        self.assertEqual(keep.marked('He said "`a1`" to me', 'he said "`a1`" to me'), 'He said "`a1`" to me')
         self.assertEqual(keep.marked("A letter from a1.", "a letter from `a1`"), "A letter from `a1`.")
         self.assertEqual(keep.marked("A letter from `a1`, not a1.", "a letter from `a1`"), "A letter from `a1`, not a1.")
         self.assertEqual(list(keep.mask("size a1 or 你好")[1]), ["`a2`"])  # their own "a1"
-
-    def test_after_a_smiley(self):
-        self.assertEqual(others.go_on("And tired.", "and tired"), "and tired.")
-        self.assertEqual(others.go_on("I'm tired.", "i'm tired"), "I'm tired.")
-        self.assertEqual(others.go_on("To you.", "to you"), "to you.")
-        self.assertEqual(others.go_on("Paris is nice.", "Paris is nice"), "Paris is nice.")
-        self.assertEqual(others.go_on("But I'm going.", "pero voy"), "But I'm going.")
 
     def test_long_paragraphs(self):
         filler = "This is a sentence that goes on for a while. " * 6

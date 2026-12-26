@@ -10,6 +10,7 @@ enum TextReplacer {
         didSet {
             cached = nil
             lateAnswer?.cancel()
+            emptied = nil
             unanswered = []
         }
     }
@@ -310,6 +311,11 @@ enum TextReplacer {
         answerTime = 0
         offer = nil
         lateAnswer?.cancel()
+        // The app was about to answer the last rinse, and has only cleared it.
+        if let emptied, emptied.changeCount == pasteboard.changeCount { emptied.snapshot.restore() }
+        emptied = nil
+        quiet = nil
+        isTouched = false
         // The answers to the last rinse may still come.
         let mayBeOld = !unanswered.isEmpty && Date() < answersEnd
         if !mayBeOld { unanswered = [] }
@@ -341,7 +347,7 @@ enum TextReplacer {
             let pressed = Date()
             unanswered.append(pressed)
             answersEnd = pressed.addingTimeInterval(2.5)
-            pressCommand("c", kVK_ANSI_C)
+            press { pressCommand("c", kVK_ANSI_C) }
             wait(upTo: timeout, until: { pasteboard.changeCount != before }) { copied in
                 guard copied else { return then(nil, false) }
                 noticeAnswer()
@@ -362,7 +368,7 @@ enum TextReplacer {
         func copyAll(cursor: (field: AXUIElement, range: AXValue)?) {
             guard frontID() == front else { return completion(.switchedApps) }
             let before = pasteboard.changeCount // the first ⌘C may have copied an empty line
-            pressCommand("a", kVK_ANSI_A)
+            press { pressCommand("a", kVK_ANSI_A) }
             selectedAll = (cursor, false)
             // ⌘C too soon after ⌘A copies nothing, so give the app a moment,
             // or less if it says the text is selected.
@@ -468,7 +474,7 @@ enum TextReplacer {
                now.location != copied.place.location || now.length != copied.place.length { return }
             if select(cursor.field, cursor.range) { return }
         }
-        if all.isText, pressingKey { pressRight() }
+        if all.isText, pressingKey { press(pressRight) }
     }
 
     /// For the tests, which have no real field for ⌘A.
@@ -637,6 +643,29 @@ enum TextReplacer {
     }
 
     private static var lateAnswer: DispatchWorkItem?
+    /// Your clipboard, when an app has cleared it for a late answer.
+    private static var emptied: (snapshot: ClipboardSnapshot, changeCount: Int, at: Date)?
+
+    /// Whether you pressed a key or a mouse button after Rinsewrite's last
+    /// key, and how many presses there were once that one was counted.
+    private static var isTouched = false
+    private static var quiet: [UInt32]?
+    private static var ownKeys = 0
+
+    private static func press(_ key: () -> Void) {
+        noticeTouch()
+        quiet = nil
+        ownKeys += 1
+        let mine = ownKeys
+        key()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
+            if ownKeys == mine { quiet = presses() }
+        }
+    }
+
+    private static func noticeTouch() {
+        if let quiet, quiet != presses() { isTouched = true }
+    }
 
     /// An app may still answer a ⌘C that Rinsewrite has stopped waiting for,
     /// and what was on your clipboard would be gone. For as many answers as
@@ -647,36 +676,31 @@ enum TextReplacer {
         var isAll = selectedAll.map { $0.cursor == nil && !$0.isText } ?? false
         let front = frontID()
         var changeCount = pasteboard.changeCount
-        // Read at the next look, as Rinsewrite's own → counts too.
-        var before: [UInt32]?
-        // An app clears the clipboard, then writes to it.
-        var cleared: (changeCount: Int, at: Date)?
         func look() {
-            let now = presses()
-            let isTouched = before != nil && before != now
-            if let cleared {
-                guard pasteboard.changeCount == cleared.changeCount || !isTouched else { return }
-            } else {
-                guard !unanswered.isEmpty, Date() < answersEnd, !isTouched else { return }
+            noticeTouch()
+            // An app clears the clipboard, then writes to it.
+            let isAnswered = emptied?.changeCount == pasteboard.changeCount
+            guard isAnswered || !unanswered.isEmpty && Date() < answersEnd && !isTouched else {
+                emptied = nil
+                return
             }
-            before = now
             if pasteboard.changeCount != changeCount {
                 let text = pasteboard.string(forType: .string) ?? ""
                 let isEmpty = text.isEmpty && pasteboard.types?.isEmpty != false
-                if isEmpty, !isTouched, Date().timeIntervalSince(cleared?.at ?? Date()) < 0.1 {
-                    if cleared?.changeCount != pasteboard.changeCount { cleared = (pasteboard.changeCount, Date()) }
+                let since = isAnswered ? emptied?.at ?? Date() : Date()
+                if isEmpty, !isTouched, Date().timeIntervalSince(since) < 0.1 {
+                    emptied = (snapshot, pasteboard.changeCount, since)
                     return lookLater()
                 }
-                cleared = nil
+                emptied = nil
                 let isFile = pasteboard.types?.contains(.fileURL) == true
                 snapshot.restore()
                 changeCount = pasteboard.changeCount
-                unanswered.removeFirst()
+                unanswered = Array(unanswered.dropFirst())
                 if isTouched { return }
                 if isAll, !text.isEmpty, !isFile, frontID() == front {
                     isAll = false
-                    pressRight()
-                    before = nil
+                    press(pressRight)
                 }
             }
             lookLater()

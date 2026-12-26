@@ -41,8 +41,9 @@ More typos fixed, less of the rest touched
 - "he comido mucho" and "has llegado tarde" keep their "he" and "has".
 - A number you typed no longer goes missing, and at Casual neither does a word
   that matters.
-- Emoji and smileys stay the ones you typed, ( ͡° ͜ʖ ͡°) too: "ok <3" could
-  come back as "OK, thank you!", and 🆗 as 👋.
+- Emoji stay the ones you typed, and nearly all smileys do too: "ok <3" could
+  come back as "OK, thank you!", "we lost :( monday" without the :(, and 🆗 as
+  👋.
 - A long key or code in the text no longer takes up to a minute, and comes back
   as it was.
 - An amount keeps its currency: at Formal, ฿100 could turn into "100 rubles".

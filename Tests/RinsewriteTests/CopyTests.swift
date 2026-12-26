@@ -19,13 +19,14 @@ final class CopyTests: XCTestCase {
         TextReplacer.frontProcess = { 1 }
         TextReplacer.focusedField = { nil } // the app doesn't say what's selected
         TextReplacer.pressCommand = { [weak self] letter, _ in
+            self?.touched += 1 // macOS counts it too
             self?.pressed += letter
             self?.answer(letter)
         }
         TextReplacer.presses = { [self.touched] }
         TextReplacer.pressRight = { [weak self] in
             self?.pressed += "→"
-            self?.touched += 1 // macOS counts it too
+            self?.touched += 1
         }
         TextReplacer.slowApps = []
     }
@@ -415,6 +416,36 @@ final class CopyTests: XCTestCase {
         TextReplacer.restoreNow()
         pause(0.8)
         XCTAssertEqual(text, "newer")
+    }
+
+    /// With nothing selected our ⌘C gets no answer, so the one that comes is to yours.
+    func testWhatYouCopyDuringTheRinseStays() {
+        for delay in [0.06, 0.2] { // while it waits, and just after
+            write("yours")
+            answer = { _ in
+                self.after(delay) { self.touched += 1 }
+                self.after(0.5) { self.write("newer") }
+            }
+            XCTAssertEqual(copied(wholeField: false), .nothing)
+            pause(max(0, delay - 0.17))
+            TextReplacer.restoreNow()
+            pause(0.8)
+            XCTAssertEqual(text, "newer")
+            TextReplacer.forgetCopy()
+        }
+    }
+
+    /// The next rinse starts between the two steps of an answer to this one.
+    func testARinseWhileTheClipboardIsEmpty() {
+        answer = { _ in self.after(0.4) { self.pasteboard.clearContents() } }
+        XCTAssertEqual(copied(wholeField: false), .nothing)
+        TextReplacer.restoreNow()
+        while pasteboard.types?.isEmpty == false { pause(0.01) }
+        pause(0.06)
+        answer = { _ in }
+        XCTAssertEqual(copied(wholeField: false), .nothing)
+        TextReplacer.restoreNow()
+        XCTAssertEqual(text, "yours")
     }
 
     /// ⌘A in a list of files or on a canvas: → would move them.

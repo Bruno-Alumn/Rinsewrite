@@ -191,14 +191,6 @@ _TURN, _TURN_IN_CLAUSE = 1.5, 3.0  # what it costs to go on in another language,
 _JOINS = set("and but or so because cause cuz if when y o pero porque pq si cuando aunque et ou mais parce quand donc car".split())
 
 
-def go_on(out: str, src: str) -> str:
-    """out without its new capital, as it may go on with the sentence before the smiley: "happy birthday :) to you"."""
-    first = re.match(r"[^\W\d_]+", src)
-    if first and first[0] != "i" and first[0].islower() and out.startswith(first[0].capitalize()):
-        return first[0] + out[len(first[0]) :]
-    return out
-
-
 def parts(text: str, main: str | None) -> list[tuple[str, str | None]]:
     """text cut where its language changes: [("vale pues nos vemos ", "Spanish"), ("at the station", "English")].
     None stands for a language that stays as typed. A single borrowed word ("el meeting") is no change.
