@@ -201,11 +201,15 @@ def reworded(src: str, out: str, code: str) -> int:
     if code == "en":
         a, b = ([_SAME_EN.get(w, w) for w in t] for t in (a, b))
     small, new = _GRAMMAR[code], 0
-    for op, i, i2, j, j2 in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+    if code == "fr":  # "celui-là" -> "celle"
+        new = max(0, len(re.findall(r"-la\b", prompts._norm(src))) - b.count("la"))
+    for op, i, i2, j, j2 in reversed(SequenceMatcher(None, a, b, autojunk=False).get_opcodes()):
         if op == "insert":
             new += sum(w in small - _MISSING[code] and b.count(w) > a.count(w) for w in b[j:j2])
         elif op == "replace" and i2 - i == j2 - j:  # "form" -> "from"
             a[i:i2] = [y if len(x) > 3 and y in small and _related(x, y, code) else x for x, y in zip(a[i:i2], b[j:j2])]
+        elif op == "replace" and code == "fr" and i2 - i == 1 and j2 - j == 2 and len(b[j]) == 1 and _related(a[i], b[j] + b[j + 1], code):  # "laeroportt" -> "l'aéroport"
+            a[i:i2] = b[j:j2]
     a, b = ([w for w in t if w not in small] for t in (a, b))
     if "".join(a) == "".join(b):
         return new

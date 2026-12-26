@@ -455,6 +455,10 @@ class Drift(unittest.TestCase):
             self.assertEqual(prompts.lost_numbers(src, out), lost, src)
         self.assertEqual(prompts.dropped_words("you goes first", "You go first."), [])
 
+    @unittest.skipUnless(importlib.util.find_spec("lingua"), "needs the engine's packages")
+    def test_a_dropped_word_beside_one_like_it(self):
+        self.assertEqual(prompts.dropped_words("ceno contigo", "Contigo."), ["ceno"])
+
     def test_words_changed_for_others(self):
         for code, src, out, changed in [
             ("es", "nos apasiona la mecanica", "No me apasiona la mecánica.", True), ("es", "mas tarde", "Máscara tarde.", True), ("es", "a que hora cenas", "A qué hora cen?", True),
@@ -466,6 +470,7 @@ class Drift(unittest.TestCase):
             ("fr", "je pense de toi", "Je pense à toi.", False), ("fr", "on y est", "On et je.", True), ("en", "i like the red one", "I like the blue one.", True),
             ("en", "my back hurts form sitting", "My back hurts from sitting.", False), ("en", "running late traffic is awful", "Running late in traffic is awful.", True), ("en", "i am waiting you", "I am waiting for you.", False), ("en", "i need 2 pay u", "I need to pay you.", False),
             ("es", "tengo dentista", "Tengo el dentista.", True), ("fr", "bonne nuit mon coeur", "Bonne nuit à mon cœur.", True),
+            ("fr", "demain pour laeroportt", "Demain pour l'aéroport ?", False), ("fr", "c'est celui-la que je prefere", "C'est celle que je préfère.", True), ("fr", "c'est celui la", "C'est celui-là.", False),
         ]:
             self.assertEqual(typed.reworded(src, out, code) > 0, changed, out)
         self.assertEqual(typed.as_typed("a que hora cenas", "A qué hora cen?", "Spanish", 2, 1), "A qué hora cenas?")

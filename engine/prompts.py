@@ -610,9 +610,11 @@ def content_words(text: str) -> list[str]:
 
 def dropped_words(src: str, out: str) -> list[str]:
     """Content words of src with nothing resembling them in out (the model skipped a word)."""
-    ow = {_norm(w) for w in re.findall(r"[\wÀ-ÿ']+", out)}
+    typed, ow = ([_norm(w) for w in re.findall(r"[\wÀ-ÿ']+", t)] for t in (src, out))
+    # In "ceno contigo", "contigo" says nothing about "ceno". In longer texts asking again did as much harm as good.
+    free = {o for o in ow if len(typed) > 3 or ow.count(o) > typed.count(o)}
     lost = [w for w in content_words(src)
-            if _norm(w) not in ow and not any(SequenceMatcher(None, _norm(w), o).ratio() > (0.5 if len(w) < 5 else 0.49) for o in ow if len(o) > 2 or o in ("go", "do") and re.fullmatch(f"{o}(?:es|ing|ne)", _norm(w)))]
+            if _norm(w) not in ow and not any(SequenceMatcher(None, _norm(w), o).ratio() > (0.5 if len(w) < 5 else 0.49) for o in free if len(o) > 2 or o in ("go", "do") and re.fullmatch(f"{o}(?:es|ing|ne)", _norm(w)))]
     if not lost:
         return lost
     code = _CODES.get(detect(src)[0] or "", "en")  # "leav" may have been meant as "left"
