@@ -11,6 +11,8 @@ final class MenuOpening: NSObject {
     /// The open menu, while it's open.
     private weak var menu: NSMenu?
 
+    static var isOpen: Bool { shared.menu != nil }
+
     static func observe(_ handler: @escaping (NSMenu) -> Void) {
         shared.startObserving()
         shared.handlers.append(handler)

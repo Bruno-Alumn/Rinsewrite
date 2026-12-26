@@ -36,6 +36,7 @@ _ROWS = [
     ("there", "they're", _START, "gonna gunna planning afraid tired happy willing busy angry sick selling scared lonely exhausted jealous hungry moving getting coming trying supposed taking doing making"),
     ("there", "their", "", "own"),
     ("there", "their", "into change wash use lose lost sold sell clean call missed forgot love like hate met meet saw see visit visited for of to at with about", "house car kids parents mom mum dad names phones clothes jobs faces dog wedding"),
+    ("there", "their", _START, "car house dog cat boss flight wedding"),
     ("they're", "their", "in of to for with about at from by love like lost", "house car kids parents mom mum dad names phones clothes jobs faces dog wedding own"),
     ("to", "too", "have has had got ate eat eating drank drink drinking spent spend spending paid cost costs take takes took thats worry worrying think thinking work works working worked love asking not way wayyy just", "much many"),
     ("to", "too", "talk talks talking", "much"),
@@ -56,7 +57,7 @@ _ROWS = [
              "me him us them mine yours usual ever expected anybody anyone everyone two three four five six ten fifteen twenty thirty forty fifty a an most last half"),
     ("then", "than", "rather older younger taller shorter bigger smaller stronger smarter richer prettier cheaper", "i he she we they you the that this my your"),
     ("its", "it's", "", "not been gonna gunna so an a the already probably raining snowing impossible ok okay just still your my our his her too"),
-    ("its", "it's", "^", "going getting hard important like time cold hot late early fine funny weird sad crazy true nice good great", _ENDS + " that how out here"),
+    ("its", "it's", "^", "going getting hard important like time cold hot late early fine funny weird sad crazy true nice good great", _ENDS + " that how out here af asf"),
     ("it's", "its", "", "own"),
     ("lets", "let's", "^ or so now and but ok okay yeah then", "go not get see hope talk take do find make eat wait play meet give be drink sit keep all leave stop buy stay put look discuss call forget walk start try hang grab order have watch just say move bring finish"),
     ("were", "we're", "^", "going gonna gunna having leaving coming at here almost getting moving so still running eating doing waiting headed ready thinking planning not very trying looking just "

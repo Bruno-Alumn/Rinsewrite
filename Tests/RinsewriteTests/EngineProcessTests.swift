@@ -55,9 +55,11 @@ final class EngineProcessTests: XCTestCase {
         wait(for: [failed], timeout: 10)
 
         try write("", to: "fixed")
+        try write("why it failed\n", to: "log")
         let ready = state("ready") { $0 == .ready }
         client.restart()
         wait(for: [ready], timeout: 10)
+        XCTAssertEqual(try String(contentsOf: file("log")), "why it failed\n")
     }
 
     func testAnEngineThatNeverFinishesLoadingFails() throws {
@@ -153,6 +155,16 @@ final class EngineProcessTests: XCTestCase {
         XCTAssertTrue(EngineClient.isOutdated)
         XCTAssertFalse(EngineClient.isInstalled)
         XCTAssertEqual(Status.notInstalled.title, "Engine needs an update")
+    }
+
+    func testAMissingModelAsksForTheInstaller() throws {
+        let asked = state("not installed") { $0 == .notInstalled }
+        try startMain(requirements: "", engine: """
+        class ModelMissing(Exception): pass
+        def Engine(): raise ModelMissing("the model isn't on this Mac")
+        """)
+        wait(for: [asked], timeout: 20)
+        XCTAssertFalse(EngineClient.isInstalled)
     }
 
     func testUnpinnedPackagesAreNotChecked() throws {

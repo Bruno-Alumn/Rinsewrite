@@ -7,6 +7,10 @@ import Carbon.HIToolbox
 enum TextReplacer {
     /// The tests use one of their own.
     static var pasteboard = NSPasteboard.general { didSet { cached = nil } }
+    /// So do these: the tests have no app in front to press keys in.
+    static var pressCommand = postCommand
+    static var focusedField = systemFocusedField
+    static var frontID = { NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "" }
 
     /// Every item and type on the clipboard, so it can be put back as it was.
     /// In order: an app lists its best type first, and some apps take the first.
@@ -54,7 +58,8 @@ enum TextReplacer {
         }
     }
     private static var forget: DispatchWorkItem?
-    private static var isReading = false
+    /// The change count of the clipboard being read.
+    private static var reading: Int?
     private static var waiting: ((ClipboardSnapshot?) -> Void)?
 
     /// The app that gets the keys Rinsewrite presses.
@@ -66,14 +71,49 @@ enum TextReplacer {
         ["com.apple.Terminal", "com.googlecode.iterm2", "net.kovidgoyal.kitty", "org.alacritty",
          "com.github.wez.wezterm", "com.mitchellh.ghostty", "co.zeit.hyper", "dev.warp.Warp-Stable",
          "org.tabby", "com.raphaelamorim.rio", "io.appmakes.otty"]
-            .contains(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")
+            .contains(frontID())
+            || focusedField().map { attribute("AXDOMClassList", of: $0) as? [String] ?? [] }?
+                .contains { $0.hasPrefix("xterm") } == true // the terminal inside VS Code, for one
+    }
+
+    /// Whether this was copied from a terminal: its last line is a prompt.
+    static func isFromTerminal(_ text: String) -> Bool {
+        let last = text.split(whereSeparator: \.isNewline).last { $0.contains { !$0.isWhitespace } } ?? ""
+        // Not "➜ buy milk", "ana@acme.com 50 % off" or "note: 5$ each".
+        let prompts = [#"\S+@[^\s.]+( (?!\d+ )\S+)? %( |$)"#, #"\S+@\S+ [~/]\S* %( |$)"#, #"\S+@[^\s:]+:\S*[$#]( |$)"#, #"\[\S+@\S+ \S+\][$#]( |$)"#,
+                       #"\S+:\S+ [a-z_][\w.-]*[$#]( |$)"#, #"(ba|z)?sh-\d+\.\d+[$#]( |$)"#, #"\S+@\S+ [~/]\S*( \(\S+\))?>( |$)"#,
+                       #"[❯➜]\s*$"#, #"➜  (~( |$)|\S+ git:\()"#]
+        return last.range(of: #"^\s*("# + prompts.joined(separator: "|") + ")", options: .regularExpression) != nil
+    }
+
+    /// Where ⌘A would select every file, or a whole file of code, or a
+    /// terminal's scrollback, and the app doesn't say which.
+    private static var frontIsNoPlaceForSelectAll: Bool {
+        let id = frontID()
+        return ["com.apple.finder", "com.apple.dt.Xcode", "com.sublimetext.3", "com.sublimetext.4", "com.microsoft.VSCode", "com.microsoft.VSCodeInsiders", "com.vscodium",
+                "com.todesktop.230313mzl4w4u92", "com.exafunction.windsurf", "com.google.antigravity",
+                "com.google.android.studio", "dev.zed.Zed", "com.panic.Nova"].contains(id)
+            || id.hasPrefix("com.jetbrains.")
+    }
+
+    /// Code editors copy the whole line when nothing is selected, and ⌘V would
+    /// add the rinsed one to it. VS Code, and what's built on it, says so on
+    /// the clipboard. In the others, a line selected to its end looks the same.
+    private static func unselectedLine(_ text: String) -> Copied? {
+        if let data = pasteboard.data(forType: NSPasteboard.PasteboardType("org.chromium.web-custom-data")),
+           let name = "vscode-editor-data".data(using: .utf16LittleEndian), data.range(of: name) != nil,
+           let unselected = #""isFromEmptySelection":true"#.data(using: .utf16LittleEndian) {
+            return data.range(of: unselected) != nil ? .selectFirst : nil
+        }
+        let isLine = text.last?.isNewline == true && !text.dropLast().contains(where: \.isNewline)
+        return frontIsNoPlaceForSelectAll && isLine ? .oneLine : nil
     }
 
     // A private event source, so the shortcut's own held keys (⌥) don't
     // leak into the ⌘C and ⌘V Rinsewrite presses.
     private static let source = CGEventSource(stateID: .privateState)
 
-    private static func pressCommand(_ letter: String, _ usual: Int) {
+    private static func postCommand(_ letter: String, _ usual: Int) {
         let key = keyCode(typing: letter, usually: usual)
         let down = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: true)
         let up = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: false)
@@ -113,11 +153,24 @@ enum TextReplacer {
     // MARK: Selection
 
     /// What the app in front says about the text field in use.
-    enum Selection { case text, nothing, unknown, secure }
+    /// `list`: files, messages or table cells, where ⌘A selects them all.
+    enum Selection { case text, nothing, unknown, secure, list }
 
-    static func selection() -> Selection { focusedField().map(selection(in:)) ?? .unknown }
+    static func selection() -> Selection {
+        let selection = focusedField().map(selection(in:)) ?? .unknown
+        return selection == .unknown && frontHasSecureInput ? .secure : selection
+    }
 
-    private static func focusedField() -> AXUIElement? {
+    /// Apps that don't say what's in use do turn on secure input while that
+    /// is a password field. macOS knows which app did; one in the background
+    /// may keep it on all day.
+    private static var frontHasSecureInput: Bool {
+        guard IsSecureEventInputEnabled(), let front = frontApp,
+              let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
+        return session["kCGSSessionSecureInputPID"] as? pid_t == front
+    }
+
+    private static func systemFocusedField() -> AXUIElement? {
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.1) // don't wait for an app that's busy
         guard let focused = attribute(kAXFocusedUIElementAttribute, of: system),
@@ -128,10 +181,15 @@ enum TextReplacer {
     private static func selection(in field: AXUIElement) -> Selection {
         // A password field doesn't copy, so ⌘A would only leave the password selected.
         if attribute(kAXSubroleAttribute, of: field) as? String == kAXSecureTextFieldSubrole { return .secure }
-        guard let range = selectedRange(in: field) else { return .unknown }
+        let role = role(of: field)
+        guard let range = selectedRange(in: field) else { return selection(length: 0, role: role, characters: nil) }
         return selection(length: range.length,
-                         role: attribute(kAXRoleAttribute, of: field) as? String,
+                         role: role,
                          characters: attribute(kAXNumberOfCharactersAttribute, of: field) as? Int)
+    }
+
+    private static func role(of field: AXUIElement) -> String? {
+        attribute(kAXRoleAttribute, of: field) as? String
     }
 
     private static func selectedRange(in field: AXUIElement) -> (value: AXValue, length: Int)? {
@@ -147,6 +205,7 @@ enum TextReplacer {
     /// whatever is selected in the document.
     static func selection(length: Int, role: String?, characters: Int?) -> Selection {
         if length > 0 { return .text }
+        if [kAXListRole, kAXOutlineRole, kAXTableRole, kAXBrowserRole].contains(role) { return .list }
         let isField = [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole].contains(role)
         return isField && (characters ?? 0) > 0 ? .nothing : .unknown
     }
@@ -158,13 +217,32 @@ enum TextReplacer {
 
     // MARK: Copy
 
+    /// False once you've told macOS not to let Rinsewrite read what other apps copy.
+    static var mayReadClipboard: Bool {
+        if #available(macOS 15.4, *) { return pasteboard.accessBehavior != .alwaysDeny }
+        return true
+    }
+
     enum Copied: Equatable {
         case text(String), nothing
+        /// Nothing is selected, and ⌘A could select more than a text field.
+        case selectFirst
+        /// One line of a code editor, selected or not.
+        case oneLine
         /// The app answered a ⌘C too late to tell what it copied.
         case late
         /// The clipboard couldn't be read, or not in time, so nothing was pressed.
         case clipboardBusy
     }
+
+    /// How long the app took to answer the last ⌘C.
+    private static var answerTime: TimeInterval = 0
+    /// Where the copied text is selected, if the app says.
+    private static var copiedFrom: (field: AXUIElement, place: Place, text: String)?
+    struct Place { var location, length, characters: Int }
+    /// Tests ask made-up fields.
+    static var place: (AXUIElement) -> Place? = systemPlace
+    static var written: (AXUIElement, NSRange) -> String? = systemWritten
 
     /// Copies the selection. With nothing selected and `wholeField` on, it
     /// presses ⌘A first, so the whole text field gets rinsed. Calls back on
@@ -172,12 +250,17 @@ enum TextReplacer {
     static func copy(wholeField: Bool, completion: @escaping (Copied) -> Void) {
         selectedAll = nil
         unconfirmed = nil
+        copiedFrom = nil
+        answerTime = 0
         takeSnapshot { snapshot in
             guard let snapshot else { return completion(.clipboardBusy) }
             // From here on, quitting puts it back.
             unrestored = (snapshot, nil, nil)
             copy(wholeField: wholeField, app: frontApp) { copied in
                 noticeCopies()
+                if case .text(let text) = copied, let field = focusedField(), let place = place(field), place.length > 0 {
+                    copiedFrom = (field, place, text)
+                }
                 completion(copied)
             }
         }
@@ -186,18 +269,29 @@ enum TextReplacer {
     private static func copy(wholeField: Bool, app: pid_t?, completion: @escaping (Copied) -> Void) {
         let start = pasteboard.changeCount
 
-        // `isOther`: it copied something that isn't text, like a picture.
+        // `isOther`: it copied something without words, like a picture.
         func copyOnce(timeout: TimeInterval, then: @escaping (_ text: String?, _ isOther: Bool) -> Void) {
             let before = pasteboard.changeCount
+            let pressed = Date()
             pressCommand("c", kVK_ANSI_C)
             wait(upTo: timeout, until: { pasteboard.changeCount != before }) { copied in
-                let text = copied ? pasteboard.string(forType: .string) : nil
-                then(text.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 },
-                     copied && text == nil)
+                guard copied else { return then(nil, false) }
+                answerTime = Date().timeIntervalSince(pressed)
+                // An app clears the clipboard, then writes to it: read in
+                // between, there's no text yet.
+                wait(upTo: 0.1, until: { pasteboard.string(forType: .string) != nil }) { _ in
+                    // Files have a name to copy, but it isn't what you're writing.
+                    let isFile = pasteboard.types?.contains(.fileURL) == true
+                    let text = isFile ? nil : pasteboard.string(forType: .string)
+                    then(text.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 },
+                         // Spaces are a selection. An empty line may be what the app copies without one.
+                         text?.contains { $0.isWhitespace && !$0.isNewline } ?? true)
+                }
             }
         }
 
         func copyAll(cursor: (field: AXUIElement, range: AXValue)?) {
+            let before = pasteboard.changeCount // the first ⌘C may have copied an empty line
             pressCommand("a", kVK_ANSI_A)
             selectedAll = (cursor, false)
             // ⌘C too soon after ⌘A copies nothing, so give the app a moment,
@@ -205,7 +299,7 @@ enum TextReplacer {
             wait(upTo: 0.03, until: { cursor != nil && selection() == .text }) { isSelected in
                 // The first ⌘C was answered after all: something was selected,
                 // and ⌘A has taken the selection away.
-                guard pasteboard.changeCount == start else { return isLate() }
+                guard pasteboard.changeCount == before else { return isLate() }
                 copyOnce(timeout: isSelected ? 1.5 : 0.35) { text, _ in
                     guard let text else { return completion(.nothing) }
                     selectedAll?.isText = true
@@ -223,23 +317,30 @@ enum TextReplacer {
         }
 
         let field = focusedField()
-        switch field.map(selection(in:)) ?? .unknown {
+        let selected = selection()
+        switch selected {
         case .text:
             // There is something to copy, so a slow app gets the time. Its
             // answer after that would stay on your clipboard.
-            copyOnce(timeout: 1.5) { text, _ in completion(text.map(Copied.text) ?? .nothing) }
+            copyOnce(timeout: 1.5) { text, _ in completion(text.map(Copied.text) ?? (pasteboard.changeCount != start ? .nothing : .late)) }
+        case .nothing where wholeField && frontIsNoPlaceForSelectAll && field.flatMap(role(of:)) == kAXTextAreaRole:
+            completion(.selectFirst) // a file of code
         case .nothing where wholeField:
             copyAll(cursor: field.flatMap { field in selectedRange(in: field).map { (field, $0.value) } })
         case .nothing, .secure:
             completion(.nothing)
-        case .unknown:
+        case .unknown, .list:
             // Apps update the clipboard within a few tens of milliseconds, so
             // with whole-field rinsing on, a short wait means nothing was
             // selected. An app that has answered late before gets longer.
             let isSlow = app.map(slowApps.contains) ?? false
-            copyOnce(timeout: wholeField && !isSlow ? 0.15 : 0.35) { text, isOther in
+            let mayTakeAll = wholeField && selected == .unknown && !frontIsNoPlaceForSelectAll
+            copyOnce(timeout: mayTakeAll && !isSlow ? 0.15 : 0.35) { text, isOther in
+                if let text { return completion(unselectedLine(text) ?? .text(text)) }
                 // A selected picture is a selection too: ⌘A would rinse over it.
-                if text == nil, !isOther, wholeField { copyAll(cursor: nil) } else { completion(text.map(Copied.text) ?? .nothing) }
+                if isOther { return completion(.nothing) }
+                if mayTakeAll { return copyAll(cursor: nil) }
+                completion(wholeField ? .selectFirst : .nothing)
             }
         }
     }
@@ -305,6 +406,65 @@ enum TextReplacer {
 
     // MARK: Paste
 
+    /// What became of the selection during the rinse, if the app says.
+    /// `typedOver`: the next key you pressed replaced the text, and only the
+    /// paste brings it back. `changed`: you clicked, selected something else
+    /// or sent the message, and ⌘V would land in the wrong place.
+    enum Since { case same, typedOver, changed }
+
+    static var sinceCopy: Since {
+        guard let (was, before, text) = copiedFrom, let field = focusedField() else { return .same }
+        guard CFEqual(field, was) else { return .changed }
+        guard let now = place(field) else { return .same } // too busy to say
+        if now.location == before.location, now.length == before.length { return .same }
+        let typed = now.characters - (before.characters - before.length)
+        let isOver = typed > 0 && typed != before.length && now.location == before.location + typed // not a click at its end
+        guard now.length == 0, isOver else { return .changed }
+        // → and a few words more, or some letters deleted: the message is still there.
+        guard let new = written(field, NSRange(location: before.location, length: typed)) else { return .changed }
+        return isPart(of: text, in: new) ? .changed : .typedOver
+    }
+
+    /// Whether new begins or ends with some of text. Spaces and line breaks
+    /// don't count: apps copy them differently.
+    private static func isPart(of text: String, in new: String) -> Bool {
+        let a = text.filter { !$0.isWhitespace }, b = new.filter { !$0.isWhitespace }
+        let start = zip(a, b).prefix { $0 == $1 }.count, end = zip(a.reversed(), b.reversed()).prefix { $0 == $1 }.count
+        return max(start, end) >= min(3, a.count)
+    }
+
+    /// Nothing you typed is kept after a rinse.
+    static func forgetCopy() {
+        copiedFrom = nil
+        unconfirmed = nil
+    }
+
+    /// The key you typed replaced the whole field, which ⌘A had selected.
+    static var hasTypedOverAll: Bool { selectedAll != nil && sinceCopy == .typedOver }
+
+    /// Some apps give out only the whole text of a field.
+    private static func systemWritten(in field: AXUIElement, range: NSRange) -> String? {
+        var place = CFRange(location: range.location, length: range.length), text: CFTypeRef?
+        if let value = AXValueCreate(.cfRange, &place),
+           AXUIElementCopyParameterizedAttributeValue(field, kAXStringForRangeParameterizedAttribute as CFString, value, &text) == .success,
+           let text = text as? String, !text.isEmpty { return text }
+        guard let all = attribute(kAXValueAttribute, of: field) as? NSString, NSMaxRange(range) <= all.length else { return nil }
+        return all.substring(with: range)
+    }
+
+    private static func systemPlace(in field: AXUIElement) -> Place? {
+        guard let value = selectedRange(in: field)?.value,
+              let characters = attribute(kAXNumberOfCharactersAttribute, of: field) as? Int else { return nil }
+        var range = CFRange()
+        AXValueGetValue(value, .cfRange, &range)
+        return Place(location: range.location, length: range.length, characters: characters)
+    }
+
+    /// When to put the clipboard back after a paste. An app that was slow to
+    /// copy is slow to paste too, and would paste the old clipboard. Many get
+    /// 0.35 seconds at most to copy, so even that counts as slow.
+    static var pasteTime: TimeInterval { min(max(1, answerTime * 10), 5) }
+
     /// The clipboard from before the rinse, until it's put back. Something
     /// you copy after `changeCount` stays. `later` sets that count during a
     /// long rinse, and puts the clipboard back after the paste.
@@ -335,7 +495,7 @@ enum TextReplacer {
         // Transient, so clipboard managers don't keep it.
         pasteboard.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
         pressCommand("v", kVK_ANSI_V)
-        restoreLater(snapshot)
+        restoreLater(snapshot, after: pasteTime)
     }
 
     /// Puts the clipboard back without the wait: when there's nothing to
@@ -391,12 +551,15 @@ enum TextReplacer {
         }
         waiting = answer
         DispatchQueue.main.asyncAfter(deadline: .now() + limit) { answer(nil) }
-        guard !isReading else { return }
-        isReading = true
+        // One that hangs doesn't hold up reading what you copied after it.
+        let count = pasteboard.changeCount
+        guard reading != count else { return }
+        reading = count
         DispatchQueue.global(qos: .userInteractive).async {
             let snapshot = ClipboardSnapshot.take()
             DispatchQueue.main.async {
-                isReading = false
+                guard reading == count else { return } // a newer one is being read
+                reading = nil
                 // Not if the clipboard changed while it was read.
                 let isGood = snapshot.changeCount == pasteboard.changeCount && snapshot.isWhole
                 if isGood { cached = snapshot }

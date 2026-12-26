@@ -23,6 +23,7 @@ final class AppState: ObservableObject {
         didSet {
             defaults.set(try? JSONEncoder().encode(shortcut), forKey: "shortcut")
             registerHotKey()
+            if setupTimer != nil { checkSetup() } // tries again while the keys are taken
         }
     }
 
@@ -37,10 +38,14 @@ final class AppState: ObservableObject {
     private var hotKey: GlobalHotKey?
     private var idleTimer: Timer?
     private var setupTimer: Timer?
+    private var recordingShortcut = false
     private var activity: NSObjectProtocol?
     private var warmWork: DispatchWorkItem?
     private var noteWork: DispatchWorkItem?
     private var pinnedForSnapshot = false
+    /// A slider moved while the engine wasn't there to prepare for it.
+    private var warmWhenReady = false
+    private static let isHealthCheck = CommandLine.arguments.contains("--health-check")
 
     nonisolated static let maxCharacters = 6000
 
@@ -64,7 +69,7 @@ final class AppState: ObservableObject {
         switch engineState {
         case .notInstalled: return .notInstalled
         case .starting: return .loading
-        case .unloaded: return .unloaded
+        case .unloaded: return noteIsProblem && note != nil ? .ready(note: note, isProblem: true) : .unloaded
         case .failed(let message): return .failed(message)
         case .ready: return .ready(note: note, isProblem: noteIsProblem)
         }
@@ -78,15 +83,16 @@ final class AppState: ObservableObject {
                 self.resetIdleTimer()
                 // The "!" from pressing the shortcut too early.
                 if self.note == nil { self.noteIsProblem = false }
+                if self.warmWhenReady { self.slidersChanged() }
             }
             if state == .notInstalled { self.checkSetup() }
         }
-        if CommandLine.arguments.contains("--health-check") {
+        if Self.isHealthCheck {
             engineState = .notInstalled
         } else {
             engine.start(grammar: grammar, humanize: humanize)
         }
-        registerHotKey()
+        if !Self.isHealthCheck { registerHotKey() } // the installed app keeps the shortcut
         checkSetup()
     }
 
@@ -96,7 +102,8 @@ final class AppState: ObservableObject {
     private func checkSetup() {
         refreshTrust()
         startEngineIfInstalled()
-        let waiting = !accessibilityTrusted || engineState == .notInstalled
+        if shortcutTaken, !recordingShortcut { registerHotKey() } // the app that had it may have quit
+        let waiting = !accessibilityTrusted || engineState == .notInstalled || shortcutTaken
         setupTimer?.invalidate()
         setupTimer = Timer.scheduledTimer(withTimeInterval: waiting ? 2 : 60, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkSetup() }
@@ -112,8 +119,8 @@ final class AppState: ObservableObject {
     /// Starts the engine once Install Engine… finishes; until then a rinse
     /// can't run, so there's nothing else to wait on.
     private func startEngineIfInstalled() {
-        guard engineState == .notInstalled, !pinnedForSnapshot,
-              !CommandLine.arguments.contains("--health-check"), EngineClient.isInstalled else { return }
+        guard engineState == .notInstalled, !pinnedForSnapshot, !Self.isHealthCheck,
+              EngineClient.isInstalled else { return }
         engineState = .starting
         engine.start(grammar: grammar, humanize: humanize)
     }
@@ -138,11 +145,13 @@ final class AppState: ObservableObject {
         hotKey = GlobalHotKey(shortcut) { [weak self] in
             DispatchQueue.main.async { self?.rinse() }
         }
-        shortcutTaken = hotKey == nil
+        // Tried again every few seconds; a change that isn't one would redraw an open menu.
+        if shortcutTaken != (hotKey == nil) { shortcutTaken.toggle() }
     }
 
     /// While a recorder listens, the shortcut is released so its keys can be recorded.
     func pauseHotKey(_ paused: Bool) {
+        recordingShortcut = paused
         if paused { hotKey = nil } else { registerHotKey() }
     }
 
@@ -157,7 +166,11 @@ final class AppState: ObservableObject {
             return
         }
         guard status.canRinse else { return fail(nil) } // the status line already says why
-        guard !TextReplacer.frontIsTerminal else { return fail("Rinsing doesn't work in a terminal") }
+        guard TextReplacer.mayReadClipboard else {
+            return fail("Allow Rinsewrite in Privacy & Security, under Paste from Other Apps")
+        }
+        let inTerminal = "Rinsing doesn't work in a terminal"
+        guard !TextReplacer.frontIsTerminal else { return fail(inTerminal) }
         rinsing = true
         // Without this, macOS may slow down the timers of an app with no windows.
         activity = ProcessInfo.processInfo.beginActivity(
@@ -165,11 +178,14 @@ final class AppState: ObservableObject {
         let started = Date()
         let target = TextReplacer.frontApp
         // Puts things back as they were when there's nothing to paste.
-        func putBack() {
+        func putBack(_ text: String? = nil) {
+            let isInFront = TextReplacer.frontApp == target
+            // Selecting the whole field made it easy to type over: bring it back.
+            if isInFront, let text, TextReplacer.hasTypedOverAll { return TextReplacer.paste(text) }
             TextReplacer.restoreNow()
-            if TextReplacer.frontApp == target { TextReplacer.deselect() }
+            if isInFront, TextReplacer.sinceCopy == .same { TextReplacer.deselect() }
         }
-        let copiedLate = "This app was slow to copy, so nothing was changed. Try again"
+        let copiedLate = "This app didn't copy in time, so nothing was changed. Try again"
         TextReplacer.copy(wholeField: wholeField) { [weak self] copied in
             guard let self else { return }
             guard case .text(let text) = copied else {
@@ -177,6 +193,8 @@ final class AppState: ObservableObject {
                 switch copied {
                 case .clipboardBusy: return self.fail("Couldn't read your clipboard. Try again, or copy something else")
                 case .late: return self.fail(copiedLate)
+                case .selectFirst: return self.fail("In this app, select the text first")
+                case .oneLine: return self.fail("Select part of the line, or several: this app also copies a line that isn't selected")
                 default: return self.fail(self.wholeField ? "No text found here" : "Nothing selected")
                 }
             }
@@ -184,12 +202,22 @@ final class AppState: ObservableObject {
                 putBack()
                 return self.fail("Too long to rinse: \(text.count) characters, \(Self.maxCharacters) at most")
             }
+            guard !TextReplacer.isFromTerminal(text) else {
+                putBack()
+                return self.fail(inTerminal)
+            }
+            guard !text.contains("\u{FFFC}") else { // what stands in for a picture
+                putBack()
+                return self.fail("There's a picture in this text, which would be lost. Select only words")
+            }
             self.engine.rinse(text, grammar: self.grammar, humanize: self.humanize, words: self.words) { result in
                 switch result {
-                case .success(let rinsed):
+                case .success(let answer):
                     let ms = Int(Date().timeIntervalSince(started) * 1000)
+                    let rinsed = answer.text
                     guard rinsed != text else {
-                        putBack()
+                        putBack(text)
+                        if let language = answer.otherLanguage { return self.fail(Self.cantCorrect(language)) }
                         return self.finish(note: "nothing to change (\(ms) ms)")
                     }
                     TextReplacer.confirmCopy { isConfirmed in
@@ -200,6 +228,9 @@ final class AppState: ObservableObject {
                         } else if TextReplacer.hasNewCopy {
                             TextReplacer.restoreNow() // which keeps the new copy
                             self.fail("You copied something else, so nothing was pasted")
+                        } else if TextReplacer.sinceCopy == .changed {
+                            TextReplacer.restoreNow()
+                            self.fail("The selection changed, so nothing was pasted")
                         } else if !isConfirmed {
                             putBack()
                             self.fail(copiedLate)
@@ -209,7 +240,7 @@ final class AppState: ObservableObject {
                         }
                     }
                 case .failure(let error):
-                    putBack()
+                    putBack(text)
                     self.fail(error.localizedDescription)
                 }
             }
@@ -220,10 +251,14 @@ final class AppState: ObservableObject {
     func rinsePreview(_ text: String, completion: @escaping (String) -> Void) {
         engine.rinse(text, grammar: grammar, humanize: humanize, words: words) { result in
             switch result {
-            case .success(let rinsed): completion(rinsed)
+            case .success(let rinsed): completion(rinsed.otherLanguage.map { "(\(Self.cantCorrect($0)))" } ?? rinsed.text)
             case .failure(let error): completion("(\(error.localizedDescription))")
             }
         }
+    }
+
+    nonisolated static func cantCorrect(_ language: String) -> String {
+        "This looks like \(language). Rinsewrite corrects English, Spanish and French"
     }
 
     /// Adds a word, or changes its capitals if it's already on the list.
@@ -245,6 +280,7 @@ final class AppState: ObservableObject {
 
     private func stopRinsing() {
         rinsing = false
+        TextReplacer.forgetCopy()
         activity.map(ProcessInfo.processInfo.endActivity)
         activity = nil
         resetIdleTimer()
@@ -261,12 +297,19 @@ final class AppState: ObservableObject {
         note = text
         noteIsProblem = isProblem
         noteWork?.cancel()
+        clearNote(after: 8)
+    }
+
+    /// Not while the menu is open: its first line changing closes it.
+    private func clearNote(after delay: TimeInterval) {
         let work = DispatchWorkItem { [weak self] in
-            self?.note = nil
-            self?.noteIsProblem = false
+            guard let self else { return }
+            if MenuOpening.isOpen { return self.clearNote(after: 1) }
+            self.note = nil
+            self.noteIsProblem = false
         }
         noteWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     // MARK: Memory
@@ -276,7 +319,9 @@ final class AppState: ObservableObject {
     private func slidersChanged() {
         warmWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            guard let self, self.engineState == .ready || self.engineState == .unloaded else { return }
+            guard let self else { return }
+            self.warmWhenReady = self.engineState != .ready && self.engineState != .unloaded
+            guard !self.warmWhenReady else { return }
             self.engine.warm(grammar: self.grammar, humanize: self.humanize)
             self.resetIdleTimer()
         }

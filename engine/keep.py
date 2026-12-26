@@ -21,13 +21,16 @@ _TOKEN = re.compile(
         (?:\.(?:com|org|net|io|dev|co|edu|gov)(?:\.[a-z]{2})?(?![\w@-])(?:/[^\s<>"“”]*)? | \.[a-z]{2,6}/[^\s<>"“”]+))
     | (?P<path>(?<![\w.~/])(?:~|\.{1,2})?/(?:[\w.@+-]+/)*[\w.@+-]*\w/?
         | \b\w[\w./-]*\.(?:swift|py|js|ts|tsx|jsx|json|md|txt|pdf|docx?|xlsx?|pptx?|csv|png|jpe?g|gif|mov|mp[34]|zip|dmg|html?|css|sh|ya?ml)\b)
+    | (?P<long>[^\W\d_]{41,})
+    | (?P<version>\bv\d+(?:\.\d+)+\b)
+    | (?P<login>\b[A-Za-z]{3,}\d{3,}\b)
     | (?P<name>\b[a-z]{2,}[a-z0-9]*(?:[A-Z][a-z0-9]{2,})+\b(?:\(\))? | \b[A-Za-z]\w*_\w+\b(?:\(\))? | \b[A-Za-z]\w+\(\))
     """,
     re.X,
 )
 _TRAILING = ".,;:!?'\"”’»"
-_STAND_IN = re.compile(r"https://a\d+\.com|\ba\d+@a\.com|[@#]a\d+\b|`a\d+`")
-_INTACT = re.compile(rf"(?<![\w/@.])(?:{_STAND_IN.pattern})(?![\w/@#=&-]|[.?]\w)")
+STAND_IN = re.compile(r"https://a\d+\.com|\ba\d+@a\.com|[@#]a\d+\b|`a\d+`")
+_INTACT = re.compile(rf"(?<![\w/@.])(?:{STAND_IN.pattern})(?![\w/@#=&-]|[.?]\w)")
 
 
 def _trim(token: str) -> str:
@@ -54,7 +57,7 @@ def mask(text: str, words: list[str] | tuple = ()) -> tuple[str, dict[str, str]]
         own = _own_words(text, words, found)  # a word that is a whole link or file name ("Next.js") replaces it
         found = sorted([f for f in found if not any(s <= f[0] and f[1] <= e for s, e, *_ in own)] + own)
     # Not the number of something typed that looks like a stand-in ("#a1").
-    typed = {int(n[:9]) for s in _STAND_IN.findall(text) for n in re.findall(r"\d+", s)}
+    typed = {int(n[:9]) for s in STAND_IN.findall(text) for n in re.findall(r"\d+", s)}
     numbers = (n for n in itertools.count(1) if n not in typed)
     kept: dict[str, str] = {}
     out, end = [], 0
@@ -93,13 +96,33 @@ def lost(src: str, out: str) -> int:
 
 
 def unmask(text: str, kept: dict[str, str]) -> str:
-    return _STAND_IN.sub(lambda m: kept.get(m.group(0), m.group(0)), text) if kept else text
+    return STAND_IN.sub(lambda m: kept.get(m.group(0), m.group(0)), text) if kept else text
+
+
+def shouted(masked: str) -> bool:
+    """A message in capitals: "CALL ME BACK PLEASE", not "NASA" or "OK LOL"."""
+    prose = STAND_IN.sub(" ", masked)
+    return prose.isupper() and len(re.findall(r"[^\W\d_]{2,}", prose)) >= 3 and not _SQL.match(prose)
+
+
+_SQL = re.compile(r"\s*(?:SELECT\b.+\bFROM|INSERT INTO|DELETE FROM|UPDATE \S+ SET|CREATE TABLE|ALTER TABLE|DROP TABLE)\b")
+_ACRONYM = re.compile(r"\b(?:USA|UK|EU|FBI|CIA|NASA|NATO|NBA|NFL|NHL|MLB|UFC|FIFA|UEFA|CEO|CFO|CTO|VIP|FAQ|PDF|USB|GPS|ATM|API|SQL|HTML|CSS|URL|TV|DJ|DNI|IVA|EEUU|ONU|SNCF|TVA|RER|PDG)\b")
+
+
+def unshout(masked: str, lang: str | None = None) -> str:
+    """masked in small letters, but for "USA" and the like: "usa" comes back as "use"."""
+    return re.sub(rf"({_ACRONYM.pattern})|\w+", lambda m: m[0] if m[1] and not (m[0] == "EU" and lang == "French") else m[0].lower(), masked)  # "J'AI PAS EU LE TEMPS"
+
+
+def shout(text: str) -> str:
+    """text in capitals, but for the stand-ins."""
+    return re.sub(rf"({STAND_IN.pattern})|[^\W\d_]+", lambda m: m[0] if m[1] else m[0].upper(), text)
 
 
 def without_tokens(text: str) -> str:
     """The prose alone, for language detection: a link's words say nothing about the language."""
     masked, kept = mask(text)
-    return _STAND_IN.sub(" ", masked) if kept else text
+    return STAND_IN.sub(" ", masked) if kept else text
 
 
 # -- lines --------------------------------------------------------------------------------
@@ -126,7 +149,7 @@ def tidy_item(out: str, src: str) -> str:
 def has_words(text: str) -> bool:
     """False for a line of only links, numbers, punctuation or emoji: nothing to correct.
     Also for masked text, where it leaves out the stand-ins."""
-    return any(c.isalpha() for c in _STAND_IN.sub(" ", without_tokens(text)))
+    return any(c.isalpha() for c in STAND_IN.sub(" ", without_tokens(text)))
 
 
 # -- emoji --------------------------------------------------------------------------------
@@ -139,7 +162,7 @@ _EMOJI = re.compile(
 )
 _EMOJI_RUN = re.compile(rf"{_EMOJI.pattern}(?:\s*{_EMOJI.pattern})*")
 
-_WORD = re.compile(rf"{_STAND_IN.pattern}|[^\W_]+(?:'[^\W_]+)?")
+_WORD = re.compile(rf"{STAND_IN.pattern}|[^\W_]+(?:'[^\W_]+)?")
 
 
 def restore_emoji(out: str, src: str) -> str:

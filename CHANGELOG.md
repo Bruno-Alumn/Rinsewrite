@@ -3,6 +3,73 @@
 What changed for people using Rinsewrite. The full list of pull requests is
 on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
+## Unreleased
+
+Messages in two languages, and other languages left alone
+
+- "que tal el weekend? we went to la playa" keeps both its languages. Each
+  part is corrected in its own, and borrowed words like "weekend", "teacher"
+  or "deploy" stay.
+- Typos in the odd word of another language are fixed too: "tomorow" in
+  Spanish, "luanch" in French.
+- Catalan, Portuguese, Italian, German and other languages come back exactly
+  as you typed them, and the menu says why. Before, they were often turned
+  into bad English or Spanish. Two or three words are still sometimes too few
+  to tell, above all in Catalan.
+
+More typos fixed, less of the rest touched
+
+- Minimal repairs more garbled words, "resheduel" and "telfono" among them,
+  and still leaves your lowercase, commas, accents and apostrophes alone.
+- A space typed a letter early or late is put right, or put in: "ante sdel"
+  is "antes del", "porquenos" is "porque nos".
+- Light and Standard keep u, ur, tmrw, finde, pal and other shorthand as you
+  typed it, as they were meant to.
+- No more made-up openings: "on mange quoi ce soir" could gain an
+  "Aujourd'hui, je", and "en la ofi" turn into "en la de la".
+- "ya plus de lait", "comme dab", "ya estas listo", "a que ora", "estoy
+  harta", "dinner sat" and "who's coat" are read as what they mean.
+- Short messages keep their words: "nos apasiona" could turn into "no me
+  apasiona", "mas tarde" into "máscara tarde", "a que hora cenas" into "a qué
+  hora cen".
+- Names in small letters stay names: "temu" could turn into "time", "eoin" into
+  "even".
+- "oat milk" no longer turns into "out milk", nor "me tiene harta" into "me lo
+  tiene harta".
+- A number you typed no longer goes missing, and at Casual neither does a word
+  that matters.
+- Messages in capitals are corrected as well as others, and "USA" stays "USA".
+  A line in capitals above others keeps its capitals.
+
+Copying and pasting
+
+- In an app that is slow to paste, your old clipboard could land in the text
+  instead of the rinsed version. Rinsewrite now waits longer there.
+- Nothing is pasted if you clicked somewhere else or sent the message during
+  the rinse, in apps that say where the cursor is. If the next key you typed
+  replaced the whole message, it comes back.
+- Text with a picture in it isn't rinsed, since the picture would be lost.
+- An empty line above or below your text no longer makes Rinsewrite give up.
+- The terminal inside a code editor is left alone, and in the Finder and code
+  editors Rinsewrite no longer selects everything when nothing is selected.
+- VS Code and its relatives copy the whole line when nothing is selected.
+  Rinsewrite now asks you to select the text instead of pasting over it. In
+  other code editors, where a selected line looks the same, select a part of
+  it or several.
+- If another app owns the shortcut, Settings says so, and Rinsewrite takes it
+  as soon as it's free.
+
+Less memory
+
+- Rinsewrite takes about 0.2 GB less while the model is loaded.
+
+Clearer problems
+
+- The menu now also says what went wrong while the model is unloaded, and
+  Try Again keeps the log.
+- If the model is missing, the menu offers Install Engine… instead of
+  downloading 1 GB without saying so.
+
 ## 1.1.6
 
 Minimal keeps your message as you wrote it

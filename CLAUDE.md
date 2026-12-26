@@ -10,12 +10,15 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
 - `Sources/Rinsewrite`: the SwiftUI app (SwiftPM, macOS 13+). `AppState` runs a
   rinse, `TextReplacer` does ⌘C/⌘A/⌘V with the clipboard restored,
   `EngineClient` talks JSON lines to the engine, `Updater` checks GitHub
-  releases. UI in `UI/`.
+  releases. UI in `UI/`. `CopyTests` runs `TextReplacer` on a clipboard of its
+  own, with made-up keys and fields, so tests never touch the real ones.
 - `engine/`: the Python engine on mlx-vlm. `engine.py` (decoding with cache
   rewind, prefix caches in memory and in `~/Library/Caches/Rinsewrite`, the
   meaning-drift guard and retries), `draft.py` (guesses the output so one pass
   checks many tokens), `prompts.py` (prompts, language detection, typo hints,
-  drift checks), `keep.py` (links, emails, code, list markers, emoji and the
+  drift checks), `others.py` (cuts a message in two languages where the language
+  changes, and leaves Catalan, Portuguese and other languages alone; its word
+  list `others.tsv` comes from `build_others.py`), `keep.py` (links, emails, code, list markers, emoji and the
   user's own word list kept as typed), `accents.py` (puts Spanish and French
   accents in before the model reads the text), `mixups.py` (English words typed
   for others that sound the same), `shorthand.py` (writes "nbd" out for the
@@ -25,7 +28,7 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
   same for French, and its small words, "son" or "ton", and feminine endings),
   `agree.py` (French verb mistakes that need no judgement: "tu peut", "on c'est
   trompé", "j'ai fais"), `minimal.py` (at Minimal, takes only the garbled words from the
-  model's text and leaves the rest as typed), `main.py`
+  model's text and leaves the rest as typed; `unslip` moves misplaced spaces at every step), `main.py`
   (stdin/stdout loop). `tests/` are evals against the real model, except
   `test_rules.py`, which needs no model and runs in CI. A new engine
   file must be added to `ENGINE_FILES` in the Makefile; `make bundle` fails
@@ -37,18 +40,31 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
 
 - `make install`: build, sign, replace /Applications/Rinsewrite.app, open it.
 - `make test`: Swift unit tests, the engine's rule tests and a launch check.
-- `make eval`: typo, language, drift, keep, meaning, rare word and accent evals
-  (needs the engine installed). Baselines: typo word accuracy 0.938, Spanish drift 1/75,
+- `make eval`: typo, language, drift, keep, meaning, rare word, accent, mistake
+  and message evals (needs the engine installed). Baselines: typo word accuracy 0.952, Spanish drift 1/75,
   English 0/20, French 0/10, language problems 0/330, keep 0/285 lost.
   Look at the keep eval's unchanged results too (`-v`, 19, 18 of them at Minimal): a broken
   check makes the engine leave text alone, which counts as nothing lost.
-  Meaning: 223/228, 203/204 and, for Spanish verbs, 236/240 right. Rare
-  words: 2 of 171 changed. Accents: 403 of 420 sentences right (1.1.2 had
+  Meaning: 225/228, 204/204 and, for Spanish verbs, 236/240 right. Rare
+  words: 0 of 171 changed. Accents: 410 of 420 sentences right (1.1.2 had
   286); some of them were used to write the rules, so try new messages too.
+  Messages (`messages.txt`, all 15 slider positions), Minimal to the letter:
+  English 269/276, Spanish 262/270, French 252/261, two languages 198/210, odd
+  inputs 141/144. Standard: 172/184, 165/180, 155/174, 121/140, 90/96. Nothing
+  lost: 1329/1335, 1313/1320, 1229/1260, 988/1050, 629/630, and 825/825 in other
+  languages. The rules were written with these, so they say little about new
+  messages. `messages_unseen.txt` does (1.1.6 in brackets): Minimal 92/105 (92),
+  99/105 (98), 97/105 (94), 75/90 (39), 45/45 (42). Standard: 52/70 (50), 49/70
+  (46), 48/70 (47), 27/60 (8), 28/30 (26). Nothing lost: 525/525 (525), 522/525
+  (523), 525/525 (525), 375/450 (237), 210/210 (196), other languages 225/225
+  (40). Look only at its totals, never at `-v`; once it has been read, write
+  new messages to replace it.
 - `make engine`: Python venv with MLX in
   `~/Library/Application Support/Rinsewrite/venv`, plus the model. Only
   `mlx-vlm` is pinned, so a new install can get a newer MLX than this Mac has;
   before a release, run the evals on a fresh venv too (`make eval VENV=...`).
+  With MLX 0.33.0 (2026-12-26) they came out the same but for near-ties: French
+  Minimal 249/261, Spanish drift 0/75.
   Changing a pin in `engine/requirements.txt` makes the app ask everyone to
   run Install Engine… again.
 - Engine experiments: run with
@@ -60,6 +76,8 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
   near-ties: about 6% of outputs differ from one-at-a-time decoding, and
   Spanish drift moves by 1 or 2 with it. `mx.fast.rope` instead of mlx-vlm's
   rotary code was 4% faster but drifted 6/75, so it was left out.
+- Memory: MLX may keep 64 MB of freed buffers. 256 MB took about 200 MB more and
+  was no faster; 0 was slower.
 
 ## Rules
 
@@ -107,6 +125,21 @@ DMG the way the updater does and publishes it. The in-app updater needs the
 - Shorthand the model already knows ("tbh", "brb") is better left out of
   `shorthand.py`: written out, "i dont think so tbh" gained "Honestly, I'm not
   sure". Compare both ways before adding one.
+- `Engine._closer` asks again when a text of up to 9 words without a typo comes
+  back with other words (`typed.reworded`), not only other forms of them. The
+  evals hardly notice it, short everyday sentences do: of 960 with 2 to 4 words,
+  77 change (1.1.6: 124). At Standard 6 of 100 messages ask the model once
+  more than in 1.1.6, 4 of them here, and take twice as long: that is why the
+  slowest tenth is slower (212 ms, 164 without those; 1.1.6: 178). Asking again for every change undid grammar fixes
+  ("they was late"), and with no limit on length it took 7% more model work.
+  Grammar's small words count less, or "he no like coffee" and "i enjoy to swim"
+  stay as typed: English may lose them and gain those people leave out, Spanish
+  and French may only swap them ("tengo el dentista" is asked again). Irregular
+  forms ("bring", "brought") are one word: `_IRREGULAR_EN`.
+- After changing `reworded`, `_related` or `as_typed`, run `test_mistakes.py`
+  (learners' mistakes: Light 39/63, Standard 53/63, as in 1.1.6) and compare new
+  mistakes with the last release too. A rule that put "your dog are cute" back
+  passed every other eval and three reviews, at 31 and 43 of 63.
 - `french.as_typed` puts back what was typed right, so each rule in it can also
   undo a good correction. Its first version put back "vous avez finit" and "on a
   manger", and at Formal wrote "nous nous voit". After changing it, try typed
@@ -125,10 +158,11 @@ DMG the way the updater does and publishes it. The in-app updater needs the
   French words that look like that are in `whole_fr.txt`, made by `build_whole_fr.py`.
 - `test_plain.py` (needs the model and Tatoeba's sentences) types correct
   everyday sentences the way people do and lists what comes back different. It
-  finds more than the evals do. Of 250 sentences (seed 2), 1.1.5 changes 10 in
-  English, 15 in French (1.1.4: 44) and 14 in Spanish. After changing `mixups.py`, run
-  `test_mixups.py` (no model): 600,000 correct sentences, 19 changed, nearly
-  all typos in Tatoeba; 462,909 planted mistakes, 104,847 fixed, 40 wrong.
+  finds more than the evals do. Of 250 sentences (seed 2), it changes 7 in
+  English, 10 in French and 10 in Spanish; of 300 no rule was written with (seed 11),
+  21, 9 and 12 (1.1.6: 25, 21 and 20). After changing `mixups.py`, run
+  `test_mixups.py` (no model): 600,000 correct sentences, 31 changed, nearly
+  all typos in Tatoeba; 462,909 planted mistakes, 105,642 fixed, 50 wrong.
 - `rare_*.txt` (made by `build_rare_words.py`) holds real words that aren't in
   `words_*.tsv`; they get no typo hints. Without them, 26 of 153 rare words in
   correct sentences from macOS were swapped for others, with them 3.

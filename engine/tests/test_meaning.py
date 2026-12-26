@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from engine import Engine
 
 NOT = r"n['’]t\b|\bnot\b|\bcannot\b|\b(?:do|ca|did|wo|is|was)nt\b"  # Light may leave out the apostrophe
+SHORT = [(r"\bu\b", "you"), (r"\bur\b", "your"), (r"\bq\b", "que")]
 CASES = {
     "a": [
         # English: not
@@ -207,6 +208,8 @@ if __name__ == "__main__":
         for g, h in [(0.5, 0.5), (0.5, 0), (0.25, 0), (0.75, 0.5)]:
             for text, must, mustnt in CASES[half]:
                 out = e.correct(text, g, h)["text"]
+                for short, word in SHORT:  # Light and Standard keep these
+                    out = re.sub(short, word, out, flags=re.I)
                 bad = "missing" if not re.search(must, out, re.I) else "turned" if mustnt and re.search(mustnt, out, re.I) else ""
                 n += 1
                 kept += out == text

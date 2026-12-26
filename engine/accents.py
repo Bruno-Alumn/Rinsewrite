@@ -126,7 +126,7 @@ def _participles(text: str) -> str:
     def be(m: re.Match) -> str:
         start, subject, it, w = m.groups()
         plain = prompts._norm(w[:-1] if w.endswith("er") else w)
-        if w.endswith("er") and (prompts._norm(w) in _nouns() or prompts._norm(w) in _OUT_TO or prompts._freqs("en").get(w.lower(), 0.0) >= 3.8
+        if w.endswith("er") and (prompts._norm(w) in _nouns() and prompts._norm(w) not in ("coucher", "lever") or prompts._norm(w) in _OUT_TO or prompts._freqs("en").get(w.lower(), 0.0) >= 3.8
                                  or (subject or "").lower() in ("ca", "ça", "ce", "cela", "but")) or not w.endswith("er") and plain != w.lower():
             return m[0]
         noun = plain in _nouns() and plain not in _WENT
@@ -137,7 +137,8 @@ def _participles(text: str) -> str:
         she = (subject or "").lower() == "elle" or subject and re.search(r"\b(?:la|une|ma|ta|sa|cette) $", text[: m.start()], re.I)
         if re.search(r"s['’]", m[0]) and re.match(r"(?:coup|cass|lav|bross|brul|ras|epil|foul|achet|prepar|pay|command|offer|teint|dechir)", plain) and re.match(r"\s+(?:(?:les?|la|une?|des|du|deux) |l['’])\w", text[m.end() :], re.I):
             she = False  # "elle s'est coupé les cheveux"
-        return start + new + "e" * bool(she and new.endswith("é")) if new and not w[0].isupper() else m[0]
+        many = re.search(r"\b(?:sont|sommes|[ée]taient) (?:\w+ ){0,2}$", start, re.I) and new and new.endswith("é")  # "sont déjà coucher"
+        return start + new + "e" * bool((she or many and (subject or "").lower() == "elles") and new.endswith("é")) + "s" * bool(many) if new and not w[0].isupper() else m[0]
 
     def broken(m: re.Match) -> str:
         plain = m[2].lower()

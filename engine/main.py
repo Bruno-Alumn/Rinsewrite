@@ -5,6 +5,7 @@ Request:  {"id": 1, "text": "...", "grammar": 0.5, "humanize": 0.5}   (both 0…
 Commands: {"cmd": "warm", "grammar": g, "humanize": h}  pre-fill that mode (loads model if needed)
           {"cmd": "unload"}                             free the model; next request reloads it
 Response: {"id": 1, "text": "...", "ms": 210, ...}   or   {"id": 1, "error": "..."}
+          with "other": "Catalan" when the text is in a language Rinsewrite doesn't correct
 Events:   {"event": "ready", "load_ms": ...}
 """
 
@@ -68,8 +69,9 @@ def main():
         engine.correct("warm up", g, h)
     except Exception as e:  # noqa: BLE001
         traceback.print_exc()  # nothing typed has been read yet, so the message can stay
-        # A missing package means the install never finished; the app offers it again.
-        send({"event": "fatal", "error": f"{type(e).__name__}: {e}", "unfinished": isinstance(e, ImportError)})
+        # A missing package or model means the install never finished; the app offers it again.
+        send({"event": "fatal", "error": f"{type(e).__name__}: {e}",
+              "unfinished": isinstance(e, ImportError) or type(e).__name__ == "ModelMissing"})
         return 1
     send({"event": "ready", "load_ms": round((time.time() - t) * 1000)})
 
@@ -98,7 +100,7 @@ def main():
                 send(r)
         except Exception as e:  # noqa: BLE001
             log_error(e)
-            send({"id": rid, "error": f"{type(e).__name__}: {e}"})
+            send({"id": rid, "error": "The engine couldn't rinse this text"})  # the log has the rest
         finally:
             prompts.forget()
     return 0

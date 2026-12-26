@@ -50,8 +50,9 @@ writing, and nothing you type ever leaves your Mac.
   gives complete, correct sentences.
 - **Humanize** in three steps removes AI-writing tells (em dashes,
   buzzwords, "Great question!") without changing what you said.
-- English, Spanish and French. Rinsewrite keeps your language and never
-  translates.
+- English, Spanish and French, also mixed in one message. Rinsewrite keeps
+  your language and never translates; text in any other language stays as you
+  typed it.
 - Links, email addresses, @names, code, lists and emoji stay as you typed
   them, and so do the names and terms you add in **Settings › Words**.
 - Built for fast typing: "danm i reely wany know" becomes "Damn, I really
@@ -67,7 +68,7 @@ writing, and nothing you type ever leaves your Mac.
 **On your Mac only**
 
 - Runs LiquidAI's LFM3 1.7B with Apple's MLX. No account, no cloud, no API key.
-- About 0.1 to 0.4 seconds for a typical message, about 1.5 GB of memory
+- About 0.1 to 0.4 seconds for a typical message, about 1.4 GB of memory
   while loaded, and an option to free it when you're not using it.
 
 ## Install
@@ -136,9 +137,24 @@ System Settings › Privacy & Security › Accessibility but the menu still asks
 for access, open Settings and click **Reset…**, then allow it again.
 
 If Settings › Shortcut says another app uses the keys, choose different ones.
+While Rinsewrite runs, some other apps with the same shortcut stop getting it.
 
-Rinsing doesn't work in Terminal, iTerm2 and other terminals: they have no
-text field to replace, and pasting there can run a command.
+Rinsing doesn't work in Terminal, iTerm2 and other terminals, or in the one
+inside a code editor: they have no text field to replace, and pasting there
+can run a command. In the Finder, in code editors and in Obsidian, select the
+text first.
+
+If the menu asks you to allow Rinsewrite under **Paste from Other Apps**,
+that is in System Settings › Privacy & Security. Rinsewrite needs it to read
+the text it copies.
+</details>
+
+<details>
+<summary><strong>Bold, links or pictures are gone after a rinse</strong></summary>
+
+Rinsewrite pastes plain text, so formatting inside the text you rinse is
+lost; <kbd>⌘</kbd><kbd>Z</kbd> brings it back. Text with a picture in it
+isn't rinsed. Select only the sentence you want corrected.
 </details>
 
 <details>
@@ -223,7 +239,7 @@ make install   # build, copy to /Applications and open
 
 ```sh
 make test         # unit tests and a launch check
-make eval         # typo, language, meaning-drift and links-kept checks against the real model
+make eval         # typo, language, meaning, links-kept and everyday-message checks against the real model
 make train        # fine-tune the LoRA adapter (about 75 minutes on an M1 Max)
 make icon         # rebuild the app icon from packaging/icon-source.png
 make screenshots  # render the settings window for this README
@@ -256,6 +272,9 @@ How releases are signed and notarized: [docs/RELEASING.md](docs/RELEASING.md).
 - Links, email addresses, @names, code and your own words are swapped for short stand-ins
   the model copies reliably, and put back afterwards (`engine/keep.py`). A
   line that would lose one is left as you typed it.
+- A message in two languages is cut where the language changes, and each part
+  is corrected in its own. Text in a language Rinsewrite doesn't correct is
+  recognized by its common words and returned untouched (`engine/others.py`).
 - Before the model sees your text, Spanish and French accents go back in
   where only one word fits (`engine/accents.py`), English words typed for
   others that sound the same are corrected (`engine/mixups.py`), as are French
@@ -280,7 +299,7 @@ Measured on an M1 Max:
 |---|---|
 | Typical message | about 0.1 to 0.4 s |
 | 600-character message | about 0.7 to 1 s |
-| Memory, model loaded | about 1.5 GB |
+| Memory, model loaded | about 1.4 GB |
 | Memory, model freed | about 0.3 GB |
 | App, without the engine | about 80 MB, 5.9 MB on disk |
 

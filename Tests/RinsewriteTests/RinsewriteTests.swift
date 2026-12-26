@@ -64,6 +64,10 @@ final class StatusTests: XCTestCase {
         XCTAssertEqual(Status.ready(note: "Nothing selected", isProblem: true).title, "Nothing selected")
     }
 
+    func testCantCorrect() {
+        XCTAssertEqual(AppState.cantCorrect("Catalan"), "This looks like Catalan. Rinsewrite corrects English, Spanish and French")
+    }
+
     func testAttention() {
         XCTAssertTrue(Status.needsAccess.needsAttention)
         XCTAssertTrue(Status.notInstalled.needsAttention)
@@ -101,6 +105,8 @@ final class TextReplacerTests: XCTestCase {
         XCTAssertEqual(TextReplacer.selection(length: 0, role: "AXTextArea", characters: 0), .unknown)
         XCTAssertEqual(TextReplacer.selection(length: 0, role: "AXWebArea", characters: 20), .unknown)
         XCTAssertEqual(TextReplacer.selection(length: 0, role: nil, characters: nil), .unknown)
+        XCTAssertEqual(TextReplacer.selection(length: 0, role: "AXOutline", characters: nil), .list)
+        XCTAssertEqual(TextReplacer.selection(length: 3, role: "AXList", characters: nil), .text)
     }
 
     func testClipboardIsPutBack() {
@@ -180,10 +186,35 @@ final class EngineClientTests: XCTestCase {
         wait(for: [ready], timeout: 10)
         let answered = expectation(description: "answered")
         client.rinse("helo", grammar: 0.5, humanize: 0.5) { result in
-            XCTAssertEqual(try? result.get(), "Hello.")
+            XCTAssertEqual(try? result.get(), EngineClient.Rinsed(text: "Hello."))
             answered.fulfill()
         }
         wait(for: [answered], timeout: 10)
+    }
+
+    func testAnswersInAnotherLanguage() throws {
+        let ready = try start("""
+        echo '{"event": "ready"}'
+        read line
+        echo '{"id": 1, "text": "Bon dia", "other": "Catalan"}'
+        read line
+        """)
+        wait(for: [ready], timeout: 10)
+        let answered = expectation(description: "answered")
+        client.rinse("Bon dia", grammar: 0.5, humanize: 0.5) { result in
+            XCTAssertEqual(try? result.get(), EngineClient.Rinsed(text: "Bon dia", otherLanguage: "Catalan"))
+            answered.fulfill()
+        }
+        wait(for: [answered], timeout: 10)
+    }
+
+    /// Only the installer downloads the model.
+    func testEngineStaysOffline() throws {
+        let ready = try start("""
+        [ "$HF_HUB_OFFLINE" = 1 ] && echo '{"event": "ready"}'
+        read line
+        """)
+        wait(for: [ready], timeout: 10)
     }
 
     /// Python must not write __pycache__ into the signed app.

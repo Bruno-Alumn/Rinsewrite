@@ -21,6 +21,12 @@ final class EngineClient {
         var errorDescription: String? { message }
     }
 
+    struct Rinsed: Equatable {
+        let text: String
+        /// The text is in a language Rinsewrite doesn't correct, by its name.
+        var otherLanguage: String?
+    }
+
     /// Called on the main queue.
     var onStateChange: ((State) -> Void)?
     private(set) var state: State = .starting {
@@ -36,7 +42,7 @@ final class EngineClient {
     /// Counts the engines started. What an earlier one still writes is ignored.
     private var launches = 0
     private var nextID = 1
-    private var pending: [Int: (Result<String, Error>) -> Void] = [:]
+    private var pending: [Int: (Result<Rinsed, Error>) -> Void] = [:]
     private let queue = DispatchQueue(label: "rinsewrite.engine")
     /// Writing to the engine has its own queue. A stuck engine stops reading,
     /// its pipe fills up and the next write waits; on `queue` that would also
@@ -122,7 +128,7 @@ final class EngineClient {
             self.forgetProcess()
             self.restarts = 0
             let (g, h) = self.lastSliders
-            self.launch(grammar: g, humanize: h)
+            self.launch(grammar: g, humanize: h, keepingLog: true) // it says what went wrong
         }
     }
 
@@ -132,9 +138,20 @@ final class EngineClient {
         queue.async {
             self.forgetProcess()
             self.launches += 1
-            try? FileManager.default.removeItem(at: Self.supportDirectory.appendingPathComponent("venv"))
+            // Moved first: deleting its thousands of files takes a while.
+            let removed = Self.supportDirectory.appendingPathComponent("removed-\(UUID().uuidString)")
+            try? FileManager.default.moveItem(at: Self.supportDirectory.appendingPathComponent("venv"), to: removed)
+            DispatchQueue.global(qos: .utility).async { Self.deleteRemoved() }
             self.state = .notInstalled
             DispatchQueue.main.async { Self.openInstaller() }
+        }
+    }
+
+    /// Old Python environments, also one that quitting kept from being deleted.
+    private static func deleteRemoved() {
+        let files = FileManager.default
+        for name in (try? files.contentsOfDirectory(atPath: supportDirectory.path)) ?? [] where name.hasPrefix("removed-") {
+            try? files.removeItem(at: supportDirectory.appendingPathComponent(name))
         }
     }
 
@@ -150,7 +167,7 @@ final class EngineClient {
 
     private var lastSliders = (0.5, 0.5)
 
-    private func launch(grammar: Double, humanize: Double) {
+    private func launch(grammar: Double, humanize: Double, keepingLog: Bool = false) {
         lastSliders = (grammar, humanize)
         buffer.removeAll()
         launches += 1
@@ -170,12 +187,14 @@ final class EngineClient {
         // Python would write __pycache__ next to the engine, inside the app,
         // which breaks the app's code signature.
         env["PYTHONDONTWRITEBYTECODE"] = "1"
+        // Only Install Engine… downloads the model.
+        env["HF_HUB_OFFLINE"] = "1"
         p.environment = env
         let input = Pipe(), output = Pipe()
         p.standardInput = input
         p.standardOutput = output
         let logURL = Self.logURL
-        if restarts == 0 || !FileManager.default.fileExists(atPath: logURL.path) {
+        if restarts == 0 && !keepingLog || !FileManager.default.fileExists(atPath: logURL.path) {
             FileManager.default.createFile(atPath: logURL.path, contents: nil)
         }
         let log = try? FileHandle(forWritingTo: logURL)
@@ -249,7 +268,7 @@ final class EngineClient {
             guard let id = object["id"] as? Int, let callback = pending.removeValue(forKey: id) else { continue }
             if let text = object["text"] as? String {
                 if state == .unloaded { state = .ready } // it reloaded for this request
-                callback(.success(text))
+                callback(.success(Rinsed(text: text, otherLanguage: object["other"] as? String)))
             } else {
                 callback(.failure(EngineError(message: object["error"] as? String ?? "Unknown engine error")))
             }
@@ -273,9 +292,9 @@ final class EngineClient {
     /// Rinses `text`, leaving `words` exactly as given. The completion runs
     /// on the main queue.
     func rinse(_ text: String, grammar: Double, humanize: Double, words: [String] = [],
-               completion: @escaping (Result<String, Error>) -> Void) {
+               completion: @escaping (Result<Rinsed, Error>) -> Void) {
         queue.async {
-            let done: (Result<String, Error>) -> Void = { result in DispatchQueue.main.async { completion(result) } }
+            let done: (Result<Rinsed, Error>) -> Void = { result in DispatchQueue.main.async { completion(result) } }
             guard self.state == .ready || self.state == .unloaded else {
                 done(.failure(EngineError(message: "The engine is still loading")))
                 return

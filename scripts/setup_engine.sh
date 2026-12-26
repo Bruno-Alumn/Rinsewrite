@@ -41,6 +41,9 @@ continues where this stopped."
 }
 trap finish EXIT
 touch "$SUPPORT/installing"
+# The app doesn't see what this terminal's shell sets, and looks for the model
+# in the usual place.
+unset HF_HUB_CACHE HF_HUB_OFFLINE
 
 echo "Setting up Rinsewrite's engine. This takes a few minutes the first time."
 

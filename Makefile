@@ -5,7 +5,7 @@ BUNDLE := dist/$(NAME).app
 VERSION := $(shell /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resources/Info.plist)
 ZIP := dist/$(NAME)-$(VERSION).zip
 DMG := dist/$(NAME)-$(VERSION).dmg
-ENGINE_FILES := engine/main.py engine/engine.py engine/prompts.py engine/draft.py engine/keep.py engine/verbs.py engine/french.py engine/minimal.py engine/agree.py engine/accents.py engine/typed.py engine/mixups.py engine/shorthand.py engine/requirements.txt engine/words_en.tsv engine/words_es.tsv engine/words_fr.tsv engine/whole_fr.txt engine/nouns_fr.txt engine/accents_es.txt engine/accents_fr.txt engine/rare_en.txt engine/rare_es.txt engine/rare_fr.txt
+ENGINE_FILES := engine/main.py engine/engine.py engine/prompts.py engine/draft.py engine/others.py engine/keep.py engine/verbs.py engine/french.py engine/minimal.py engine/agree.py engine/accents.py engine/typed.py engine/mixups.py engine/shorthand.py engine/requirements.txt engine/others.tsv engine/words_en.tsv engine/words_es.tsv engine/words_fr.tsv engine/whole_fr.txt engine/nouns_fr.txt engine/accents_es.txt engine/accents_fr.txt engine/rare_en.txt engine/rare_es.txt engine/rare_fr.txt
 SDK_VERSION := $(shell xcrun --sdk macosx --show-sdk-version)
 VENV := $(HOME)/Library/Application Support/Rinsewrite/venv/bin/python
 # How builds are signed (see docs/RELEASING.md): the maintainer's Developer
@@ -71,8 +71,9 @@ test: bundle
 	scripts/launch_check.sh $(BUNDLE)
 
 # Quality checks against the real model (needs `make engine`): typos,
-# language, meaning drift, links or lists kept as typed and messages that are easy to turn
-# around (finetune/eval_valid.py scores the held-out set).
+# language, meaning drift, links or lists kept as typed, messages that are easy to turn
+# around and everyday ones at all 15 slider positions (finetune/eval_valid.py scores the
+# held-out set).
 eval: export RINSEWRITE_CACHE =
 eval:
 	"$(VENV)" engine/tests/test_typos.py 0.5
@@ -82,6 +83,9 @@ eval:
 	"$(VENV)" engine/tests/test_meaning.py
 	"$(VENV)" engine/tests/test_rare.py
 	"$(VENV)" engine/tests/test_accents.py
+	"$(VENV)" engine/tests/test_mistakes.py
+	"$(VENV)" engine/tests/test_messages.py
+	"$(VENV)" engine/tests/test_messages.py engine/tests/messages_unseen.txt
 
 # Fine-tune the LoRA adapter (about 75 minutes on an M1 Max); see finetune/.
 train:

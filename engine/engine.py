@@ -9,6 +9,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 from collections import OrderedDict
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -21,6 +22,7 @@ import french
 import keep
 import minimal
 import mlx_vlm
+import others
 import prompts
 import shorthand
 import typed
@@ -28,10 +30,12 @@ import verbs
 from mlx_vlm.models.cache import ArraysCache, KVCache, RotatingKVCache
 
 REPO = "LiquidAI/LFM3-1.7B-MLX-4bit"
+MODEL_FILES = ("config.json", "tokenizer.json", "tokenizer_config.json", "chat_template.jinja", "model.safetensors")
 # logit bonus for input tokens, by humanize step (off / natural / casual)
 COPY_BIAS = [float(x) for x in os.environ.get("RINSEWRITE_COPY_BIAS", "0,0,0").split(",")]
 HINT_BIAS = float(os.environ.get("RINSEWRITE_HINT_BIAS", "1.5"))  # logit bonus for spelling suggestions
 KEEP_BIAS = float(os.environ.get("RINSEWRITE_KEEP_BIAS", "4.0"))  # retry bonus for dropped words
+SHORT = 9  # with so few words around them, the model may take right words for wrong ones
 GUARD_BIAS = [float(x) for x in os.environ.get("RINSEWRITE_GUARD_BIAS", "3.0,5.0").split(",")]  # retries on drift
 STEP = 512  # most tokens of a prompt per pass
 # Prompts for the last few slider settings, ready to use (20 MB each). They hold Rinsewrite's own
@@ -41,15 +45,23 @@ CACHED_PROMPTS = 4
 NOTE = 24  # tokens a "(This seems like a typo.)" may take
 
 
+class ModelMissing(Exception):
+    pass
+
+
 def model_path() -> str:
-    hub = os.environ.get("HF_HUB_CACHE") or os.path.expanduser("~/.cache/huggingface/hub")
-    snaps = glob.glob(os.path.join(hub, "models--" + REPO.replace("/", "--"), "snapshots", "*"))
-    snaps = [s for s in snaps if os.path.exists(os.path.join(s, "model.safetensors"))]
-    if snaps:
-        return max(snaps, key=os.path.getmtime)
+    usual = os.path.expanduser("~/.cache/huggingface/hub")
+    for hub in (os.environ.get("HF_HUB_CACHE"), usual):
+        snaps = glob.glob(os.path.join(hub, "models--" + REPO.replace("/", "--"), "snapshots", "*")) if hub else []
+        # All of them: a download that was cut short leaves some.
+        snaps = [s for s in snaps if all(os.path.exists(os.path.join(s, name)) for name in MODEL_FILES)]
+        if snaps:
+            return max(snaps, key=os.path.getmtime)
+    if os.environ.get("HF_HUB_OFFLINE") == "1":  # the app: only the installer downloads
+        raise ModelMissing("the model isn't on this Mac")
     from huggingface_hub import snapshot_download
 
-    return snapshot_download(REPO)
+    return snapshot_download(REPO, cache_dir=usual)  # where the app looks, whatever HF_HOME says in this terminal
 
 
 class Engine:
@@ -63,7 +75,7 @@ class Engine:
         self.speculative = os.environ.get("RINSEWRITE_SPEC", "1") != "0"
         self.passes: list[int] = []  # tokens in each pass of the last attempt
         # MLX keeps freed buffers for reuse; cap that pool so idle memory stays near the live set.
-        mx.set_cache_limit(int(os.environ.get("RINSEWRITE_MLX_CACHE_MB", "256")) * 1024 * 1024)
+        mx.set_cache_limit(int(os.environ.get("RINSEWRITE_MLX_CACHE_MB", "64")) * 1024 * 1024)
         self.load()
 
     def load(self):
@@ -189,17 +201,29 @@ class Engine:
         Links, emails, handles, code and the writer's own `words` never reach the model (keep.py)."""
         t0 = time.time()
         level = prompts.mode_for(grammar, humanize)
+        given, text = text, unicodedata.normalize("NFC", text)  # an accent of its own, as in file names, reads as a letter
         prose = keep.without_tokens(text)
         lang = prompts.detect_lang(prose)  # whole text: more reliable than per line
         parts = keep.BREAKS.split(text)  # lines at even positions, the breaks between them at odd
         r: dict = {"tokens": 0}
-        in_code = False
+        in_code, several, other, ours = False, len(parts) > 1, None, 0
+        if not several and (name := others.name(prose)):  # Catalan would come back as Spanish
+            return {**r, "text": given, "ms": round((time.time() - t0) * 1000), "lang": None, "other": name,
+                    **dict(zip(("grammar_step", "humanize_step"), prompts.split_mode(level)))}
         for i in range(0, len(parts), 2):
             fence = parts[i].lstrip().startswith("```")
             # Code blocks, and "> " quotes of what someone else wrote, stay as they are.
             if not (fence or in_code or parts[i].lstrip().startswith(">")):
                 cell = "\t" in parts[max(i - 1, 0) : i + 2]
-                line = self._correct_line(parts[i], level, lang, prose, cell, words)
+                line_lang = lang
+                if several:
+                    alone = keep.without_tokens(parts[i])
+                    if name := others.name(alone):
+                        other = name
+                        continue
+                    ours += keep.has_words(alone)
+                    line_lang = others.line_language(alone, lang)
+                line = self._correct_line(parts[i], level, line_lang, prose, cell, words)
                 parts[i] = line["text"]
                 r = {**r, **line, "tokens": r["tokens"] + line["tokens"]}
             # "```ls```" opens and closes on its own line; the lines after it aren't code
@@ -207,6 +231,8 @@ class Engine:
         r.pop("ids", None)
         r.pop("note", None)
         r.pop("raw", None)
+        if other and not ours:
+            r["other"] = other
         r["text"] = "".join(parts)
         r["ms"] = round((time.time() - t0) * 1000)
         r["grammar_step"], r["humanize_step"] = prompts.split_mode(level)
@@ -225,28 +251,66 @@ class Engine:
         masked, kept = keep.mask(core, words)
         if words and not keep.has_words(masked):  # nothing but words on the list
             return {"text": marker + lead + keep.unmask(masked, kept) + trail, "tokens": 0}
+        pieces = others.parts(masked, lang)
+        if len(pieces) > 1:
+            r = self._correct_pieces(pieces, level, prose, bool(marker or cell))
+        else:
+            r = self._correct_masked(masked, level, lang, prose, bool(marker or cell))
+        if keep.lost(masked, r["text"]):  # never send a broken link; leave the line alone
+            return {"text": line, "tokens": r["tokens"], "fallback": "unchanged"}
+        r["text"] = marker + lead + keep.unmask(r["text"], kept) + trail
+        return r
+
+    def _correct_masked(self, masked: str, level: int, lang: str | None, prose: str, item: bool = False) -> dict:
+        """Correct a line, or a part of one, that has stand-ins for its links."""
         grammar, humanize = prompts.split_mode(level)
-        as_is = masked
+        # "MAD BCN AGP" above other lines is a row of codes.
+        shouted = keep.shouted(masked) and (keep.shouted(prose) or bool(re.search(r"[^\W\d_]{4}", masked)))
+        # Standard and up correct capitals, but not one line's of a text in small letters: a heading.
+        in_capitals = shouted and (grammar < 2 or not keep.shouted(prose))
+        if shouted:  # the model reads "CALL ME WEHN U GET HOEM" worse than "call me wehn u get hoem"
+            masked = keep.unshout(masked, lang)
+        masked = as_is = minimal.unslip(masked, lang)
         masked, short = shorthand.write_out(masked, prompts._CODES.get(lang or "", ""))
         if grammar == 0 and lang in prompts._CODES and (humanize == 0 or minimal.is_typed(prose, lang)):
             r = self._correct_one(masked, 0, lang)
             out = minimal.as_written(as_is, r.pop("raw"), lang)
-            if keep.lost(as_is, out):
-                return {"text": line, "tokens": r["tokens"], "fallback": "unchanged"}
-            r["text"] = marker + lead + keep.unmask(out, kept) + trail
+            r["text"] = keep.shout(out) if in_capitals else out
             return r
         r = self._correct_safe(masked, level, lang)
-        out = r["text"]
+        # A garbled word may come back without its accent: "etsas" -> "estas".
+        out = accents.settle(r["text"], lang) if grammar else r["text"]
         if humanize > 0:
             out = prompts.humanize_post(out, lang, prose)
         out = keep.restore_emoji(out, masked)
         out = shorthand.put_back(out, short, grammar)
-        if marker or cell:
+        if item or in_capitals:
             out = keep.tidy_item(out, masked)
-        if keep.lost(masked, out):  # never send a broken link; leave the line alone
-            return {"text": line, "tokens": r["tokens"], "fallback": "unchanged"}
-        r["text"] = marker + lead + keep.unmask(out, kept) + trail
+        if in_capitals:
+            out = keep.shout(out)
+        r["text"] = out
         return r
+
+    def _correct_pieces(self, pieces: list[tuple[str, str | None]], level: int, prose: str, item: bool) -> dict:
+        """Correct a line in two languages, each part in its own."""
+        out, tokens, grammar = [], 0, prompts.split_mode(level)[0]
+        for piece, lang in pieces:
+            part = piece.strip()
+            settled = accents.settle(part, lang) if lang and grammar else part
+            count = len(part.split())
+            if lang and count >= 3 and keep.has_words(part):
+                r = self._correct_masked(part, level, lang, prose)
+                tokens += r["tokens"]
+                # A few words have too little around them: "at the latest" -> "at least".
+                if not keep.lost(part, r["text"]) and (count >= 5 or prompts.same_words(settled, r["text"]) or prompts.typo_hints(part, lang)):
+                    settled = r["text"]
+            out.append(settled)
+        text = others.join([piece for piece, _ in pieces], out)
+        if grammar >= 2:
+            text = re.sub(r"(?<![\w'’])i(?=['’](?:m|ll|ve|d)\b)", "I", text[:1].upper() + text[1:])
+            if text[-1:].isalpha() and not item:  # the last part was too short to be corrected
+                text += "."
+        return {"text": text, "tokens": tokens}
 
     def _correct_safe(self, text: str, level: int, lang: str | None) -> dict:
         """Correct one line; never return a translation. Retries with Humanize off, then gives up."""
@@ -272,7 +336,7 @@ class Engine:
              + 2 * (prompts.turned(src, out) or prompts.person_dropped(src, out))
              + len(prompts.small_dropped(src, out, lang)))
         d += sum(1 for c in "%$€£#@" if c in out and c not in src)  # "100h" -> "100%"
-        d += 2 * len(prompts.novel_numbers(src, out)) + 3 * keep.lost(src, out)
+        d += 2 * len(prompts.novel_numbers(src, out) + prompts.lost_numbers(src, out)) + 3 * keep.lost(src, out)
         n_src, n_out = len(src.split()), len(out.split())
         if n_out > 1.8 * n_src + 3:  # runaway output / commentary
             d += 10
@@ -296,7 +360,7 @@ class Engine:
                     or bool(prompts.small_dropped(text, r["text"], lang)))
 
         def missing(r: dict) -> list[str]:
-            words = prompts.dropped_words(text, r["text"]) + prompts.small_dropped(text, r["text"], lang)
+            words = prompts.dropped_words(text, r["text"]) + prompts.small_dropped(text, r["text"], lang) + prompts.lost_numbers(text, r["text"])
             if prompts.negation_changed(text, r["text"]):
                 words += prompts.negations(text)
             return list(dict.fromkeys(words + (prompts.person_words(text, r["text"]) if person_off(r) else [])))
@@ -309,7 +373,7 @@ class Engine:
         allowed = (1 if h == 2 else 0) + (1 if g >= 3 else 0)
         # A skipped word is lost meaning even within the allowance; anything else within it is fine.
         if not person_off(r) and d <= allowed and not prompts.dropped_words(text, r["text"]):
-            return r
+            return self._closer(text, level, lang, r, drift) if lang and g <= 2 and len(text.split()) <= SHORT else r
         best, best_d, tokens = r, d, r["tokens"]
         # Only skipped a word or two, or a "me" or "te": ask again for those words alone, which
         # keeps the spelling fixes a blanket copy bias would undo.
@@ -337,8 +401,9 @@ class Engine:
                 best["fallback"] = f"copy_guard_{b:g}"
             if best_d == 0:
                 break
-        flipped = prompts.turned(text, best["text"])
-        if (best_d > allowed + 3 or flipped) and h:  # still clearly wrong: try without humanizing
+        flipped = person_off(best)
+        # Still clearly wrong, or without a word that was there: try without humanizing.
+        if (best_d > allowed + 3 or flipped or prompts.dropped_words(text, best["text"])) and h:
             r3 = self._correct_one(text, g * prompts.H, lang)
             tokens += r3["tokens"]
             d3 = drift(r3)
@@ -352,6 +417,24 @@ class Engine:
             best = {"text": text, "fallback": "unchanged"}
         best["tokens"] = tokens
         return best
+
+    def _closer(self, text: str, level: int, lang: str, r: dict, drift) -> dict:
+        """A short text without a typo, though the model changed words for others ("nos apasiona" ->
+        "no me apasiona"): ask again, nearer to what was typed. Other forms of a word are corrections."""
+        code = prompts._CODES[lang]
+        new = typed.reworded(text, r["text"], code)
+        if not new or prompts.typo_hints(text, lang):
+            return r
+        tokens = r["tokens"]
+        for b in GUARD_BIAS:
+            r1 = self._correct_one(text, level, lang, bias=b, last=r)
+            tokens += r1["tokens"]
+            new1 = typed.reworded(text, r1["text"], code)
+            if drift(r1) <= drift(r) and (not new1 or new - new1 > 1):
+                r, new = {**r1, "fallback": "closer"}, new1
+            if not new:
+                break
+        return {**r, "tokens": tokens}
 
     @staticmethod
     def _same_lang(out: str, src_lang: str) -> bool:
@@ -381,9 +464,12 @@ class Engine:
         # A note still going after NOTE tokens: the model is discussing the text, not correcting it.
         raw = self._clean(written, core)
         fixed = typed.as_typed(core, raw, lang, g, h, hints)
+        if g <= 2:
+            fixed = shorthand.as_typed(core, fixed, prompts._CODES.get(lang or "", ""))
         if lang == "French":
             fixed = french.as_typed(core, fixed, g, h)
         fixed = verbs.as_typed(core, verbs.whom_as_typed(core, fixed, lang, formal=g >= 4), lang, formal=g >= 4)
+        fixed = verbs.it_as_typed(core, verbs.going_as_typed(core, fixed, lang), lang)
         return {"text": lead + fixed + trail, "tokens": len(out), "ids": ids, "raw": raw,
                 "note": prompts.has_note(written, core) and not self._done(out)}
 
