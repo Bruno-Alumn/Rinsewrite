@@ -29,6 +29,7 @@ import verbs
 from mlx_vlm.models.cache import ArraysCache, KVCache, RotatingKVCache
 
 REPO = "LiquidAI/LFM3-1.7B-MLX-4bit"
+MODEL_FILES = ("config.json", "tokenizer.json", "tokenizer_config.json", "chat_template.jinja", "model.safetensors")
 # logit bonus for input tokens, by humanize step (off / natural / casual)
 COPY_BIAS = [float(x) for x in os.environ.get("RINSEWRITE_COPY_BIAS", "0,0,0").split(",")]
 HINT_BIAS = float(os.environ.get("RINSEWRITE_HINT_BIAS", "1.5"))  # logit bonus for spelling suggestions
@@ -42,15 +43,23 @@ CACHED_PROMPTS = 4
 NOTE = 24  # tokens a "(This seems like a typo.)" may take
 
 
+class ModelMissing(Exception):
+    pass
+
+
 def model_path() -> str:
-    hub = os.environ.get("HF_HUB_CACHE") or os.path.expanduser("~/.cache/huggingface/hub")
-    snaps = glob.glob(os.path.join(hub, "models--" + REPO.replace("/", "--"), "snapshots", "*"))
-    snaps = [s for s in snaps if os.path.exists(os.path.join(s, "model.safetensors"))]
-    if snaps:
-        return max(snaps, key=os.path.getmtime)
+    usual = os.path.expanduser("~/.cache/huggingface/hub")
+    for hub in (os.environ.get("HF_HUB_CACHE"), usual):
+        snaps = glob.glob(os.path.join(hub, "models--" + REPO.replace("/", "--"), "snapshots", "*")) if hub else []
+        # All of them: a download that was cut short leaves some.
+        snaps = [s for s in snaps if all(os.path.exists(os.path.join(s, name)) for name in MODEL_FILES)]
+        if snaps:
+            return max(snaps, key=os.path.getmtime)
+    if os.environ.get("HF_HUB_OFFLINE") == "1":  # the app: only the installer downloads
+        raise ModelMissing("the model isn't on this Mac")
     from huggingface_hub import snapshot_download
 
-    return snapshot_download(REPO)
+    return snapshot_download(REPO, cache_dir=usual)  # where the app looks, whatever HF_HOME says in this terminal
 
 
 class Engine:

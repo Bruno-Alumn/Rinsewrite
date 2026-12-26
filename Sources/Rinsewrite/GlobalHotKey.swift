@@ -11,7 +11,8 @@ final class GlobalHotKey {
     private let action: () -> Void
     private let id: UInt32
 
-    /// nil if macOS refuses the combination (another app already owns it).
+    /// nil if macOS refuses the combination: another app owns it. macOS only
+    /// says so when both ask to be the only one; otherwise both get the key.
     init?(_ shortcut: Shortcut, id: UInt32 = 1, action: @escaping () -> Void) {
         self.action = action
         self.id = id
@@ -30,7 +31,7 @@ final class GlobalHotKey {
         let id = EventHotKeyID(signature: OSType(0x52696E73), id: id) // "Rins"
         guard installed == noErr,
               RegisterEventHotKey(UInt32(shortcut.keyCode), Self.carbonModifiers(shortcut.flags), id,
-                                  GetApplicationEventTarget(), 0, &ref) == noErr else {
+                                  GetApplicationEventTarget(), OptionBits(kEventHotKeyExclusive), &ref) == noErr else {
             return nil // deinit removes the handler
         }
     }
