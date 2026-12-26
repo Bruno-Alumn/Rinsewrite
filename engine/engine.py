@@ -74,7 +74,7 @@ class Engine:
         self.speculative = os.environ.get("RINSEWRITE_SPEC", "1") != "0"
         self.passes: list[int] = []  # tokens in each pass of the last attempt
         # MLX keeps freed buffers for reuse; cap that pool so idle memory stays near the live set.
-        mx.set_cache_limit(int(os.environ.get("RINSEWRITE_MLX_CACHE_MB", "256")) * 1024 * 1024)
+        mx.set_cache_limit(int(os.environ.get("RINSEWRITE_MLX_CACHE_MB", "64")) * 1024 * 1024)
         self.load()
 
     def load(self):

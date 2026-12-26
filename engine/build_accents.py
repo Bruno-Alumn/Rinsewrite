@@ -32,7 +32,7 @@ def nouns() -> str:
             often = float(row["freqfilms2"] or 0) + float(row["freqlivres"] or 0)
             seen[prompts._norm(row["ortho"])] += often
             adjective[prompts._norm(row["ortho"])] += often * (not row["cgram"].startswith("NOM"))
-    every = set(freq) | prompts._rare("fr")
+    every = {*freq, *prompts._rare("fr")}
     verbs = {prompts._norm(w[:-1] + end) for w in every if w.endswith("é") for end in ("e", "er") if w[:-1] + "er" in every}  # also "conseiller"
     words = sorted(w + "+" * (adjective[w] >= 1.0) for w in verbs if seen[w] >= 1.5)
     with open(os.path.join(HERE, "nouns_fr.txt"), "w", encoding="utf-8") as f:

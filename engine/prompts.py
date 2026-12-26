@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 import unicodedata
+from array import array
 from collections import Counter
 from difflib import SequenceMatcher
 from functools import lru_cache
@@ -205,7 +207,7 @@ def _bare_freqs(code: str) -> dict[str, float]:
     """How common a word is, typed without its accents and apostrophes."""
     bare: dict[str, float] = {}
     for w, z in _freqs(code).items():
-        k = _norm(w).replace("'", "")
+        k = sys.intern(_norm(w).replace("'", ""))
         bare[k] = max(z, bare.get(k, 0.0))
     return bare
 
@@ -721,6 +723,11 @@ for _pairs in _MISSPELLED.values():
         del _pairs[_w]
 
 
+def shared(w: str, z: str = "0", _seen: dict[str, float] = {}) -> tuple[str, float]:
+    """The one copy of w and of its frequency: the lists have most words several times over."""
+    return sys.intern(w), _seen.get(z) or _seen.setdefault(z, float(z))
+
+
 def _freqs(code: str) -> dict[str, float]:
     if code not in _WORDS:
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)), f"words_{code}.tsv")
@@ -728,8 +735,8 @@ def _freqs(code: str) -> dict[str, float]:
         try:
             with open(path, encoding="utf-8") as f:
                 for line in f:
-                    w, z = line.rstrip("\n").split("\t")
-                    d[w] = float(z)
+                    w, z = shared(*line.rstrip("\n").split("\t"))
+                    d[w] = z
                 for w, z in list(d.items()):  # "cant" -> can't, "thats" -> that's
                     k = w.replace("'", "")
                     if k != w and d.get(k, 0) < z:
@@ -814,6 +821,7 @@ def _whole_words() -> frozenset[str]:
 _TEXTED = {code: frozenset(words.split()) for code, words in {
     "en": """vibin bussin simping goated venmo zelle tiktok tiktoks facetimed facetiming dming dmed soz bdays wk wks yr yrs pto wfh kpi kpis doordash ubered ubering rizz sus sussy delulu yeet
         yeeted bestie besties situationship doomscrolling ghosted ghosting airdropped chatgpt figma jira trello repo repos deets preggo chillin hangry bougie cringey cringy yikes oof aight
+        dud bib lob lobs nth ilk oat jot wry cig gab ewe wok tux jib zag yap tut vim eon fib lox nob hew hic caw fez cur gad hag gob pun sod yip wye dibs
         ight fam hubby wifey doggo pupper kiddo vacay staycation brekkie arvo barbie kno checkin checkins standup signup screenshotted lowkey highkey nite tonite""",
     "es": """varos laburo laburando laburar parcero parcera parce bacano bacana berraco berraca amix pringao currelo currar currando bizum tiktok tiktoks reels iaia yaya yayo glovo wasap wasaps guasap
         chamba chambear chambeando chamaco chamaca morro morra morrito cuate cuates peda majo maja mola molan molaba flipar flipando flipas guay chuches bocata bocatas botellón chiringuito pibe pibes
@@ -824,10 +832,36 @@ _TEXTED = {code: frozenset(words.split()) for code, words in {
 }.items()}
 
 
+class _WordList:
+    """A sorted file of words, one a line, looked up as it is: as a set it takes ten times the memory."""
+
+    def __init__(self, name: str, more: frozenset[str]):
+        self.more = more
+        try:
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), name), "rb") as f:
+                self.text = b"\n" + f.read().strip() + b"\n"
+        except FileNotFoundError:
+            self.text = b"\n"
+
+    def __contains__(self, word: str) -> bool:
+        text, key, low, high = self.text, word.encode(errors="replace"), 0, len(self.text) - 1
+        while low < high:  # both are line breaks
+            start = text.rfind(b"\n", low, (low + high) // 2 + 1)
+            end = text.index(b"\n", start + 1)
+            found = text[start + 1 : end]
+            if found == key:
+                return True
+            low, high = (end, high) if found < key else (low, start)
+        return word in self.more
+
+    def __iter__(self):
+        return iter({*self.text.decode().split(), *self.more})
+
+
 @lru_cache(maxsize=None)
-def _rare(code: str) -> frozenset[str]:
+def _rare(code: str) -> _WordList:
     """Real words too rare for the word list: "trowel", "dévaluer", "escayola"."""
-    return _word_file(f"rare_{code}.txt") | _TEXTED[code]
+    return _WordList(f"rare_{code}.txt", _TEXTED[code])
 
 
 def _undoubled(w: str) -> str:
@@ -1169,22 +1203,24 @@ def _letters(w: str) -> int:
 
 
 @lru_cache(maxsize=None)
-def _by_start(code: str) -> dict[tuple[str, int], list[tuple[str, float, int]]]:
-    """The words worth a guess, by first letter and length."""
-    index: dict[tuple[str, int], list[tuple[str, float, int]]] = {}
+def _by_start(code: str) -> dict[tuple[str, int], tuple[list[str], array]]:
+    """The words worth a guess and which letters they have, by first letter and length."""
+    index: dict[tuple[str, int], tuple[list[str], array]] = {}
     for c, z in _freqs(code).items():
         if z >= 2.9 and "'" not in c:
-            index.setdefault((c[0], len(c)), []).append((c, z, _letters(c)))
+            words, letters = index.setdefault((c[0], len(c)), ([], array("Q")))
+            words.append(c)
+            letters.append(_letters(c))
     return index
 
 
 def _two_slips(w: str, code: str) -> dict[str, float]:
     """Words two slips of a finger from a long w: letters left out, doubled, swapped or mistyped."""
-    has, found, index = _letters(w), {}, _by_start(code)
+    has, found, index, freq = _letters(w), {}, _by_start(code), _freqs(code)
     for size in range(len(w) - 2, len(w) + 3):
-        for c, z, letters in index.get((w[0], size), ()):
+        for c, letters in zip(*index.get((w[0], size), ((), ()))):
             if (has & ~letters).bit_count() <= 2 and (letters & ~has).bit_count() <= 2 and slips(w, c, True) <= 2:
-                found[c] = z + (_skeleton(c) == _skeleton(w)) * 1.0  # only the vowels are off: "compatance", competence
+                found[c] = freq[c] + (_skeleton(c) == _skeleton(w)) * 1.0  # only the vowels are off: "compatance", competence
     return found
 
 
