@@ -42,6 +42,14 @@ def _done(w: str) -> str:
     return accents._participle(w.lower()) or w[:-1] + "é"
 
 
+def _no_accent(m: re.Match) -> str:
+    """"j'ai perdue mon sac" -> "j'ai perdu", but "j'ai oublie" lacks its accent: there's a verb "oublier"."""
+    import prompts
+
+    freq = prompts._bare_freqs("fr")
+    return m[0] if m[1].endswith("i") and prompts._norm(m[1].split()[-1].split("'")[-1]) + "er" in freq else m[1]
+
+
 _SETTLED = [(re.compile(rf"(?<![\w'’-]){a}(?![\w'’-])", re.I), b) for a, b in (
     (rf"((?:qu['’]|s['’])?(?:il|elle|on) (?:ne )?)c['’]?(est|[ée]tait)(?= {_DONE})", r"\1s'\2"),  # "on c'est trompé"
     (rf"((?:qu['’]|s['’])?(il|elle|on) (?:ne )?s['’]est (?:(?:pas|bien|trop|tous|toutes|d[ée]j[àa]|jamais|encore|enfin|vraiment|juste|mal) )*)({_ITSELF})",
@@ -50,9 +58,10 @@ _SETTLED = [(re.compile(rf"(?<![\w'’-]){a}(?![\w'’-])", re.I), b) for a, b i
     (r"(je (?:ne )?(?:lui |leur |l['’]|t['’]|vous |les |y ))(?:est|es|et)(?= (?:(?:pas|bien|d[ée]j[àa]|trop|tout|jamais|rien|encore|juste) )*(?:\w{2,}é|dit|fait|mis|pris|vus?|vendu|rendu|promis|perdu|cru|lu|"
      r"r[ée]pondu|attendu|entendu|offert|ouvert|[ée]crit)\b)", r"\1ai"),  # "je lui est dit"
     (r"j['’]?est(?= \w)", "j'ai"),
+    (r"((?:je |tu |il |elle |on )[mts]['’])on(?= (?:fous|fout|fiche|vais|vas|va|sors|sort|occupe|souviens)\b)", r"\1en"),
     # "j'ai perdue mon portefeuille"; not "les clés que j'ai perdues", which agrees
     (r"((?<!qu['’])(?<!que )(?:j['’]ai|t['’]as|tu as|il a|elle a|on a|nous avons|vous avez|ils ont|elles ont) (?:(?:pas|bien|d[ée]j[àa]|encore|trop|m[êe]me|enfin|juste) )*\w{2,}(?:é|[^aeiouqg]u|[^aeiou]i))(?:es?|(?<=é)s)"
-     r"(?= (?:mon|ma|mes|ton|ta|tes|un|une|le|la|les|des|du|notre|nos|votre|vos)\b(?! (?:mois|jour|semaine|soir|matin|ann[ée]e|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)))", r"\1"),
+     r"(?= (?:mon|ma|mes|ton|ta|tes|un|une|le|la|les|des|du|notre|nos|votre|vos)\b(?! (?:mois|jour|semaine|soir|matin|ann[ée]e|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)))", _no_accent),
     (r"nous somme", "nous sommes"),
     (r"bonne (courage|app[ée]tit|anniversaire|voyage|week-?end|retour|dimanche)", r"bon \1"),  # the model's own slip, too
     (r"((?:il|elle|on|qui|[cç]a) )([mt])a(?= (?:pas|plus|jamais|rien|m[êe]me pas|d[ée]j[àa]|encore|trop|bien|tout|vraiment|juste) (?:\w{2,}(?:é|er|u|is|it)|dit|fait|mis|pris|vu)\b)", r"\1\2'a"),

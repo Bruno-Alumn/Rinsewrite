@@ -168,6 +168,33 @@ def _no_slip(a: str, b: str, code: str) -> bool:
             and min(prompts._bare_freqs(code).get(w, 0.0) for w in (a, b)) >= 3.3 and not (code == "es" and verbs.infinitives(a) & verbs.infinitives(b)))
 
 
+# A small word of another language is meant, and never translated.
+_SAYS = {code: {w: says.split() for w, says in (pair.split("=") for pair in pairs.split("|"))} for code, pairs in {
+    "en": "y=and|e=and|pero=but|con=with|para=for to|et=and|mais=but|avec=with|pour=for to",
+    "es": "and=y e|the=el la los las|but=pero|with=con|my=mi mis|your=tu tus su|of=de|for=para por|is=es esta",
+    "fr": "and=et|the=le la les l|but=mais|with=avec|my=mon ma mes|your=ton ta tes votre|of=de du|for=pour|is=est",
+}.items()}
+_ADDED = set("a an the is are am was were to do does have has".split())  # what grammar may be missing in English
+
+
+def _cut(x: str, y: str, code: str) -> bool:
+    """y is what's left of the more common x: "cenas" -> "cen", not "buenos" -> "buen"."""
+    freq = prompts._bare_freqs(code)
+    return x.startswith(y) and len(x) - len(y) > 1 and freq.get(y, 0.0) < freq.get(x, 0.0)
+
+
+def reworded(src: str, out: str, code: str) -> int:
+    """How many words out has added, dropped or changed for others, not only for other forms of the same."""
+    a, b = ([w.replace("'", "") for w in re.findall(r"[\w']+", prompts._norm(t.replace("’", "'")))] for t in (src, out))
+    if code == "en" and len(b) > len(a):
+        b = [w for w in b if w in a or w not in _ADDED]
+    if "".join(a) == "".join(b):
+        return 0
+    if len(a) != len(b):
+        return sum(max(i2 - i, j2 - j) for op, i, i2, j, j2 in SequenceMatcher(None, a, b, autojunk=False).get_opcodes() if op != "equal")
+    return sum(x != y and max(len(x), len(y)) > 3 and {x, y} != {"was", "were"} and (_cut(x, y, code) or not _related(x, y, code)) for x, y in zip(a, b))
+
+
 def _same_place(a: str, b: str) -> bool:
     """Both say where: "ahí" is no typo for "aquí"."""
     return {a, b} <= {"ahi", "aqui", "alli", "alla", "aca"}
@@ -298,7 +325,8 @@ def as_typed(src: str, out: str, lang: str | None, grammar: int, humanize: int, 
                                      or _misfit(nb[max(0, j + n - 4) : j + n], typed, new)):
                     put(i + n, i + n + 1, j + n, j + n + 1, False)
                     continue
-                if (code, x, y) == ("fr", "on", "en"):  # "En part dans 2 semaines"
+                if (code, x, y) == ("fr", "on", "en") and (after := nb[j + n + 1 : j + n + 2]) and not after[0].endswith("ant") and na[i + n - 1 : i + n] not in (
+                        ["m"], ["t"], ["il"], ["tu"], ["elle"]):  # "En part dans 2 semaines"; not "on rentrant", "je m'on fous"
                     put(i + n, i + n + 1, j + n, j + n + 1)
                     continue
                 if len(x) > 2 and x not in _STOPS and y in _STOPS and not _related(x, y, code) and _known(typed, code):  # "en la ofi" -> "en la de"
@@ -306,6 +334,9 @@ def as_typed(src: str, out: str, lang: str | None, grammar: int, humanize: int, 
                     continue
                 if _gender(nb[max(0, j + n - 3) : j + n], x, y, code):  # "estoy harta" -> "harto"
                     put(i + n, i + n + 1, j + n, j + n + 1, False)
+                    continue
+                if y in _SAYS[code].get(x, ()):  # "pan de muerto and flores" -> "y flores"
+                    put(i + n, i + n + 1, j + n, j + n + 1)
                     continue
                 follows = na[i + n + 1 : i + n + 2] == nb[j + n + 1 : j + n + 2] != []
                 if code == "fr" and grammar < 4 and (follows and {x, y} <= {"je", "on", "tu", "nous", "vous"} or x in ("j", "t", "m") and typed[-1] in "'’" and y == "en"):
@@ -323,12 +354,12 @@ def as_typed(src: str, out: str, lang: str | None, grammar: int, humanize: int, 
                     wrong = y not in na and not (new[0].isupper() and j + n and _distance(x, y) < 3)
                 else:
                     wrong = reword and swapped(x, y, typed) or code == "fr" and x in _NO_TYPO and not y.startswith(x)
-                if wrong or _no_slip(x, y, code):
+                if wrong or _no_slip(x, y, code) or _cut(x, y, code):
                     put(i + n, i + n + 1, j + n, j + n + 1)
         elif len(ys) == 1 and not _exists(b[j][0], code) and not (j and b[j][0][0].isupper()) and all(n in foreign or _known(a[n][0], code) for n in range(i, i2)):
             put(i, i2, j, j2)  # "os quedáis" -> "oquéis"
-        elif len(xs) == 1 and len(ys) == 2 and _no_slip(xs[0], ys[0], code):
-            put(i, i2, j, j2)  # "me tiene harta" -> "me tiene carta blanca"
+        elif len(xs) == 1 and len(ys) == 2 and (any(_no_slip(xs[0], y, code) for y in ys) or len(xs[0]) > 3 and _known(a[i][0], code) and not _exists(b[j + 1][0], code)):
+            put(i, i2, j, j2)  # "me tiene harta" -> "me tiene carta blanca", "me tiene que harla"
         elif reword and max(map(len, xs)) >= 4 and not _related("".join(xs), "".join(ys), code) and all(
                 len(x) < 3 or _known(m[0], code) and m[0].lower() not in prompts._SLANG for x, m in zip(xs, a[i:i2])) and all(
                 swapped(x, y, "") or len(x) < 4 for x in xs for y in ys):

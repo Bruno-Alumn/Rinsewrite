@@ -256,8 +256,12 @@ def detect_lang(text: str) -> str | None:
 
 def forget() -> None:
     """The caches save work within one rinse. Nothing you typed is kept after it."""
-    detect.cache_clear()
-    _word_cands.cache_clear()
+    import minimal
+    import others
+    import verbs
+
+    for seen in (detect, _word_cands, minimal._slip, minimal._fine, minimal._guesses, minimal._apart, minimal._theirs, others._meant, others.is_borrowed, verbs.infinitives):
+        getattr(seen, "cache_clear", int)()
 
 
 OPEN_ASSISTANT = "<|im_start|>assistant\n<think></think><text>\n"
@@ -604,7 +608,7 @@ def dropped_words(src: str, out: str) -> list[str]:
     """Content words of src with nothing resembling them in out (the model skipped a word)."""
     ow = {_norm(w) for w in re.findall(r"[\wÀ-ÿ']+", out)}
     lost = [w for w in content_words(src)
-            if _norm(w) not in ow and not any(SequenceMatcher(None, _norm(w), o).ratio() > (0.5 if len(w) < 5 else 0.49) for o in ow if len(o) > 2)]
+            if _norm(w) not in ow and not any(SequenceMatcher(None, _norm(w), o).ratio() > (0.5 if len(w) < 5 else 0.49) for o in ow if len(o) > 2 or o in ("go", "do") and re.fullmatch(f"{o}(?:es|ing|ne)", _norm(w)))]
     if not lost:
         return lost
     code = _CODES.get(detect(src)[0] or "", "en")  # "leav" may have been meant as "left"
@@ -626,8 +630,11 @@ _COUNT |= {"15": ["fifteen", "quince", "quinze", "quarter"], "20": ["twenty", "v
 
 def lost_numbers(src: str, out: str) -> list[str]:
     """Numbers of src that out neither has nor spells out: "can u 100% confirm" -> "can you confirm"."""
-    digits, said = re.sub(r"\D", "", out), set(re.findall(r"[^\W\d_]+", out.lower()))
-    return [n for n in re.findall(r"\d+", src) if n.lstrip("0") not in digits and not said & set(_COUNT.get(n, ()))]
+    digits, had, said = re.sub(r"\D", "", out), *(Counter(re.findall(r"[^\W\d_]+", t.lower())) for t in (src, out))
+    more = {"2": ("to", "too"), "4": ("for",)}  # "i need 2 go"
+    # nor is the 8 of "gr8", the 2 of "2nite"
+    return [n for n in re.findall(r"(?<![^\W_])\d+(?!\d|(?!(?:min|sec|hrs|kg)s?\b)[^\W\d_]{3})", src) if n.lstrip("0") not in digits
+            and not said.keys() & set(_COUNT.get(n, ())) and not any(said[w] > had[w] for w in more.get(n, ()))]
 
 
 def novel_words(src: str, out: str) -> list[str]:
@@ -919,7 +926,7 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"(?<!\bif )(?<!\bwhen )(?<!\bthat )(?<!\band )(?<!\bbut )(?<!\bthink )(?<=\w )something (came up|has come up)", r"- something \1"),
         (r"thankyou", "thank you"),
         (r"alot", "a lot"),
-        (r"(^|(?<=[,.!?] )|(?:and|so|but|ok|okay|yeah|then) )lets(?= (?!you\b|me\b|us\b|him\b|her\b|them\b|people\b|the\b|it\b|everyone\b|users?\b|(?:in|out|through|off|up|down|an|any|anyone|your|my|his|their|our|this|that|these|those|all|only|apps?)\b)[a-z]{2,})", r"\1let's"),
+        (r"(^|(?<=[,.!?] )|(?:ok|okay|yeah) )lets(?= (?!you\b|me\b|us\b|him\b|her\b|them\b|people\b|the\b|it\b|everyone\b|users?\b|(?:in|out|through|off|up|down|an|any|anyone|your|my|his|their|our|this|that|these|those|all|only|apps?)\b)[a-z]{2,})", r"\1let's"),
         (r"((?:to|ever|never|can|cant|can't|could|didnt|didn't|i|you|u|not|dont|don't|gonna|wanna|will|ill|i'll|we|they|did you|havent|haven't) )(?-i:hera)", r"\1hear"),
         (r"(in|of|at)(case|fact|course|least)", r"\1 \2"),
         (r"aswell", "as well"),
@@ -938,13 +945,13 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
          rf"(?= (?:{_WOULD})\b)", "i'd"),
         (rf"(^|(?:if|that|when|said|thought|and|but|because|cuz|think) )(we|she)d(?= (?:be|like|love|rather|never|better|have|been|probably|really)\b)", r"\1\2'd"),
         (r"(?-i:im|^Im)", "i'm"),
-        (r"(?-i:a(?= ([aeiou][a-z]{2,})))", lambda m: m[0] if _NO_AN.match(m[1]) or _freqs("en").get(m[1].lower(), 0.0) < 3.5 else m[0] + "n"),
+        (r"(?<!\bplan )(?<!\bvitamin )(?<!\boption )(?<!\btype )(?<!\bgrade )(?<!\bgroup )(?<!\bteam )(?-i:a(?= ([aeiou][a-z]{2,})))", lambda m: m[0] if _NO_AN.match(m[1]) or _freqs("en").get(m[1].lower(), 0.0) < 3.5 else m[0] + "n"),
         (r"(?<!\bsome )(?<!\bno )(?<!\bany )(?<!\bone )(?<!\btwo )(?<!\bthree )(?<!\bfew )(?<!\bmany )more (taller|shorter|bigger|smaller|better|worse|faster|slower|easier|harder|cheaper|older|younger|nicer|prettier|happier"
          r"|stronger|weaker|cooler|hotter|colder|warmer|funnier|smarter|longer|closer|louder|safer|healthier|heavier|lighter|richer|busier|quicker|bigger)(?= (?:than|to|now|for|if|when|and|but|at|this|that)\b|\s*(?:$|[.,!?]))", r"\1"),
         (r"((?<!\bhave )(?<!\bhad )(?<!\bhas )(?<!\bshould )(?<!\bve )(?<!\bmust )(?<!n['’]t )(?-i:i|I)) seen(?= (?:him|her|them|it|this|that|you|u|a|an|the|my|your|ur|some|your)\b)", r"\1 saw"),
         (r"who['’]?s(?= (?!\w+ing\b|(?:here|there|in|on|at|up|out|with|he|she|it|this|that|the|a|an)\b)\w+ (?:is|are) (?:this|that|these|those|it)\b)", "whose"),
-        (r"does(?= (?:the|these|those|my|your|our) (?!news|series|species|lens|gas|yes|netherlands|states|philippines|bahamas|maldives|times|\w+ics\b)\w+[^\Wsuia]s (?:cost|look|work|have|need|want|come|go|know|like|start|open|close|take|get|make|mean|say|fit|live)\b)", "do"),
-        (r"since(?= (?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|a few|many|several) (?:years|months|weeks|days|hours|minutes)\b(?!['’]? (?:ago|before|prior|earlier|later|after|into|old)))", "for"),
+        (r"does(?= (?:the|these|those|my|your|our) (?!news|series|species|lens|gas|yes|netherlands|states|philippines|bahamas|maldives|times|\w+ics\b)(?!mcdonalds|starbucks|walgreens|wendys|mercedes|chaos)\w+[^\Wsuia]s (?:cost|look|work|have|need|want|come|go|know|like|start|open|close|take|get|make|mean|say|fit|live)\b)", "do"),
+        (r"(?<=\w )since(?= (?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|a few|many|several) (?:years|months|weeks|days|hours|minutes)\b(?!['’]? (?:ago|before|prior|earlier|later|after|into|old)))", "for"),
         (r"fel of(?= (?:the|my|his|her|your|a|it)\b)", "fell off"),
         (r"fel(?= (?:off|asleep|down|over|apart|on|in|from)\b)", "fell"),
     ],
@@ -954,10 +961,11 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"hubieron(?= (?:(?:much|poc|vari|tant|algun|demasiad|un)[oa]s|problemas|dos|tres|m[aá]s de)\b)", "hubo"),
         (r"han habido(?= (?:(?:much|poc|vari|tant|algun|demasiad|un)[oa]s|problemas|dos|tres|m[aá]s)\b)", "ha habido"),
         (r"hacia(?= (?:(?:much|tant|un|vari)[oa]s |\d+ |dos |tres |como )?(?:a[ñn]os|meses|siglos|semanas|d[ií]as) que\b)", "hacía"),
-        (r"((?:me|te|le|nos|les|lo|la) )dejo(?= (?:en (?:visto|le[ií]do)|plantad[oa]|tirad[oa])\b)", r"\1dejó"),
-        (r"(lo que (?:me|te|le|nos|les) )paso", r"\1pasó"),
+        (r"((?:me|nos) )dejo(?= (?:en (?:visto|le[ií]do)|plantad[oa]|tirad[oa])\b)", r"\1dejó"),
+        (r"(lo que (?:me|nos|les?) )paso(?! (?:por|en) )", r"\1pasó"),
         (r"((?:que|pero|y|si|porque|pq|cuando|como) )el(?= no (?:(?:me|te|se|lo|la|le|les|nos) )?(?:tiene|quiere|puede|sabe|viene|va|est[aá]|es|era|fue|hizo|dijo|contesta|entiende|cree|hace|dice|vino|quiso|pudo|come|bebe|sale|trabaja)\b)", r"\1él"),
-        (r"((?:no )?(?:entiendo|entend[ií]|imagino|imaginas) )que(?= (?:(?:me|te|le|les|nos|se) )?(?:pasa|pas[oó]|hace|haces|hacer|quiere|quieres|decir)\b)", r"\1qué"),
+        (r"(no (?:me )?(?:entiendo|entend[ií]|imagino|imaginas) )que(?= (?:(?:me|te|le|les|nos|se) )?(?:pasa|pas[oó]|hace|haces|hacer|quiere|quieres|decir)\b)", r"\1qué"),
+        (r"((?:entiendo|entend[ií]|imagino|imaginas) )que(?= (?:(?:me|te|le|les|nos|se) )?(?:pasa|pas[oó]|haces?|hacer|decir|quieres?(?: (?:decir|hacer))?)\s*(?:$|[.,;!?]))", r"\1qué"),
         # not after another verb: "va a haber", "podría haber quien"
         (r"(?<!\ba )(?<!\bde )(?<!e )(?<!en )(?<!ía )(?<!ia )(?<!rá )(?<!ra )haber (si|cu[aá]ndo|cu[aá]nto|qui[eé]n|qu[eé] (?:pasa|tal|dice|haces))", r"a ver \1"),
         (r"(para|pa|por|hasta|m[aá]s|voy|vamos|van|estoy|est[aá]) aya", r"\1 allá"),
@@ -965,9 +973,11 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"se callo(?= (?:del?|al) (?:la |una |un )?(?:bici\w*|moto|cama|escaleras?|silla|[aá]rbol|caballo|techo|suelo|piso|agua|mar|mesa))",
          "se cayó"),
         (r"ya vistes", "ya viste"),
+        (r"a que hora", "a qué hora"),
+        (r"mas(?= (?:tarde|temprano|o menos|cerca|lejos)\b)", "más"),
         (r"que (?:hora|ora)(?= (?:es|son|sale|salen|llega|llegas|llegan|empieza|abre|abren|cierra|cierran|vienes|viene|quedamos|nos|te|me|puedo|puedes)\b|\s*\?)", "qué hora"),
-        (rf"estas(?= (?:{_HOW}|(?:list|loc|segur|content|sol|enferm|hart|ocupad|cansad|enojad|enfadad|despiert|dormid|perdid|aburrid|emocionad|enamorad|preocupad)[oa])\b)", "estás"),
-        (rf"esta(?= (?:{_HOW}|(?:list|loc|segur|content|sol|enferm|hart|ocupad|cansad|enojad|enfadad|despiert|dormid|perdid|aburrid|emocionad|enamorad|preocupad)o)\b)", "está"),
+        (rf"(?<!\bpon )(?<!\bdeja )(?<!\bquiero )(?<!\bde )(?<!\bcon )estas(?= (?:{_HOW}|(?:list|loc|segur|content|sol|enferm|hart|ocupad|cansad|enojad|enfadad|despiert|dormid|perdid|aburrid|emocionad|enamorad|preocupad)[oa])\b)", "estás"),
+        (rf"(?<!\bpon )(?<!\bdeja )(?<!\bquiero )(?<!\bde )(?<!\bcon )esta(?= (?:{_HOW}|(?:list|loc|segur|content|sol|enferm|hart|ocupad|cansad|enojad|enfadad|despiert|dormid|perdid|aburrid|emocionad|enamorad|preocupad)o)\b)", "está"),
         (r"((?:^|(?<=[,.!?¿¡] ))(?:(?:entonces|bueno|oye|pues|y|pero) )?)que(?= (?:hacemos|haces|onda|hora es)\b)", r"\1qué"),
         (r"((?:^|(?<=[,.!?¿¡] ))(?:(?:hola|oye|bueno|ey|hey|buenas|y|pero) )?)que(?= tal\b)", r"\1qué"),
         (r"hiba(s|n|mos)?", r"iba\1"),
@@ -1031,7 +1041,8 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"j(m|t)en", r"je \1'en"), (r"j(l|t|m)ai", r"je \1'ai"),
         (r"yavait", "y avait"), (r"yaura", "y aura"),
         (r"ya(?= (?:plus|pas|rien|trop|une?|des|du|de|quoi|personne|moyen|encore|toujours|que|jamais|beaucoup|d[ée]j[àa]|vraiment|tellement|deux|\d)\b| quelqu)", "y a"),
-        (r"j['’]?aimerai(?= (?:bien|trop|tellement|juste|savoir|que|avoir|aller|[êe]tre|faire|pouvoir|vous|te|\w+(?:er|ir|re)\b)| qu['’])", "j'aimerais"),
+        (r"j['’]?aimerai(?= (?:bien|trop|tellement|juste|savoir|que|avoir|aller|[êe]tre|faire|pouvoir|vous|te|\w+(?:er|ir|re)\b)| qu['’])",
+         lambda m: m[0] if re.search(r"\b(?:quand|lorsque|d[eè]s que)\b", m.string, re.I) else "j'aimerais"),  # "quand tu viendras, j'aimerai ..."
         (r"((?:(?:j['’]?|t['’]|n['’])?(?:ai|as|avais|avait)|a|avons|avez|ont) (?:trop |tellement |vraiment |tr[eè]s |pas )?)hate", r"\1hâte"),
         (r"a l['’]?aise|à laise", "à l'aise"),
         (r"(t['’]?es|tu es|vous [êe]tes|il est|elle est|ils sont|on est) ou(?= (?:je|la\s*(?:$|[.,!?])|l[àa]|exactement|stp|pr[ée]cis[ée]ment|bordel|putain|mec|frr|bro)\b)", r"\1 où"),
@@ -1083,7 +1094,11 @@ def settle(text: str, lang: str | None) -> str:
     def like(new: str, m: re.Match) -> str:
         return new[:1].upper() + new[1:] if m.group(0)[:1].isupper() else new
 
-    text = re.sub(r"(?<![\w'’@#/.`-])[^\W\d_]{4,}(?![\w'’@/`-]|\.\w)", lambda m: like(_MISSPELLED[code].get(m[0].lower(), m[0].lower()), m) if m[0].lower() in _MISSPELLED[code] else m[0], text)
+    def spelled(m: re.Match) -> str:  # not "Wellcome Trust", a name
+        w = _MISSPELLED[code].get(m[0].lower())
+        return m[0] if not w or m[0].istitle() and re.search(r"\w $", text[: m.start()]) else like(w, m)
+
+    text = re.sub(r"(?<![\w'’@#/.`-])[^\W\d_]{4,}(?![\w'’@/`-]|\.\w)", spelled, text)
     for mixed_up, meant in _MIXED_UP[code]:
         text = mixed_up.sub(lambda m: like(meant(m) if callable(meant) else m.expand(meant), m), text)
     if code == "en":

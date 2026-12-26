@@ -422,6 +422,58 @@ class Drift(unittest.TestCase):
         self.assertEqual(prompts.novel_words("on mange quoi", "On mange quoi aujourd'hui ?"), ["aujourd'hui"])
         self.assertEqual(prompts.novel_words("see u tmrw", "See you tomorrow"), [])
 
+    def test_rules_leave_what_is_right(self):
+        """From a review: each rule beside what it must not touch."""
+        for lang, src, want in [
+            ("French", "j'ai remercie ton pere", "j'ai remercié ton père"), ("French", "il a apprecie le repas", "il a apprécié le repas"),
+            ("French", "j'ai envie des frites", None), ("French", "j'ai perdue mon sac", "j'ai perdu mon sac"),
+            ("French", "quand tu viendras j'aimerai te montrer la ville", None), ("French", "j'aimerai te montrer la ville", "j'aimerais te montrer la ville"), ("French", "je m'on fous", "je m'en fous"),
+            ("Spanish", "entiendo que quieres irte", None), ("Spanish", "no entiendo que pasa", "no entiendo qué pasa"),
+            ("Spanish", "cuando estoy nerviosa me toco el pelo", None), ("Spanish", "me toco pagar otra vez", "me tocó pagar otra vez"),
+            ("Spanish", "siempre lo dejo en visto", None), ("Spanish", "me dejo en visto", "me dejó en visto"),
+            ("Spanish", "revisa lo que te paso por correo", None), ("Spanish", "no sabes lo que me paso ayer", "no sabes lo que me pasó ayer"),
+            ("Spanish", "no te falto al respeto", None), ("Spanish", "creo que tarde o temprano va a pasar", None), ("Spanish", "ya deje de molestar", None),
+            ("Spanish", "creo que deje la estufa prendida", "creo que dejé la estufa prendida"), ("Spanish", "me pille un resfriado", "me pillé un resfriado"),
+            ("Spanish", "pon estas aqui y las otras alla", "pon estas aquí y las otras allá"), ("Spanish", "ya estas aqui", "ya estás aquí"),
+            ("Spanish", "mi hermano hacia el final se cayo", "mi hermano hacia el final se cayó"), ("Spanish", "mi abuela hacia el mejor pozole", "mi abuela hacía el mejor pozole"),
+            ("Spanish", "nos vemos mas tarde", "nos vemos más tarde"), ("Spanish", "a que hora cenas", "a qué hora cenas"),
+            ("English", "it saves time and lets teams work faster", None), ("English", "so lets meet at 5", "so let's meet at 5"),
+            ("English", "since two weeks is too long", None), ("English", "he works at the Wellcome Trust", None), ("English", "plan a includes breakfast", None),
+            ("English", "i have a idea", "i have an idea"), ("English", "there mom i did it", None), ("English", "what time does the mcdonalds close", None),
+        ]:
+            self.assertEqual(accents.settle(src, lang), want or src)
+
+    def test_digits_as_words(self):
+        for src, out, lost in [("i need 2 pay", "I need to pay", []), ("ur gr8", "ur great", []), ("see u 2nite", "see u tonight", []),
+                               ("meet at 4 for dinner", "meet for dinner", ["4"]), ("wait 10min", "wait", ["10"])]:
+            self.assertEqual(prompts.lost_numbers(src, out), lost, src)
+        self.assertEqual(prompts.dropped_words("you goes first", "You go first."), [])
+
+    def test_words_changed_for_others(self):
+        for code, src, out, changed in [
+            ("es", "nos apasiona la mecanica", "No me apasiona la mecánica.", True), ("es", "mas tarde", "Máscara tarde.", True), ("es", "a que hora cenas", "A qué hora cen?", True),
+            ("en", "she go to school", "She goes to school.", False), ("en", "i going home", "I am going home.", False), ("en", "they was late", "They were late.", False),
+            ("fr", "tu a raison", "Tu as raison.", False), ("fr", "ça va", "Ça va ?", False),
+        ]:
+            self.assertEqual(typed.reworded(src, out, code) > 0, changed, out)
+        self.assertEqual(typed.as_typed("a que hora cenas", "A qué hora cen?", "Spanish", 2, 1), "A qué hora cenas?")
+        self.assertEqual(typed.as_typed("pan de muerto and flores", "Pan de muerto y flores.", "Spanish", 2, 0), "Pan de muerto and flores.")
+
+    def test_capitals(self):
+        self.assertEqual(keep.unshout("USA VS IRAN AT `a1`"), "USA vs iran at `a1`")
+        self.assertTrue(keep.shouted("CALL ME WHEN YOU GET HOME"))
+        self.assertFalse(keep.shouted("SELECT NAME FROM USERS WHERE ID = 5"))
+        self.assertEqual(list(keep.mask("the password is casa2024")[1].values()), ["casa2024"])
+
+    def test_nothing_typed_is_kept(self):
+        import minimal
+
+        others.is_borrowed("homework", "es")
+        minimal._guesses("teh", "English")
+        prompts.forget()
+        for seen in (prompts._word_cands, others.is_borrowed, others._meant, minimal._guesses, minimal._apart, minimal._theirs, verbs.infinitives):
+            self.assertEqual(seen.cache_info().currsize, 0, seen)
+
     def test_borrowed_and_casual_words_stay(self):
         for lang, src, out, want in [
             ("Spanish", "se me quedó en la ofi", "Se me quedó en la de.", "Se me quedó en la ofi."), ("English", "we went to la playa", "We went to the beach.", "We went to la playa."),

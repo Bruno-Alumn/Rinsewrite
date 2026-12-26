@@ -139,6 +139,8 @@ def parts(text: str, main: str | None) -> list[tuple[str, str | None]]:
     """text cut where its language changes: [("vale pues nos vemos ", "Spanish"), ("at the station", "English")].
     None stands for a language that stays as typed. A single borrowed word ("el meeting") is no change.
     Links have stand-ins by now (keep.py), and are never cut."""
+    import verbs
+
     links = [m.span() for m in keep.STAND_IN.finditer(text)]
     words = [m for m in _WORD.finditer(text) if (len(m[0]) > 1 or m[0].lower() in "aeiouyà") and not any(a <= m.start() < b for a, b in links)]
     if len(words) < 3:
@@ -154,6 +156,10 @@ def parts(text: str, main: str | None) -> list[tuple[str, str | None]]:
     for i, (before, w) in enumerate(zip(typed, typed[1:]), 1):
         if w == "las" and before != "a" and (fits[i - 1][2] >= fits[i - 1][1] - 0.5 or "tu" in typed[i + 1 : i + 2]):  # "tu l'as vu" or "te las doy"
             fits[i][2] = fits[i][1]
+    if main == "Spanish":  # "le envie una foto", "me case", "si me vais a venir": Spanish verbs, though other languages have them
+        for i, w in enumerate(typed[1:], 1):
+            if typed[i - 1] in ("me", "te", "le", "les", "os", "nos", "lo", "la", "se") and verbs.infinitives(plain(w)):
+                fits[i][1] = max(fits[i])
     # A capital inside a sentence is a name, in any language.
     for i, m in enumerate(words):
         if i and m[0][0].isupper() and not text.isupper() and not re.search(r"[.!?\n]\W*$", text[: m.start()]):
@@ -206,7 +212,7 @@ def line_language(line: str, main: str | None) -> str | None:
     return best if fits[best] - fits[main] >= _TURN else main
 
 
-_AND = re.compile(r"(?:and|but|so|or|y|e|o|pero|et|mais|ou)\b(?!['’])", re.I)
+_AND = re.compile(r"(?:and|but|so|or|is|was|are|y|e|o|pero|es|et|mais|ou|est)\b(?!['’])", re.I)
 
 
 def join(typed: list[str], out: list[str]) -> str:

@@ -184,7 +184,7 @@ def unslip(text: str, lang: str | None) -> str:
             return None
         for x, y in ((a + b[0], b[1:]), (a[:-1], a[-1] + b)):
             new = freq.get(prompts._norm(x), 0.0), freq.get(prompts._norm(y), 0.0)
-            if min(new) >= 4.2 and sum(new) - sum(z) >= 4.0 and max(len(x), len(y)) > 2:
+            if min(new) >= (4.2 if max(z) < 3.5 else 5.2) and sum(new) - sum(z) >= 4.0 and max(len(x), len(y)) > 2:
                 return f"{x} {y}"
         return None
 
@@ -260,7 +260,7 @@ def as_written(src: str, out: str, lang: str) -> str:
                         continue
                     x, y = "".join(na[k : k + m]), "".join(nb[n : n + q])
                     d = _cost(x, y)
-                    if m == q == 1 and d <= 2 and y in (likely := [_bare(w) for w in _guesses(a[k][0].lower(), lang)]):
+                    if m == q == 1 and d <= 2 and (d < 2 or len(x) > 5) and y in (likely := [_bare(w) for w in _guesses(a[k][0].lower(), lang)]):
                         d = min(d, 0.9 if y == likely[0] or _cost(x, likely[0]) >= 1 else 1.5)  # both the model and the letters say so
                     if d <= _limit(x, y, m + q > 2) and all(typed._exists(w[0], code) or _fine(w[0], lang) or w[0][0].isupper() for w in b[n : n + q]):
                         picks.append((d, m, out[b[n].start() : b[n + q - 1].end()]))

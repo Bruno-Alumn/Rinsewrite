@@ -42,7 +42,7 @@ _ROWS = {
         ("sm", "so much", r"\b(?:you|u|her|him|them|hun|it|this|that|thanks) $", _ANY),
         ("tn", "tonight", r"(?<!\bin )(?<!\bfrom )(?<=\w )$", _END, r"\bwyd $", _ANY),
         ("nm", "not much", "^$", r" (?:wbu|hbu|u|you|just)\b", "^$", _END),
-        *((short, day, r"\b(?:on|next|last|by|until|till|every|since|free|busy|dinner|lunch|brunch|drinks|party) $", _ANY, r"\bthis $", _END, r"\bthis $",
+        *((short, day, (r"(?:(?<!ed )" if short == "sun" else "(?:") + r"\bby|\b(?:on|next|last|until|till|every|since|free|busy|dinner|lunch|brunch|drinks|party)) $", _ANY if short not in ("sat", "sun", "wed") else r"\s*(?:$|[.,!?;:)]|(?:night|morning|evening|afternoon|at|if|for|and|or|then|\d)\b)", r"\bthis $", _END, r"\bthis $",
            r" (?:night|morning|evening|afternoon|at|if|for|and|or|then|\d)\b",
            # "bring anything sat", not "he sat" or "the cat sat"
            r"\w \w+ (?<!\bi )(?<!\b(?:he|we|it|so) )(?<!\b(?:she|you|who|and|had|all|mom|dad) )(?<!\b(?:they|that|just|then) )(?<!\bever )(?<!\bthere )(?<!\b(?:my|an) \w{3} )(?<!\b(?:the|his|her|our) \w{3} )"
@@ -218,7 +218,9 @@ def as_typed(src: str, out: str, code: str) -> str:
             continue
         at = j
         if i2 - i == 2 and code == "en" and xs[i:i2] == ["r", "u"] and "you are" in " ".join(ys[j:j2]):  # "where r u"
-            k = next(k for k in range(j, j2) if ys[k : k + 2] == ["you", "are"])
+            k = next((k for k in range(j, j2) if ys[k : k + 2] == ["you", "are"]), None)
+            if k is None:  # "you aren't"
+                continue
             back.append((b[k].start(), b[k + 1].end(), src[a[i].start() : a[i + 1].end()]))
             continue
         for n in range(i, i2):

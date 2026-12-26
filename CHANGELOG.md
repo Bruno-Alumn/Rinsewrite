@@ -29,11 +29,14 @@ More typos fixed, less of the rest touched
   "Aujourd'hui, je", and "en la ofi" turn into "en la de la".
 - "ya plus de lait", "comme dab", "ya estas listo", "a que ora", "estoy
   harta", "dinner sat" and "who's coat" are read as what they mean.
+- Short messages keep their words: "nos apasiona" could turn into "no me
+  apasiona", "mas tarde" into "máscara tarde", "a que hora cenas" into "a qué
+  hora cen".
 - "oat milk" no longer turns into "out milk", nor "me tiene harta" into "me lo
   tiene harta".
 - A number you typed no longer goes missing, and at Casual neither does a word
   that matters.
-- Messages in capitals are corrected as well as others.
+- Messages in capitals are corrected as well as others, and "USA" stays "USA".
 
 Copying and pasting
 

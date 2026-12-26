@@ -35,6 +35,7 @@ MODEL_FILES = ("config.json", "tokenizer.json", "tokenizer_config.json", "chat_t
 COPY_BIAS = [float(x) for x in os.environ.get("RINSEWRITE_COPY_BIAS", "0,0,0").split(",")]
 HINT_BIAS = float(os.environ.get("RINSEWRITE_HINT_BIAS", "1.5"))  # logit bonus for spelling suggestions
 KEEP_BIAS = float(os.environ.get("RINSEWRITE_KEEP_BIAS", "4.0"))  # retry bonus for dropped words
+SHORT = 9  # with so few words around them, the model may take right words for wrong ones
 GUARD_BIAS = [float(x) for x in os.environ.get("RINSEWRITE_GUARD_BIAS", "3.0,5.0").split(",")]  # retries on drift
 STEP = 512  # most tokens of a prompt per pass
 # Prompts for the last few slider settings, ready to use (20 MB each). They hold Rinsewrite's own
@@ -262,9 +263,9 @@ class Engine:
 
     def _correct_masked(self, masked: str, level: int, lang: str | None, prose: str, item: bool = False) -> dict:
         """Correct a line, or a part of one, that has stand-ins for its links."""
-        shouted = keep.shouted(masked)
+        shouted = keep.shouted(masked) and keep.shouted(prose)
         if shouted:  # the model reads "CALL ME WEHN U GET HOEM" worse than "call me wehn u get hoem"
-            masked = masked.lower()
+            masked = keep.unshout(masked)
         grammar, humanize = prompts.split_mode(level)
         masked = as_is = minimal.unslip(masked, lang)
         masked, short = shorthand.write_out(masked, prompts._CODES.get(lang or "", ""))
@@ -369,7 +370,7 @@ class Engine:
         allowed = (1 if h == 2 else 0) + (1 if g >= 3 else 0)
         # A skipped word is lost meaning even within the allowance; anything else within it is fine.
         if not person_off(r) and d <= allowed and not prompts.dropped_words(text, r["text"]):
-            return r
+            return self._closer(text, level, lang, r, drift) if lang and g <= 2 and len(text.split()) <= SHORT else r
         best, best_d, tokens = r, d, r["tokens"]
         # Only skipped a word or two, or a "me" or "te": ask again for those words alone, which
         # keeps the spelling fixes a blanket copy bias would undo.
@@ -413,6 +414,24 @@ class Engine:
             best = {"text": text, "fallback": "unchanged"}
         best["tokens"] = tokens
         return best
+
+    def _closer(self, text: str, level: int, lang: str, r: dict, drift) -> dict:
+        """A short text without a typo, though the model changed words for others ("nos apasiona" ->
+        "no me apasiona"): ask again, nearer to what was typed. Other forms of a word are corrections."""
+        code = prompts._CODES[lang]
+        new = typed.reworded(text, r["text"], code)
+        if not new or prompts.typo_hints(text, lang):
+            return r
+        tokens = r["tokens"]
+        for b in GUARD_BIAS:
+            r1 = self._correct_one(text, level, lang, bias=b, last=r)
+            tokens += r1["tokens"]
+            new1 = typed.reworded(text, r1["text"], code)
+            if drift(r1) <= drift(r) and (not new1 or new - new1 > 1):
+                r, new = {**r1, "fallback": "closer"}, new1
+            if not new:
+                break
+        return {**r, "tokens": tokens}
 
     @staticmethod
     def _same_lang(out: str, src_lang: str) -> bool:

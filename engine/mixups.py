@@ -36,7 +36,7 @@ _ROWS = [
     ("there", "they're", _START, "gonna gunna planning afraid tired happy willing busy angry sick selling scared lonely exhausted jealous hungry moving getting coming trying supposed taking doing making"),
     ("there", "their", "", "own"),
     ("there", "their", "into change wash use lose lost sold sell clean call missed forgot love like hate met meet saw see visit visited for of to at with about", "house car kids parents mom mum dad names phones clothes jobs faces dog wedding"),
-    ("there", "their", _START, "car house dog cat dad mom mum boss flight wedding"),
+    ("there", "their", _START, "car house dog cat boss flight wedding"),
     ("they're", "their", "in of to for with about at from by love like lost", "house car kids parents mom mum dad names phones clothes jobs faces dog wedding own"),
     ("to", "too", "have has had got ate eat eating drank drink drinking spent spend spending paid cost costs take takes took thats worry worrying think thinking work works working worked love asking not way wayyy just", "much many"),
     ("to", "too", "talk talks talking", "much"),

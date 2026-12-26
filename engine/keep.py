@@ -23,6 +23,7 @@ _TOKEN = re.compile(
         | \b\w[\w./-]*\.(?:swift|py|js|ts|tsx|jsx|json|md|txt|pdf|docx?|xlsx?|pptx?|csv|png|jpe?g|gif|mov|mp[34]|zip|dmg|html?|css|sh|ya?ml)\b)
     | (?P<long>[^\W\d_]{41,})
     | (?P<version>\bv\d+(?:\.\d+)+\b)
+    | (?P<login>\b[A-Za-z]{3,}\d{3,}\b)
     | (?P<name>\b[a-z]{2,}[a-z0-9]*(?:[A-Z][a-z0-9]{2,})+\b(?:\(\))? | \b[A-Za-z]\w*_\w+\b(?:\(\))? | \b[A-Za-z]\w+\(\))
     """,
     re.X,
@@ -101,7 +102,16 @@ def unmask(text: str, kept: dict[str, str]) -> str:
 def shouted(masked: str) -> bool:
     """A message in capitals: "CALL ME BACK PLEASE", not "NASA" or "OK LOL"."""
     prose = STAND_IN.sub(" ", masked)
-    return prose.isupper() and len(re.findall(r"[^\W\d_]{2,}", prose)) >= 3
+    return prose.isupper() and len(re.findall(r"[^\W\d_]{2,}", prose)) >= 3 and not _SQL.match(prose)
+
+
+_SQL = re.compile(r"\s*(?:SELECT\b.+\bFROM|INSERT INTO|DELETE FROM|UPDATE \S+ SET|CREATE TABLE|ALTER TABLE|DROP TABLE)\b")
+_ACRONYM = re.compile(r"\b(?:USA|UK|EU|FBI|CIA|NASA|NATO|NBA|NFL|NHL|MLB|UFC|FIFA|UEFA|CEO|CFO|CTO|VIP|FAQ|PDF|USB|GPS|ATM|API|SQL|HTML|CSS|URL|TV|DJ|DNI|IVA|EEUU|ONU|SNCF|TVA|RER|PDG)\b")
+
+
+def unshout(masked: str) -> str:
+    """masked in small letters, but for "USA" and the like: "usa" comes back as "use"."""
+    return re.sub(rf"({_ACRONYM.pattern})|\w+", lambda m: m[0] if m[1] else m[0].lower(), masked)
 
 
 def shout(text: str) -> str:
