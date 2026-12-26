@@ -38,7 +38,7 @@ _IRREGULAR_EN = [frozenset(forms.split()) for forms in (
     sell sold|send sent|spend spent|lend lent|pay paid|hear heard|hold held|fall fell fallen|fly flew flown|throw threw thrown|grow grew grown|draw drew drawn|wear wore worn|steal stole stolen
     fight fought|feed fed|lead led|build built|bite bit bitten|hide hid hidden|shoot shot|stick stuck|dig dug
     person people persons peoples|child children childs childrens|man men mans|woman women womans|foot feet foots|tooth teeth tooths|mouse mice|wife wives|knife knives|life lives
-    nothing anything|nobody anybody|noone anyone|nowhere anywhere|good well|bad badly worse worst|better best|much many|this these|that those|so such"""
+    nothing anything|nobody anybody|noone anyone|nowhere anywhere|much many"""
     .replace("\n", "|").split("|"))]
 
 
@@ -375,7 +375,7 @@ def as_typed(src: str, out: str, lang: str | None, grammar: int, humanize: int, 
                         ["m"], ["t"], ["il"], ["tu"], ["elle"]):  # "En part dans 2 semaines"; not "on rentrant", "je m'on fous"
                     put(i + n, i + n + 1, j + n, j + n + 1)
                     continue
-                if len(x) > 2 and x not in _STOPS | _GRAMMAR[code] and y in _STOPS and not _related(x, y, code) and _known(typed, code):  # "en la ofi" -> "en la de", not "are" -> "is"
+                if len(x) > 2 and x not in _STOPS | _GRAMMAR[code] - {"that"} and y in _STOPS and not _related(x, y, code) and _known(typed, code):  # "en la ofi" -> "en la de", not "are" -> "is"
                     put(i + n, i + n + 1, j + n, j + n + 1)
                     continue
                 if _gender(nb[max(0, j + n - 3) : j + n], x, y, code):  # "estoy harta" -> "harto"

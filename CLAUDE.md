@@ -128,7 +128,9 @@ DMG the way the updater does and publishes it. The in-app updater needs the
 - `Engine._closer` asks again when a text of up to 9 words without a typo comes
   back with other words (`typed.reworded`), not only other forms of them. The
   evals hardly notice it, short everyday sentences do: of 960 with 2 to 4 words,
-  78 change instead of 124. Asking again for every change undid grammar fixes
+  77 change (1.1.6: 124). At Standard 6 of 100 messages ask the model once
+  more than in 1.1.6, 4 of them here, and take twice as long: that is why the
+  slowest tenth is slower (212 ms, 164 without those; 1.1.6: 178). Asking again for every change undid grammar fixes
   ("they was late"), and with no limit on length it took 7% more model work.
   Grammar's small words count less, or "he no like coffee" and "i enjoy to swim"
   stay as typed: English may lose them and gain those people leave out, Spanish
