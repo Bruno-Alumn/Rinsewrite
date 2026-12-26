@@ -6,11 +6,18 @@ import Carbon.HIToolbox
 /// back with ⌘V, then restores whatever was on your clipboard before.
 enum TextReplacer {
     /// The tests use one of their own.
-    static var pasteboard = NSPasteboard.general { didSet { cached = nil } }
+    static var pasteboard = NSPasteboard.general {
+        didSet {
+            cached = nil
+            lateAnswer?.cancel()
+            unanswered = []
+        }
+    }
     /// So do these: the tests have no app in front to press keys in.
     static var pressCommand = postCommand
     static var focusedField = systemFocusedField
     static var frontID = { NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "" }
+    static var frontProcess = { NSWorkspace.shared.frontmostApplication?.processIdentifier }
     static var pressRight = postRight
     static var select = systemSelect
     /// How often a key or a mouse button was pressed since you logged in.
@@ -70,7 +77,7 @@ enum TextReplacer {
     private static var waiting: ((ClipboardSnapshot?) -> Void)?
 
     /// The app that gets the keys Rinsewrite presses.
-    static var frontApp: pid_t? { NSWorkspace.shared.frontmostApplication?.processIdentifier }
+    static var frontApp: pid_t? { frontProcess() }
 
     /// A terminal has no text field to replace: ⌘A selects the whole
     /// scrollback, and ⌘V types at the prompt, where a new line runs a command.
@@ -233,15 +240,22 @@ enum TextReplacer {
 
     /// Whether the text just copied has a picture in it, which plain text
     /// would lose. Apps put a character in its place; web pages leave it out
-    /// of the text, but not out of the HTML. Emoji may be pictures there.
-    static func hasPicture(in text: String) -> Bool {
-        if text.unicodeScalars.contains("\u{FFFC}") { return true }
-        guard let html = pasteboard.string(forType: .html) else { return false }
-        return html.parts(matching: #"<img\b(?:[^>"']|"[^"]*"|'[^']*')*>"#).contains { tag in
-            if tag.range(of: "emoji", options: .caseInsensitive) != nil { return false }
-            let alt = tag.parts(matching: #"\balt\s*=\s*(?:"[^"]*"|'[^']*')"#).first?.drop { $0 != "\"" && $0 != "'" }.dropFirst().dropLast() ?? ""
-            let isName = alt.count > 2 && alt.hasPrefix(":") && alt.hasSuffix(":") // ":smile:"
-            return !isName && (alt.isEmpty || alt.contains { $0.isLetter || $0.isNumber || $0.isWhitespace })
+    /// of the text, but not out of the HTML. An app may take long to make
+    /// that, and it may be megabytes: it's read off the main thread, and
+    /// after `limit` the text counts as without one.
+    private static func findPicture(in text: String, within limit: TimeInterval = 0.3, then: @escaping (Bool) -> Void) {
+        if text.unicodeScalars.contains("\u{FFFC}") { return then(true) }
+        guard pasteboard.types?.contains(.html) == true else { return then(false) }
+        var then = Optional(then)
+        func answer(_ isFound: Bool) {
+            then?(isFound)
+            then = nil
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + limit) { answer(false) }
+        let pasteboard = pasteboard
+        DispatchQueue.global(qos: .userInteractive).async {
+            let isFound = pasteboard.data(forType: .html).map(WebPicture.isIn) ?? false
+            DispatchQueue.main.async { answer(isFound) }
         }
     }
 
@@ -261,17 +275,25 @@ enum TextReplacer {
         case late
         /// Another app came to the front.
         case switchedApps
+        /// There's a picture in the text.
+        case picture
         /// The clipboard couldn't be read, or not in time, so nothing was pressed.
         case clipboardBusy
     }
 
     /// How long the app took to answer the last ⌘C.
     private static var answerTime: TimeInterval = 0
-    /// When ⌘C was last pressed, and how long after the ⌘C before it.
-    private static var lastPress = Date.distantPast, pressGap: TimeInterval = 0
-    /// The last ⌘C has no answer yet.
-    private static var isUnanswered = false
-    /// Where the copied text is selected, if the app says.
+    /// When each ⌘C without an answer was pressed. With nothing selected it
+    /// never gets one, so an answer may be to any of them.
+    private static var unanswered: [Date] = []
+    /// How much later the last ⌘C was pressed than the one that may have been
+    /// answered: if that was an older one, the right answer follows this long
+    /// after it.
+    private static var answerGap: TimeInterval = 0
+    /// When the last answer should have come.
+    private static var answersEnd = Date.distantPast
+    /// Where the copied text is selected, if the app says, and how it's
+    /// written there: an app may copy it as Markdown.
     private static var copiedFrom: (field: AXUIElement, place: Place, text: String)?
     struct Place { var location, length, characters: Int }
     /// Tests ask made-up fields.
@@ -286,20 +308,26 @@ enum TextReplacer {
         unconfirmed = nil
         copiedFrom = nil
         answerTime = 0
-        isUnanswered = false
+        offer = nil
         lateAnswer?.cancel()
+        // The answers to the last rinse may still come.
+        let mayBeOld = !unanswered.isEmpty && Date() < answersEnd
+        if !mayBeOld { unanswered = [] }
         let front = frontID()
         takeSnapshot { snapshot in
             guard let snapshot else { return completion(.clipboardBusy) }
             guard frontID() == front else { return completion(.switchedApps) }
             // From here on, quitting puts it back.
             unrestored = (snapshot, nil, nil)
-            copy(wholeField: wholeField, app: frontApp) { copied in
-                noticeCopies()
-                if case .text(let text) = copied, let field = focusedField(), let place = place(field), place.length > 0 {
-                    copiedFrom = (field, place, text)
+            let app = frontApp
+            copy(wholeField: wholeField, app: app) { copied in
+                noticeCopies(after: max(1, answersEnd.timeIntervalSinceNow))
+                guard case .text(let text) = copied else { return completion(copied) }
+                if mayBeOld, unconfirmed == nil { unconfirmed = (text, pasteboard.changeCount, Date(), app) }
+                if let field = focusedField(), let place = place(field), place.length > 0 {
+                    copiedFrom = (field, place, written(field, NSRange(location: place.location, length: place.length)) ?? text)
                 }
-                completion(copied)
+                findPicture(in: text) { completion($0 ? .picture : copied) }
             }
         }
     }
@@ -311,13 +339,12 @@ enum TextReplacer {
         func copyOnce(timeout: TimeInterval, then: @escaping (_ text: String?, _ isOther: Bool) -> Void) {
             let before = pasteboard.changeCount
             let pressed = Date()
-            pressGap = pressed.timeIntervalSince(lastPress)
-            lastPress = pressed
-            isUnanswered = true
+            unanswered.append(pressed)
+            answersEnd = pressed.addingTimeInterval(2.5)
             pressCommand("c", kVK_ANSI_C)
             wait(upTo: timeout, until: { pasteboard.changeCount != before }) { copied in
                 guard copied else { return then(nil, false) }
-                isUnanswered = false
+                noticeAnswer()
                 answerTime = Date().timeIntervalSince(pressed)
                 // An app clears the clipboard, then writes to it: read in
                 // between, there's no text yet.
@@ -342,7 +369,10 @@ enum TextReplacer {
             wait(upTo: 0.03, until: { cursor != nil && selection() == .text }) { isSelected in
                 // The first ⌘C was answered after all: something was selected,
                 // and ⌘A has taken the selection away.
-                guard pasteboard.changeCount == before else { return isLate() }
+                guard pasteboard.changeCount == before else {
+                    noticeAnswer()
+                    return isLate()
+                }
                 copyOnce(timeout: isSelected ? 1.5 : 0.35) { text, _ in
                     guard let text else { return completion(.nothing) }
                     selectedAll?.isText = true
@@ -388,36 +418,34 @@ enum TextReplacer {
         }
     }
 
-    /// The text copied after ⌘A in an app that doesn't say what's selected.
+    private static func noticeAnswer() {
+        guard let last = unanswered.last else { return }
+        answerGap = last.timeIntervalSince(unanswered.removeFirst())
+        answersEnd = Date().addingTimeInterval(answerGap + 0.3)
+    }
+
+    /// The text copied after ⌘A in an app that doesn't say what's selected,
+    /// or while the last rinse's answers may still come.
     static var unconfirmed: (text: String, changeCount: Int, at: Date, app: pid_t?)?
-    /// The apps that have answered a ⌘C late, and those that have answered
-    /// one after ⌘A at once.
-    static var slowApps: Set<pid_t> = [], quickApps: Set<pid_t> = []
+    /// The apps that have answered a ⌘C late.
+    static var slowApps: Set<pid_t> = []
 
     /// Whether the copied text is what's selected now, checked before pasting
     /// over it. In an app that doesn't say, a ⌘C answered late looks like the
     /// answer to the ⌘A, ⌘C after it: the copied text is the old selection,
     /// and the paste would replace the whole field with it. The real answer
     /// follows as long after it as one ⌘C came after the other, so by then
-    /// the clipboard holds other text. An app known to be quick gets less.
+    /// the clipboard holds other text. Nor is an app that was quick before
+    /// trusted: a remote desktop's delay changes from one moment to the next.
     static func confirmCopy(then: @escaping (Bool) -> Void) {
         guard let copied = unconfirmed else { return then(true) }
         unconfirmed = nil
-        let isQuick = copied.app.map(quickApps.contains) ?? false
-        let limit = isQuick ? 0.1 : max(0.1, pressGap + 0.05)
         // The engine usually takes about as long anyway.
-        let delay = max(0, limit - Date().timeIntervalSince(copied.at))
+        let delay = max(0, max(0.1, answerGap + 0.05) - Date().timeIntervalSince(copied.at))
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             let isSame = pasteboard.changeCount == copied.changeCount
                 || pasteboard.string(forType: .string) == copied.text // rewritten by a clipboard tool
-            if let app = copied.app {
-                if !isSame {
-                    slowApps.insert(app)
-                    quickApps.remove(app)
-                } else if answerTime < 0.1 {
-                    quickApps.insert(app)
-                }
-            }
+            if !isSame, let app = copied.app { slowApps.insert(app) }
             then(isSame)
         }
     }
@@ -550,7 +578,7 @@ enum TextReplacer {
 
     /// The text to paste, handed over when an app asks for it.
     private final class Offer: NSObject, NSPasteboardItemDataProvider {
-        let text: String
+        let text: String, app = frontApp
         private(set) var readAt: Date?
 
         init(_ text: String) { self.text = text }
@@ -559,6 +587,16 @@ enum TextReplacer {
             item.setString(text, forType: type)
             readAt = Date()
         }
+    }
+
+    /// Weak: nothing you typed is kept after a rinse.
+    private static weak var offer: Offer?
+
+    /// The app in front hasn't read it yet. Another rinse would find nothing
+    /// and put your clipboard back, for the app to paste over the message.
+    static var isPasting: Bool {
+        guard let offer, offer.readAt == nil, offer.app == frontApp else { return false }
+        return unrestored?.changeCount == pasteboard.changeCount
     }
 
     /// How long an app may take to read it.
@@ -573,6 +611,7 @@ enum TextReplacer {
         // Something you copied during the rinse is what goes back.
         let snapshot = hasNewCopy ? ClipboardSnapshot.take() : pending.snapshot
         let offer = Offer(text), item = NSPasteboardItem()
+        self.offer = offer
         item.setDataProvider(offer, forTypes: [.string])
         // Transient, so clipboard managers don't keep it.
         item.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
@@ -594,26 +633,45 @@ enum TextReplacer {
         unrestored = nil
         guard pending.changeCount == nil || pasteboard.changeCount == pending.changeCount else { return }
         pending.snapshot.restore()
-        if isUnanswered { undoLateAnswer(pending.snapshot) }
+        undoLateAnswers(pending.snapshot)
     }
 
     private static var lateAnswer: DispatchWorkItem?
 
     /// An app may still answer a ⌘C that Rinsewrite has stopped waiting for,
-    /// and what was on your clipboard would be gone. For two seconds, a new
-    /// clipboard is taken for that answer, unless a key or a mouse button was
-    /// pressed: then you may have copied it.
-    private static func undoLateAnswer(_ snapshot: ClipboardSnapshot) {
-        isUnanswered = false
-        let changeCount = pasteboard.changeCount, before = presses(), end = Date().addingTimeInterval(2)
-        func check() {
-            guard Date() < end, presses() == before else { return }
-            if pasteboard.changeCount != changeCount { return snapshot.restore() }
-            let next = DispatchWorkItem(block: check)
+    /// and what was on your clipboard would be gone. For as many answers as
+    /// may still come, a new clipboard is taken for one, unless a key or a
+    /// mouse button was pressed: then you may have copied it.
+    private static func undoLateAnswers(_ snapshot: ClipboardSnapshot) {
+        // Such an app gets to the ⌘A late too, and then leaves it all selected.
+        var isAll = selectedAll.map { $0.cursor == nil && !$0.isText } ?? false
+        let front = frontID()
+        var changeCount = pasteboard.changeCount
+        // Read at the next look, as Rinsewrite's own → counts too.
+        var before: [UInt32]?
+        func look() {
+            let now = presses()
+            guard !unanswered.isEmpty, Date() < answersEnd, before == nil || before == now else { return }
+            before = now
+            if pasteboard.changeCount != changeCount {
+                let isText = pasteboard.string(forType: .string)?.isEmpty == false
+                snapshot.restore()
+                changeCount = pasteboard.changeCount
+                unanswered.removeFirst()
+                if isAll, isText, frontID() == front {
+                    isAll = false
+                    pressRight()
+                    before = nil
+                }
+            }
+            lookLater()
+        }
+        func lookLater() {
+            let next = DispatchWorkItem(block: look)
             lateAnswer = next
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: next)
         }
-        check()
+        if !unanswered.isEmpty { lookLater() }
     }
 
     /// `isRead`: whether what's on the clipboard now is no longer needed.
@@ -682,16 +740,5 @@ enum TextReplacer {
                 waiting = nil
             }
         }
-    }
-}
-
-private extension StringProtocol {
-    func parts(matching pattern: String) -> [SubSequence] {
-        var found: [SubSequence] = [], rest = startIndex..<endIndex
-        while let range = range(of: pattern, options: [.regularExpression, .caseInsensitive], range: rest) {
-            found.append(self[range])
-            rest = range.upperBound..<endIndex
-        }
-        return found
     }
 }

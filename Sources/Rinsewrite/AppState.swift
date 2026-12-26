@@ -171,6 +171,7 @@ final class AppState: ObservableObject {
         }
         let inTerminal = "Rinsing doesn't work in a terminal"
         guard !TextReplacer.frontIsTerminal else { return fail(inTerminal) }
+        guard !TextReplacer.isPasting else { return fail("This app hasn't pasted the last rinse yet. Try again in a few seconds") }
         rinsing = true
         // Without this, macOS may slow down the timers of an app with no windows.
         activity = ProcessInfo.processInfo.beginActivity(
@@ -197,6 +198,7 @@ final class AppState: ObservableObject {
                 case .clipboardBusy: return self.fail("Couldn't read your clipboard. Try again, or copy something else")
                 case .late: return self.fail(copiedLate)
                 case .switchedApps: return self.fail(switchedApps)
+                case .picture: return self.fail("There's a picture in this text, which would be lost. Select only words")
                 case .selectFirst: return self.fail("In this app, select the text first")
                 case .oneLine: return self.fail("Select part of the line, or several: this app also copies a line that isn't selected")
                 default: return self.fail(self.wholeField ? "No text found here" : "Nothing selected")
@@ -209,10 +211,6 @@ final class AppState: ObservableObject {
             guard !TextReplacer.isFromTerminal(text) else {
                 putBack()
                 return self.fail(inTerminal)
-            }
-            guard !TextReplacer.hasPicture(in: text) else {
-                putBack()
-                return self.fail("There's a picture in this text, which would be lost. Select only words")
             }
             self.engine.rinse(text, grammar: self.grammar, humanize: self.humanize, words: self.words) { result in
                 switch result {

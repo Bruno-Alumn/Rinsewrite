@@ -50,15 +50,18 @@ Copying and pasting
 
 - In an app that is slow or busy, your old clipboard could land in the text
   instead of the rinsed version. Rinsewrite now waits until the app has taken
-  the text, up to five seconds.
-- An app that always answers late could get the word you had selected pasted
-  over the whole message. And what it copies after Rinsewrite has given up no
-  longer replaces your clipboard.
+  the text, up to five seconds, and doesn't start another rinse there before
+  that.
+- An app that always answers late, or a remote desktop, could get the word you
+  had selected pasted over the whole message. And what it copies after
+  Rinsewrite has given up no longer replaces your clipboard, or leaves the
+  whole message selected for the next key you type.
 - Nothing is pasted if you clicked somewhere else or sent the message during
   the rinse, in apps that say where the cursor is. If the next key you typed
   replaced the whole message, it comes back.
 - Text with a picture in it isn't rinsed, since the picture would be lost. That
-  goes for web pages too, where emoji that are pictures don't count.
+  goes for web pages and mail too, where emoji and checkboxes that are pictures
+  don't count.
 - If you switch apps while Rinsewrite is copying, it no longer selects
   everything in the other one.
 - An empty line above or below your text no longer makes Rinsewrite give up.

@@ -9,6 +9,7 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
 
 - `Sources/Rinsewrite`: the SwiftUI app (SwiftPM, macOS 13+). `AppState` runs a
   rinse, `TextReplacer` does ⌘C/⌘A/⌘V with the clipboard restored,
+  `WebPicture` finds pictures in copied HTML,
   `EngineClient` talks JSON lines to the engine, `Updater` checks GitHub
   releases. UI in `UI/`. `CopyTests` runs `TextReplacer` on a clipboard of its
   own, with made-up keys and fields, so tests never touch the real ones.

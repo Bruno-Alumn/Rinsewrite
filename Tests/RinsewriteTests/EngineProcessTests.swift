@@ -136,6 +136,67 @@ final class EngineProcessTests: XCTestCase {
         XCTAssertEqual(starts, 6)
     }
 
+    private func rinse() -> String? {
+        let answered = expectation(description: "answered")
+        var text: String?
+        client.rinse("x", grammar: 0.5, humanize: 0.5) {
+            text = try? $0.get().text
+            answered.fulfill()
+        }
+        wait(for: [answered], timeout: 10)
+        return text
+    }
+
+    /// One that crashes now and then, but works in between.
+    func testAnEngineThatWorksInBetweenIsKept() throws {
+        try write("""
+        echo x >> "$(dirname "$0")/starts"; n=$(grep -c x "$(dirname "$0")/starts")
+        echo '{"event": "ready"}'; read line
+        echo "{\\"id\\": $n, \\"text\\": \\"ok\\"}"; exit 1
+        """, to: "engine.sh")
+        client.restartDelay = { _ in 0.05 }
+        for round in 1...8 {
+            let ready = state("ready") { $0 == .ready }
+            if round == 1 { client.start(grammar: 0.5, humanize: 0.5) }
+            wait(for: [ready], timeout: 10)
+            XCTAssertEqual(rinse(), "ok")
+        }
+    }
+
+    func testQuittingBeforeARestartEndsIt() throws {
+        try write("""
+        echo x >> "$(dirname "$0")/starts"
+        exit 1
+        """, to: "engine.sh")
+        client.restartDelay = { [unowned self] _ in
+            DispatchQueue.main.async { self.client.stop() }
+            return 0.4
+        }
+        client.start(grammar: 0.5, humanize: 0.5)
+        let waited = expectation(description: "a moment")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { waited.fulfill() }
+        wait(for: [waited], timeout: 10)
+        XCTAssertEqual(starts, 1)
+    }
+
+    /// Something it started keeps its output open: the rinse fails soon, and one engine takes over.
+    func testAnEngineThatLeavesAHelperBehind() throws {
+        try write("""
+        echo x >> "$(dirname "$0")/starts"; echo '{"event": "ready"}'
+        if [ $(grep -c x "$(dirname "$0")/starts") = 2 ]; then read line; echo '{"id": 2, "text": "ok"}'; read line; exit; fi
+        sleep 3 & read line; exit 1
+        """, to: "engine.sh")
+        client.restartDelay = { _ in 0.05 }
+        let ready = state("ready") { $0 == .ready }
+        client.start(grammar: 0.5, humanize: 0.5)
+        wait(for: [ready], timeout: 10)
+        let again = state("ready again") { $0 == .ready }
+        XCTAssertNil(rinse())
+        wait(for: [again], timeout: 10)
+        XCTAssertEqual(rinse(), "ok")
+        XCTAssertEqual(starts, 2)
+    }
+
     /// What an engine writes just before its end may be read after it.
     func testLastWordsCount() throws {
         client.restartDelay = { _ in 0.05 }

@@ -6,15 +6,17 @@ import XCTest
 /// answered late, on a clipboard of its own.
 final class RinseFlowTests: XCTestCase {
     override func setUp() {
-        TextReplacer.pasteboard = NSPasteboard.withUniqueName()
+        TextReplacer.pasteboard = .forTests()
         write("yours")
     }
 
     override func tearDown() {
+        TextReplacer.unrestored?.later?.cancel()
         TextReplacer.unrestored = nil
         TextReplacer.unconfirmed = nil
+        // Not yours: something may still be waiting to write to it.
         TextReplacer.pasteboard.releaseGlobally()
-        TextReplacer.pasteboard = .general
+        TextReplacer.pasteboard = .forTests()
     }
 
     private func write(_ text: String) {
@@ -197,4 +199,9 @@ final class RinseFlowTests: XCTestCase {
         write("the whole field") // a clipboard tool wrote it again
         XCTAssertTrue(isConfirmed())
     }
+}
+
+extension NSPasteboard {
+    /// `withUniqueName` once gave two test processes the same one.
+    static func forTests() -> NSPasteboard { NSPasteboard(name: .init("rinsewrite-tests-" + UUID().uuidString)) }
 }
