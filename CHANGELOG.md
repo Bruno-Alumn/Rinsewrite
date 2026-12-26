@@ -14,7 +14,7 @@ Messages in two languages, and other languages left alone
   Spanish, "luanch" in French.
 - Catalan, Portuguese, Italian, German and other languages come back exactly
   as you typed them, and the menu says why. Before, they were often turned
-  into bad English or Spanish.
+  into bad English or Spanish. Two or three words can be too few to tell.
 
 More typos fixed, less of the rest touched
 
