@@ -68,8 +68,8 @@ def _fine(w: str, lang: str) -> bool:
     if code == "es" and _verb(k) and not any(  # "mircoles"
             prompts._freqs(code).get(c, 0.0) >= 4.3 and _slip(prompts._norm(k), prompts._norm(c)) == "less" for c in prompts._word_cands(k, code)):
         return True
-    if code == "es" and (m := re.match(r"(\w{2,}?)(?:c?it|[ií]sim|[oó]n|ot|az)[oa]?s?$", k)) and any(prompts._freqs(code).get(m[1] + end, 0.0) >= 3.0 for end in ("", "o", "a", "e")):
-        return True  # "pesadisima", "ratito"
+    if code == "es" and prompts.known_stem(k, code):  # "pesadisima", "ratito"
+        return True
     if code == "fr" and "'" in k and all(len(part) < 3 or _fine(part, lang) for part in k.split("'")):  # "t'enerver"
         return True
     if code == "fr" and (m := re.match(r"(\w{3,})e(?:e|s|es)$", k)) and typed._known(m[1] + "é", code):  # "envoyes"

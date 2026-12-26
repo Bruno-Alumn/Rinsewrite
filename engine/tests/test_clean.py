@@ -2,13 +2,13 @@
 Runs them over macOS's own translations, about 500,000 sentences; needs no model. Then takes the
 accents out of those sentences and counts how many come back, and how many come back wrong.
 
-  test_clean.py                prints what changed; expected: English 0, Spanish 102 and French 127
-                               (mistakes and English or Latin lines in macOS's text). Accents: about
+  test_clean.py                prints what changed; expected: English 18 (all "a apple"), Spanish 102
+                               and French 127 (mistakes and English or Latin lines in macOS's text). Accents: about
                                0.1% of the Spanish ones wrong, 0.7% of the French ("évènement")
   test_clean.py tatoeba/       the same for everyday sentences: fra.tsv, spa.tsv and eng.tsv from
-                               downloads.tatoeba.org, 120,000 of each; expected: 9, 200 and 87,
+                               downloads.tatoeba.org, 120,000 of each; expected: 12, 216 and 95,
                                nearly all typos in Tatoeba
-  test_clean.py Lexique.tsv    also every word in Lexique (lexique.org); expected: 11, all meant
+  test_clean.py Lexique.tsv    also every word in Lexique (lexique.org); expected: 12, all meant
   -v                           also lists the accents that came back wrong
 """
 import csv

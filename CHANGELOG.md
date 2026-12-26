@@ -3,6 +3,49 @@
 What changed for people using Rinsewrite. The full list of pull requests is
 on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
+## Unreleased
+
+Messages in two languages, and other languages left alone
+
+- "que tal el weekend? we went to la playa" keeps both its languages. Each
+  part is corrected in its own, and borrowed words like "weekend", "teacher"
+  or "deploy" stay.
+- Catalan, Portuguese, Italian, German and other languages come back exactly
+  as you typed them, and the menu says why. Before, they were often turned
+  into bad English or Spanish.
+
+More typos fixed, less of the rest touched
+
+- Minimal repairs more garbled words, "resheduel" and "telfono" among them,
+  and still leaves your lowercase, commas, accents and apostrophes alone.
+- Light and Standard keep u, ur, tmrw, finde, pal and other shorthand as you
+  typed it, as they were meant to.
+- No more made-up openings: "on mange quoi ce soir" could gain an
+  "Aujourd'hui, je", and "en la ofi" turn into "en la de la".
+- "ya plus de lait", "comme dab", "ya estas listo", "a que ora", "estoy
+  harta", "dinner sat" and "who's coat" are read as what they mean.
+- A number you typed no longer goes missing, and at Casual neither does a word
+  that matters.
+- Messages in capitals are corrected as well as others.
+
+Copying and pasting
+
+- In an app that is slow to paste, your old clipboard could land in the text
+  instead of the rinsed version. Rinsewrite now waits longer there.
+- Nothing is pasted if you clicked or typed somewhere else during the rinse.
+- Text with a picture in it isn't rinsed, since the picture would be lost.
+- The terminal inside a code editor is left alone, and in the Finder and code
+  editors Rinsewrite no longer selects everything when nothing is selected.
+- If another app owns the shortcut, Settings says so, and Rinsewrite takes it
+  as soon as it's free.
+
+Clearer problems
+
+- The menu now also says what went wrong while the model is unloaded, and
+  Try Again keeps the log.
+- If the model is missing, the menu offers Install Engine… instead of
+  downloading 1 GB without saying so.
+
 ## 1.1.6
 
 Minimal keeps your message as you wrote it

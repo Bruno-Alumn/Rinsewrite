@@ -10,12 +10,15 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
 - `Sources/Rinsewrite`: the SwiftUI app (SwiftPM, macOS 13+). `AppState` runs a
   rinse, `TextReplacer` does ⌘C/⌘A/⌘V with the clipboard restored,
   `EngineClient` talks JSON lines to the engine, `Updater` checks GitHub
-  releases. UI in `UI/`.
+  releases. UI in `UI/`. `CopyTests` runs `TextReplacer` on a clipboard of its
+  own, with made-up keys and fields, so tests never touch the real ones.
 - `engine/`: the Python engine on mlx-vlm. `engine.py` (decoding with cache
   rewind, prefix caches in memory and in `~/Library/Caches/Rinsewrite`, the
   meaning-drift guard and retries), `draft.py` (guesses the output so one pass
   checks many tokens), `prompts.py` (prompts, language detection, typo hints,
-  drift checks), `keep.py` (links, emails, code, list markers, emoji and the
+  drift checks), `others.py` (cuts a message in two languages where the language
+  changes, and leaves Catalan, Portuguese and other languages alone; its word
+  list `others.tsv` comes from `build_others.py`), `keep.py` (links, emails, code, list markers, emoji and the
   user's own word list kept as typed), `accents.py` (puts Spanish and French
   accents in before the model reads the text), `mixups.py` (English words typed
   for others that sound the same), `shorthand.py` (writes "nbd" out for the
@@ -37,14 +40,20 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
 
 - `make install`: build, sign, replace /Applications/Rinsewrite.app, open it.
 - `make test`: Swift unit tests, the engine's rule tests and a launch check.
-- `make eval`: typo, language, drift, keep, meaning, rare word and accent evals
-  (needs the engine installed). Baselines: typo word accuracy 0.938, Spanish drift 1/75,
+- `make eval`: typo, language, drift, keep, meaning, rare word, accent and
+  message evals (needs the engine installed). Baselines: typo word accuracy 0.952, Spanish drift 1/75,
   English 0/20, French 0/10, language problems 0/330, keep 0/285 lost.
   Look at the keep eval's unchanged results too (`-v`, 19, 18 of them at Minimal): a broken
   check makes the engine leave text alone, which counts as nothing lost.
-  Meaning: 223/228, 203/204 and, for Spanish verbs, 236/240 right. Rare
+  Meaning: 225/228, 204/204 and, for Spanish verbs, 236/240 right. Rare
   words: 2 of 171 changed. Accents: 403 of 420 sentences right (1.1.2 had
   286); some of them were used to write the rules, so try new messages too.
+  Messages (`messages.txt`, all 15 slider positions; 1.1.6 in brackets), Minimal
+  to the letter: English 168/171 (156), Spanish 164/165 (155), French 147/156
+  (147), two languages 120/120 (108), odd inputs 96/99 (93). Standard: 103/114
+  (86), 101/110 (80), 92/104 (66), 68/80 (38), 55/66 (50). Nothing lost: 810/810,
+  808/810, 751/765, 557/600, 410/420, and 600/600 (110) in other languages.
+  The rules were written with these too.
 - `make engine`: Python venv with MLX in
   `~/Library/Application Support/Rinsewrite/venv`, plus the model. Only
   `mlx-vlm` is pinned, so a new install can get a newer MLX than this Mac has;
@@ -125,8 +134,9 @@ DMG the way the updater does and publishes it. The in-app updater needs the
   French words that look like that are in `whole_fr.txt`, made by `build_whole_fr.py`.
 - `test_plain.py` (needs the model and Tatoeba's sentences) types correct
   everyday sentences the way people do and lists what comes back different. It
-  finds more than the evals do. Of 250 sentences (seed 2), 1.1.5 changes 10 in
-  English, 15 in French (1.1.4: 44) and 14 in Spanish. After changing `mixups.py`, run
+  finds more than the evals do. Of 250 sentences (seed 2), it changes 9 in
+  English, 15 in French and 12 in Spanish; of 300 no rule was written with (seed 11),
+  23, 19 and 20 (1.1.6: 25, 21 and 20). After changing `mixups.py`, run
   `test_mixups.py` (no model): 600,000 correct sentences, 19 changed, nearly
   all typos in Tatoeba; 462,909 planted mistakes, 104,847 fixed, 40 wrong.
 - `rare_*.txt` (made by `build_rare_words.py`) holds real words that aren't in

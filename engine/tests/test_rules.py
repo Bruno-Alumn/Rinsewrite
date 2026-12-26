@@ -344,6 +344,8 @@ class Drift(unittest.TestCase):
             self.assertEqual(prompts.settle(typed_, lang), meant)
         self.assertEqual(prompts.typo_hints("wierd", "English"), [("wierd", ["weird"])])
         self.assertEqual(prompts.typo_hints("can we resheduel", "English"), [("resheduel", ["reschedule"])])
+        for lang, real in [("Spanish", "nadaste calbotes traducirías vestidito"), ("French", "nagerai suspectais"), ("English", "speechlessly sublimest")]:  # not in the lists
+            self.assertEqual(prompts.typo_hints(real, lang), [])
 
     def test_settles_more(self):
         for lang, rows in {

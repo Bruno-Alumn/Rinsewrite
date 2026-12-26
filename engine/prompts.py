@@ -18,6 +18,7 @@ from functools import lru_cache
 import agree
 import mixups
 import others
+import verbs
 from shorthand import MEANS
 
 SYSTEM = (
@@ -1154,21 +1155,60 @@ def _two_slips(w: str, code: str) -> dict[str, float]:
     for c, z in _freqs(code).items():
         if z >= 2.9 and c[0] == w[0] and abs(len(c) - len(w)) <= 2 and "'" not in c:
             other = Counter(c)
-            if sum((letters - other).values()) <= 2 and sum((other - letters).values()) <= 2 and slips(w, c) <= 2:
+            if sum((letters - other).values()) <= 2 and sum((other - letters).values()) <= 2 and slips(w, c, True) <= 2:
                 found[c] = z + (_skeleton(c) == _skeleton(w)) * 1.0  # only the vowels are off: "compatance", competence
     return found
 
 
-def slips(a: str, b: str) -> int:
-    """How many keystrokes a is from b; two letters swapped are one."""
+_KEY = {x: (row, at) for row, keys in enumerate(("qwertyuiop", "asdfghjkl", "zxcvbnm")) for at, x in enumerate(keys)}
+_ALIKE = [set("aeiouy"), set("scz"), set("ckq"), set("bv"), set("gj"), set("mn")]
+
+
+def _mistyped(x: str, y: str) -> bool:
+    """A finger, or an ear, may write x for y: the next key, another vowel, "s" for "c"."""
+    x, y = _norm(x), _norm(y)
+    if x == y or any({x, y} <= s for s in _ALIKE):
+        return True
+    if x not in _KEY or y not in _KEY:
+        return False
+    (above, i), (below, j) = sorted((_KEY[x], _KEY[y]))
+    return below == above and j - i == 1 or below - above == 1 and j - i in (-1, 0)
+
+
+def slips(a: str, b: str, fingers: bool = False) -> int:
+    """How many keystrokes a is from b; two letters swapped are one. With fingers, only slips a finger makes:
+    "calbotes" isn't "calzones"."""
     before, last, row = [], [], list(range(len(b) + 1))
     for i, x in enumerate(a, 1):
         before, last, row = last, row, [i]
+        extra = 9 if fingers and not any(_mistyped(x, y) for y in a[max(0, i - 2) : i - 1] + a[i : i + 1]) else 1
         for j, y in enumerate(b, 1):
-            row.append(min(last[j] + 1, row[j - 1] + 1, last[j - 1] + (x != y)))
+            row.append(min(last[j] + extra, row[j - 1] + 1, last[j - 1] + (0 if x == y else 9 if fingers and not _mistyped(x, y) else 1)))
             if i > 1 and j > 1 and x == b[j - 2] and a[i - 2] == y:
                 row[j] = min(row[j], before[j - 2] + 1)
     return row[-1]
+
+
+_FORMS = {
+    "en": (r"(\w{4,}?)(?:s|e?d|ing|ly|e?r|e?st|less|ness|ish|able)$", ("", "e", "y"), 2.5),
+    "es": (r"(\w{2,}?)(?:c?it|[ií]sim|[oó]n|ot|az)[oa]?s?$", ("", "o", "a", "e"), 3.0),  # "pesadisima", "ratito"
+}
+_FORM_FR = re.compile(r"(\w{3,}?)(?:ai[st]?|aient|ions|iez|ez|ons|er(?:ai[st]?|as?|ez|on[st]|aient)|ant|[eé]e?s?|ent)$")
+
+
+def known_stem(w: str, code: str) -> bool:
+    pattern, ends, floor = _FORMS[code]
+    return bool(m := re.match(pattern, w)) and any(_freqs(code).get(m[1] + end, 0.0) >= floor for end in ends)
+
+
+def is_form(w: str, code: str) -> bool:
+    """w is a form of a word we know, if one the lists lack: "nadaste", "vestidito", "suspectais", "speechlessly"."""
+    freq = _freqs(code)
+    if code == "fr":
+        return bool(m := _FORM_FR.match(w)) and (m[1] + "er" in freq or m[1] + "er" in _rare(code))
+    if known_stem(w, code):
+        return True
+    return code == "es" and bool(verbs.infinitives(w) or verbs.infinitives(re.sub(r"(?:[mts]e|n?os|l[aeo]s?){1,2}$", "", w)))
 
 
 def _within(w: str, c: str) -> bool:
@@ -1207,9 +1247,10 @@ def _word_cands(w: str, code: str) -> tuple[str, ...]:
                     best2 = c
     if sound := _respelled(w, code):
         scored[sound] = 9.0
-    if not scored and len(w) >= 7:  # "resheduel" -> reschedule
+    long = not scored and len(w) >= 7 and not is_form(w, code)
+    if long:  # "resheduel" -> reschedule
         scored = _two_slips(w, code)
-    if not scored and len(w) >= 7:  # long words with the vowels wrong ("compatance" -> competence)
+    if long and not scored:  # long words with the vowels wrong ("compatance" -> competence)
         for c in _by_skeleton(code).get(_skeleton(w), ()):
             z = freq[c]
             if z >= 3.0 and abs(len(c) - len(w)) <= 2:
