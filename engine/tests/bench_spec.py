@@ -1,4 +1,5 @@
-"""Speed of guessing ahead against writing one token at a time, and that both write the same."""
+"""Speed of guessing ahead against writing one token at a time, and that both write the same. The same
+for retries that make use of the attempt before them."""
 import os
 import sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -28,3 +29,24 @@ for name, txt in [("short", SHORT), ("med", MED), ("long", LONG)]:
               f"x{res[False][1]/res[True][1]:.2f} tokens={res[True][0]['tokens']} {res[True][2]} same={same}")
         if not same:
             print("  PLAIN:", res[False][0]["text"]); print("  SPEC: ", res[True][0]["text"])
+
+RETRIED = ["mañana no puedo tengo dentista a las 9", "mon fils est malade je peut pas venir travailler", "that movie was sooo good i cried like 3 times",
+           "te qeuda bien el rojo, pero me gusta mas el verde", "lowkey kinda miss living alone", "on part dans 2 semaine jai trop hate", "hoy ceno contigo"]
+again, decode, passes = Engine._again, Engine._decode, []
+
+
+def counted(self, *args, **kw):
+    out = decode(self, *args, **kw)
+    passes.append(len(self.passes))
+    return out
+
+
+Engine._decode = counted
+for txt in RETRIED:
+    res = []
+    for reuse in (False, True):
+        Engine._again = again if reuse else lambda *_: ([], [])
+        passes.clear()
+        res.append((e.correct(txt, 0.5, 0.5)["text"], len(passes), sum(passes)))
+    (plain, *was), (reused, *now) = res
+    print(f"retries: {was[0]} attempts in {was[1]} passes, now {now[0]} in {now[1]} same={plain == reused} {reused}")

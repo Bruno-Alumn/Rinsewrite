@@ -37,6 +37,8 @@ HINT_BIAS = float(os.environ.get("RINSEWRITE_HINT_BIAS", "1.5"))  # logit bonus 
 KEEP_BIAS = float(os.environ.get("RINSEWRITE_KEEP_BIAS", "4.0"))  # retry bonus for dropped words
 SHORT = 9  # with so few words around them, the model may take right words for wrong ones
 GUARD_BIAS = [float(x) for x in os.environ.get("RINSEWRITE_GUARD_BIAS", "3.0,5.0").split(",")]  # retries on drift
+LONG = 1000  # letters in a paragraph; a longer one is corrected a few sentences at a time
+PATIENCE = 6.0  # seconds after which one attempt has to do
 STEP = 512  # most tokens of a prompt per pass
 # Prompts for the last few slider settings, ready to use (20 MB each). They hold Rinsewrite's own
 # instructions and examples, never anything you typed. An empty RINSEWRITE_CACHE turns it off.
@@ -231,6 +233,8 @@ class Engine:
         r.pop("ids", None)
         r.pop("note", None)
         r.pop("raw", None)
+        r.pop("rows", None)
+        r.pop("out", None)
         if other and not ours:
             r["other"] = other
         r["text"] = "".join(parts)
@@ -249,16 +253,26 @@ class Engine:
         core = body.strip()
         lead, trail = body[: body.index(core)], body[body.index(core) + len(core) :]
         masked, kept = keep.mask(core, words)
-        if words and not keep.has_words(masked):  # nothing but words on the list
+        if kept and not keep.has_words(masked):  # nothing but words on the list, or in another alphabet
             return {"text": marker + lead + keep.unmask(masked, kept) + trail, "tokens": 0}
-        pieces = others.parts(masked, lang)
-        if len(pieces) > 1:
-            r = self._correct_pieces(pieces, level, prose, bool(marker or cell))
-        else:
-            r = self._correct_masked(masked, level, lang, prose, bool(marker or cell))
-        if keep.lost(masked, r["text"]):  # never send a broken link; leave the line alone
-            return {"text": line, "tokens": r["tokens"], "fallback": "unchanged"}
-        r["text"] = marker + lead + keep.unmask(r["text"], kept) + trail
+        out, r = "", {"tokens": 0}
+        left = keep.portions(masked, LONG)
+        while left:
+            part, gap = left.pop(0)
+            pieces = others.parts(part, lang)
+            if len(pieces) > 1:
+                one = self._correct_pieces(pieces, level, prose, bool(marker or cell))
+            else:
+                one = self._correct_masked(part, level, lang, prose, bool(marker or cell))
+            r["tokens"] += one["tokens"]
+            if prompts.skipped(part, one["text"]) and len(smaller := keep.portions(part, len(part) // 2)) > 1:
+                left = [*smaller[:-1], (smaller[-1][0], gap), *left]
+                continue
+            if keep.lost(part, one["text"]):  # never send a broken link; leave this alone
+                one = {"text": part, "fallback": "unchanged"}
+            out += one["text"] + gap
+            r = {**r, **one, "tokens": r["tokens"]}
+        r["text"] = marker + lead + keep.unmask(out, kept) + trail
         return r
 
     def _correct_masked(self, masked: str, level: int, lang: str | None, prose: str, item: bool = False) -> dict:
@@ -277,12 +291,13 @@ class Engine:
             out = minimal.as_written(as_is, r.pop("raw"), lang)
             r["text"] = keep.shout(out) if in_capitals else out
             return r
+        masked, smileys = keep.faces(masked)
         r = self._correct_safe(masked, level, lang)
         # A garbled word may come back without its accent: "etsas" -> "estas".
         out = accents.settle(r["text"], lang) if grammar else r["text"]
         if humanize > 0:
             out = prompts.humanize_post(out, lang, prose)
-        out = keep.restore_emoji(out, masked)
+        out = keep.put_faces(keep.restore_emoji(out, masked), smileys)
         out = shorthand.put_back(out, short, grammar)
         if item or in_capitals:
             out = keep.tidy_item(out, masked)
@@ -338,7 +353,7 @@ class Engine:
         d += sum(1 for c in "%$€£#@" if c in out and c not in src)  # "100h" -> "100%"
         d += 2 * len(prompts.novel_numbers(src, out) + prompts.lost_numbers(src, out)) + 3 * keep.lost(src, out)
         n_src, n_out = len(src.split()), len(out.split())
-        if n_out > 1.8 * n_src + 3:  # runaway output / commentary
+        if n_out > min(1.8 * n_src + 3, 1.3 * n_src + 10):  # runaway output, commentary, or a long text said twice
             d += 10
         if lang:
             got, conf = prompts.detect(out)
@@ -365,6 +380,7 @@ class Engine:
                 words += prompts.negations(text)
             return list(dict.fromkeys(words + (prompts.person_words(text, r["text"]) if person_off(r) else [])))
 
+        started = time.time()
         r = self._correct_one(text, level, lang)
         d = drift(r)
         g, h = prompts.split_mode(level)
@@ -380,6 +396,8 @@ class Engine:
         wanted = missing(r)
         if wanted and not prompts.novel_words(text, r["text"]):
             for round_ in range(2):  # a second, stronger round if a word is still missing
+                if time.time() - started > PATIENCE:
+                    break
                 r1 = self._correct_one(text, level, lang, keep=wanted, keep_bias=KEEP_BIAS * (1 + 0.75 * round_),
                                        last=best)
                 tokens += r1["tokens"]
@@ -393,6 +411,8 @@ class Engine:
                 wanted = list(dict.fromkeys(wanted + still))
         # The wrong person can be within the allowance (Casual with Polished or Formal); it still gets a retry.
         for b in GUARD_BIAS if best_d > allowed or person_off(best) else ():
+            if time.time() - started > PATIENCE:
+                break
             r2 = self._correct_one(text, level, lang, bias=b, last=best)
             tokens += r2["tokens"]
             d2 = drift(r2)
@@ -403,7 +423,7 @@ class Engine:
                 break
         flipped = person_off(best)
         # Still clearly wrong, or without a word that was there: try without humanizing.
-        if (best_d > allowed + 3 or flipped or prompts.dropped_words(text, best["text"])) and h:
+        if (best_d > allowed + 3 or flipped or prompts.dropped_words(text, best["text"])) and h and time.time() - started < PATIENCE:
             r3 = self._correct_one(text, g * prompts.H, lang)
             tokens += r3["tokens"]
             d3 = drift(r3)
@@ -423,7 +443,7 @@ class Engine:
         "no me apasiona"): ask again, nearer to what was typed. Other forms of a word are corrections."""
         code = prompts._CODES[lang]
         new = typed.reworded(text, r["text"], code)
-        if not new or prompts.typo_hints(text, lang):
+        if not new or prompts.typo_hints(text, lang) or typed.mistaken(text, code):
             return r
         tokens = r["tokens"]
         for b in GUARD_BIAS:
@@ -443,8 +463,8 @@ class Engine:
 
     def _correct_one(self, text: str, level: int, lang: str | None, bias: float | None = None,
                      keep: list[str] | None = None, keep_bias: float = 0.0, last: dict | None = None) -> dict:
-        """One attempt. A retry passes the attempt before it as `last`: most of it comes out the
-        same again, which makes it the best guess."""
+        """One attempt. A retry passes the attempt before it, at the same level, as `last`: most of it
+        comes out the same again, which makes it the best guess, or all of it, and it's done."""
         lead = text[: len(text) - len(text.lstrip())]
         trail = text[len(text.rstrip()) :]
         core = text.strip()
@@ -455,10 +475,14 @@ class Engine:
         hints = prompts.typo_hints(core, lang)
         self._bias = self._bias_for(core, hints, COPY_BIAS[h] if bias is None else bias, keep, keep_bias)
         guess = (last or {}).get("ids") or self._encode(draft.guess(core, lang, g, hints) + "\n")
+        anchors = self._keep_anchors(core, keep) if keep else []
+        known, pred = self._again(last["out"], last["rows"], anchors) if last and last.get("rows") else ([], [])
+        if known == "all":
+            return {**{k: v for k, v in last.items() if k != "fallback"}, "tokens": 0}
+        self._rows = [mx.concatenate(last["rows"])[: len(known)]] if known else []
         out = self._decode(self._encode(prompts.suffix(core, lang, hints)), guess, copy.deepcopy(self._prefix_for(level)),
-                           max_new=int(len(self._encode(core)) * 1.6) + 32,
-                           anchors=self._keep_anchors(core, keep) if keep else [],
-                           stop=() if "(" in core else self.bracket_ids)
+                           max_new=int(len(self._encode(core)) * 1.6) + 32, anchors=anchors,
+                           stop=() if "(" in core else self.bracket_ids, known=known, pred=pred)
         written = self.tok.decode(out, skip_special_tokens=True)
         ids = out[: -len(self.close_seq)] if self._done(out) else out
         # A note still going after NOTE tokens: the model is discussing the text, not correcting it.
@@ -470,7 +494,7 @@ class Engine:
             fixed = french.as_typed(core, fixed, g, h)
         fixed = verbs.as_typed(core, verbs.whom_as_typed(core, fixed, lang, formal=g >= 4), lang, formal=g >= 4)
         fixed = verbs.it_as_typed(core, verbs.going_as_typed(core, fixed, lang), lang)
-        return {"text": lead + fixed + trail, "tokens": len(out), "ids": ids, "raw": raw,
+        return {"text": lead + fixed + trail, "tokens": len(out), "ids": ids, "raw": raw, "out": out, "rows": self._rows,
                 "note": prompts.has_note(written, core) and not self._done(out)}
 
     def _bias_for(self, core: str, hints: list, copy_bias: float, keep: list[str] | None, keep_bias: float):
@@ -503,25 +527,59 @@ class Engine:
     def _predict(self, ids: list[int], count: int, cache) -> list[int]:
         """Feeds ids; returns the token the model would write after each of the last `count`."""
         hidden = self.lm(mx.array(ids)[None], cache=cache)[0, -count:]
+        self._rows.append(hidden)
+        return self._pick(hidden)
+
+    def _pick(self, hidden) -> list[int]:
+        """The most likely token for each row the model gave, with the nudges added."""
         logits = self.lm.embed_tokens.as_linear(hidden)
         if self._bias is not None:
             logits = logits + self._bias
         return mx.argmax(logits, axis=-1).tolist()
 
-    def _decode(self, block: list[int], guess: list[int], cache, max_new: int, anchors: list, stop=()) -> list[int]:
+    def _again(self, out: list[int], rows: list, anchors: list) -> tuple:
+        """(how out would begin with the nudges and anchors set now, up to the first token that changes,
+        what would be written at each place), or ("all", []) if nothing changes. The model gives the
+        same rows for the same tokens, so it needn't run for this."""
+        pred = self._pick(mx.concatenate(rows))
+        for n, y in enumerate(pred):
+            y = pred[n] = self._reinsert(out[:n], y, anchors) if anchors else y
+            if n == len(out) or y != out[n]:
+                if y in self.stop_ids and n == len(out):
+                    return "all", []
+                if y in self.stop_ids or n == len(out):
+                    break
+                return [*out[:n], y], pred
+        else:
+            if self._done(out):
+                return "all", []
+        for a in anchors:
+            a[2] = False
+        return [], []
+
+    def _decode(self, block: list[int], guess: list[int], cache, max_new: int, anchors: list, stop=(), known=(), pred=()) -> list[int]:
         """The model's most likely text after `block`, the rest of the prompt. Every pass also
         checks the next part of the guess (draft.py); what the model doesn't agree with is
         rolled back, so the result is the same as writing one token at a time. A token in
-        `stop` opens a note, which gets NOTE more tokens to end; some run on for seconds."""
+        `stop` opens a note, which gets NOTE more tokens to end; some run on for seconds.
+        The text is `known` to begin with those tokens; `pred` is from _again."""
         for c in cache:
             if isinstance(c, ArraysCache):
                 c._tf_record = True  # let the conv patch keep inputs for _rewind
+        out = list(known)
+        for n, y in enumerate(out):
+            if y in stop:
+                max_new, stop = min(max_new, n + 1 + NOTE), ()
+        if self._done(out):
+            return out
+        block = block + out
         chunks = (len(block) - 1) // STEP * STEP  # a very long line: the start of it on its own
         if chunks:
             self._prefill(block[:chunks], cache)
             block = block[chunks:]
         ahead = draft.Draft(guess, self.close_seq, lambda token: self.tok.decode([token]))
-        out: list[int] = []
+        if out:
+            ahead.checked(len(pred) - 1, len(out) - 1, pred)
         self.passes = []
         while True:
             sent = ahead.next(len(block), max_new - len(out) - 1) if self.speculative else []
@@ -532,14 +590,17 @@ class Engine:
                     pred[n] = self._reinsert(out, pred[n], anchors)
                 y = pred[n]
                 if y in self.stop_ids or len(out) >= max_new:
+                    self._rows[-1] = self._rows[-1][: n + 1]
                     return out
                 out.append(y)
                 if self._done(out):
+                    self._rows[-1] = self._rows[-1][: n + 1]
                     return out
                 if y in stop:
                     max_new, stop = min(max_new, len(out) + NOTE), ()
                 if n == len(sent) or sent[n] != y:
                     break
+            self._rows[-1] = self._rows[-1][: n + 1]
             self._rewind(cache, len(block) + len(sent), len(block) + n)
             ahead.checked(len(sent), n, pred)
             block = [y]

@@ -143,6 +143,17 @@ class Mask(unittest.TestCase):
         self.assertEqual(masked, "price a3@a.com and https://a4.com, see #a5 or `a6`")
         self.assertEqual(keep.lost(masked, masked.replace("https://a4.com", "it")), 1)
 
+    def test_other_alphabets(self):
+        for text, kept in [("helo 你好 how are yuo", ["你好"]), ("他 said hi to yuo", ["他"]), ("hello你好", ["你好"]), ("me encanta שלום לכם jaja", ["שלום לכם"]),
+                           ("привет means helo", ["привет"]), ("the α is smal", ["α"]), ("田中さん is hapy", ["田中さん"])]:
+            masked, back = keep.mask(text)
+            self.assertEqual(list(back.values()), kept)
+            self.assertEqual(keep.unmask(masked, back), text)
+        for text in ["mаke it so", "5µm wide", "são paulo", "façade"]:  # the first "а" is a Russian one
+            self.assertEqual(keep.mask(text), (text, {}))
+        self.assertEqual(keep.without_tokens("see x.com/a 你好 there"), "see   你好 there")
+        self.assertEqual(others.name("привет, как дела"), "another alphabet")
+
     def test_leaves_prose_alone(self):
         for text in ["no puedo.es que estoy malo", "ok.me too", "and/or w/ 24/7 on 12/04/2026", "we r #1 lol @ 5pm",
                      "hello.How are you", "e.g. this", "my iPhone and GitHub", "3.5 million", "WHAT are u doing"]:
@@ -168,6 +179,17 @@ class Lines(unittest.TestCase):
                            ("— Hola", "— "), ("2026. it was", ""), ("-5 degrees", ""), ("hey - you", "")]:
             self.assertEqual(keep.split_marker(line)[0], want, line)
 
+    def test_breaks(self):
+        self.assertEqual(keep.BREAKS.split("a\x0bb\x0cc\x85d\r\ne")[::2], list("abcde"))
+
+    def test_a_long_paragraph_is_cut_between_sentences(self):
+        text = " ".join(f"This is sentence number {i}, isn't it?  And so on." for i in range(60))
+        parts = keep.portions(text, 1000)
+        self.assertEqual("".join(a + b for a, b in parts), text)
+        self.assertTrue(all(a[-1] in ".?" and 300 < len(a) <= 1000 for a, _ in parts))
+        for text in ["short. text.", "no end " * 300]:
+            self.assertEqual(keep.portions(text, 1000), [(text, "")])
+
     def test_list_items_gain_no_period(self):
         self.assertEqual(keep.tidy_item("Milk.", "mlik"), "Milk")
         self.assertEqual(keep.tidy_item("Milk.", "mlik."), "Milk.")
@@ -189,6 +211,9 @@ class Emoji(unittest.TestCase):
             ("\u23f0 wake up \u203c\ufe0f go \u2b06\ufe0f up", "Wake up. Go up.", "\u23f0 Wake up. \u203c\ufe0f Go \u2b06\ufe0f up."),
             ("come on england " + self.ENGLAND, "Come on England.", "Come on England. " + self.ENGLAND),
             ("name:  x   y 😀", "Name:  x   y", "Name:  x   y 😀"),  # the writer's own spacing stays
+            ("thats 🆒 send me an 🆗", "That's 👋, send me an 👋.", "That's 🆒, send me an 🆗."),  # taken for others
+            ("vote 👎🏿 not 👍🏿", "Vote 👎, not 👍.", "Vote 👎🏿, not 👍🏿."), ("we \U0001f3f3\ufe0f\u200d\U0001f308 are", "We 🌈 are.", "We \U0001f3f3\ufe0f\u200d\U0001f308 are."),
+            ("blood type \U0001f170\ufe0f is common", "Blood type is common.", "Blood type \U0001f170\ufe0f is common."), ("go back \u21a9\ufe0f", "Go back.", "Go back. \u21a9\ufe0f"),
         ]:
             self.assertEqual(keep.restore_emoji(out, src), want)
 
@@ -234,9 +259,12 @@ class Languages(unittest.TestCase):
             self.assertIsNone(others.name(text), text)
 
     def test_two_or_three_words_of_another_language(self):
-        for text, name in [("tinc fam", "Catalan"), ("vull divertir-me", "Catalan"), ("quero desaparecer", "Portuguese"), ("non offenderti", "Italian")]:
+        for text, name in [("tinc fam", "Catalan"), ("vull divertir-me", "Catalan"), ("quero desaparecer", "Portuguese"), ("non offenderti", "Italian"),
+                           ("Són increïbles.", "Catalan"), ("L'aigua és vida.", "Catalan"), ("què fas", "Catalan"), ("Vocês são curiosas.", "Portuguese"), ("Marie é francesa.", "Portuguese"),
+                           ("È un cardiologo.", "Italian"), ("Negò la voce.", "Italian"), ("Schließ die Tür!", "German")]:
             self.assertEqual(others.name(text), name, text)
-        for text in ["im so tierd", "qué día es", "mas tarde", "me tiene harta", "i lvoe you", "ça va aller", "on y va", "no te preocupes", "sounds good"]:
+        for text in ["im so tierd", "qué día es", "mas tarde", "me tiene harta", "i lvoe you", "ça va aller", "on y va", "no te preocupes", "sounds good",
+                     "està lloviendo", "què te pasa", "trés bien", "à toi aussi", "él no viene", "tu et moi", "déjà vu", "a tí también", "où es tu"]:
             self.assertIsNone(others.name(text), text)
 
     def test_parts_of_a_mixed_message(self):
@@ -268,7 +296,8 @@ class Languages(unittest.TestCase):
     def test_a_name_or_one_word_is_no_other_language(self):
         for text in ["hi david", "salut joan", "hola marc", "non", "ah non", "onde andas", "cachai o no po", "merci bien", "do me a favor", "no les critiques", "a que hora cenas", "espero que ganes", "es hora de que te cases"]:
             self.assertIsNone(others.name(text), text)
-        for text, name in [("obrigado", "Portuguese"), ("bon dia", "Catalan"), ("danke schön", "German")]:
+        self.assertEqual(others.parts("we goed home early", "English"), [("we goed home early", "English")])
+        for text, name in [("heel goed", "Dutch"), ("obrigado", "Portuguese"), ("bon dia", "Catalan"), ("danke schön", "German")]:
             self.assertEqual(others.name(text), name, text)
 
     def test_borrowed_words(self):
@@ -448,11 +477,30 @@ class Drift(unittest.TestCase):
         ]:
             self.assertEqual(accents.settle(src, lang), want or src)
 
+    def test_a_skipped_sentence(self):
+        text = "je suis la. je n'ai aucune idée de ce que je dois dire. je sais que tu viens."
+        self.assertTrue(prompts.skipped(text, "Je suis là. Je sais que tu viens."))
+        self.assertFalse(prompts.skipped(text, "Je suis là. Je n'ai aucune idée de quoi dire. Je sais que tu viens."))
+        parts = keep.portions(text, len(text) // 2)
+        self.assertGreater(len(parts), 1)
+        self.assertEqual("".join(p + gap for p, gap in parts), text)
+
+    def test_smileys(self):
+        for text, swapped in [("ok <3", "ok 😢"), ("te extraño :'(", "te extraño 😢"), ("xD que risa <3 <3", "😢 que risa 🥲 🥲"), ("im sad :( xD", None), ("thanks (: ok :3", "thanks 😢 ok 🥲"),
+                              ("at :30 or 1:3", None), ("if x<3 or 5 <30", None), ("it's 5:'30", None), ("😢 <3", "😢 🥲")]:
+            got, faces = keep.faces(text)
+            self.assertEqual(got, swapped or text)
+            self.assertEqual(keep.put_faces(got, faces), text)
+
+    @unittest.skipUnless(importlib.util.find_spec("lingua"), "needs the engine's packages")
     def test_digits_as_words(self):
         for src, out, lost in [("i need 2 pay", "I need to pay", []), ("ur gr8", "ur great", []), ("see u 2nite", "see u tonight", []),
                                ("meet at 4 for dinner", "meet for dinner", ["4"]), ("wait 10min", "wait", ["10"])]:
             self.assertEqual(prompts.lost_numbers(src, out), lost, src)
-        self.assertEqual(prompts.dropped_words("you goes first", "You go first."), [])
+        for src, out in [("you goes first", "You go first."), ("she didnt told me", "She didn't tell me."), ("i have went there before", "I have been there before."), ("two foot", "Two feet."),
+                         ("she is more tall than me", "She is taller than me."), ("this one is more big", "This one is bigger."), ("we winned", "We won."), ("i want more better one", "I want a better one.")]:
+            self.assertEqual(prompts.dropped_words(src, out), [], src)
+        self.assertEqual(prompts.dropped_words("she wants more tall ones", "She wants tall ones."), ["more"])
 
     @unittest.skipUnless(importlib.util.find_spec("lingua"), "needs the engine's packages")
     def test_a_dropped_word_beside_one_like_it(self):
@@ -470,7 +518,19 @@ class Drift(unittest.TestCase):
             ("en", "my back hurts form sitting", "My back hurts from sitting.", False), ("en", "running late traffic is awful", "Running late in traffic is awful.", True), ("en", "i am waiting you", "I am waiting for you.", False), ("en", "i need 2 pay u", "I need to pay you.", False),
             ("es", "tengo dentista", "Tengo el dentista.", True), ("es", "la subo ahora", "Subo ahora.", True), ("es", "la problema es grave", "El problema es grave.", False), ("es", "el gente vienen", "La gente viene.", False),
             ("es", "me cobraron de mas", "Me cobraron más.", True), ("fr", "je sors du boulot", "Je sors le boulot.", True), ("fr", "si j'aurais su", "Si j'avais su...", False), ("fr", "j'aime bien", "J'adore bien.", True), ("en", "i have none", "None.", True), ("en", "he bring me food last night", "He brought me food last night.", False), ("en", "i never said nothing", "I never said anything.", False),
-            ("en", "two person are waiting", "Two people are waiting.", False), ("en", "i dont have no money", "I don't have any money.", False), ("fr", "les filles est parties", "Les filles sont parties.", False), ("en", "we goed home early", "We went home early.", False),
+            ("en", "two person are waiting", "Two people are waiting.", False), ("en", "i dont have no money", "I don't have any money.", False), ("fr", "les filles est parties", "Les filles sont parties.", False),
+            ("fr", "il faut que tu es sage", "Il faut que tu sois sage.", False), ("fr", "il faut qu'il a son billet", "Il faut qu'il ait son billet.", False), ("fr", "ce est bon", "C'est bon.", False),
+            ("fr", "la ecole est fermee", "L'école est fermée.", False), ("fr", "qu' est ce que tu fais", "Qu'est-ce que tu fais ?", False), ("fr", "je aime le chocolat", "J'aime le chocolat.", False),
+            ("fr", "laeroportt est loin", "L'aéroport est loin.", False), ("fr", "ce est moi", "Je suis moi.", True), ("fr", "c'est cher est bon", "C'est cher et bon.", True),
+            ("en", "i have 20 years old", "I am 20 years old.", False), ("en", "i have sleepy", "I'm sleepy.", False), ("en", "you have right", "You're right.", False), ("en", "he wined and dined us", "He won and dined us.", True),
+            ("es", "voy trabajo", "Voy a trabajar.", False), ("es", "voy dormir", "Voy a dormir.", False), ("es", "tengo ir", "Tengo que ir.", False), ("es", "acabo llegar", "Acabo de llegar.", False),
+            ("es", "veo mi madre mañana", "Veo a mi madre mañana.", False), ("es", "llama tu hermano", "Llama a tu hermano.", True), ("es", "me la regalaron", "Me lo regalaron.", True), ("es", "ahora te bajo once", "Ahora te bajo en once.", True),
+            ("en", ":'( they miss home", "They missed home :'(", False), ("en", "' ok", "", True), ("en", "we goed home early", "We went home early.", False),
+            ("es", "voy playa", "Voy a la playa.", False), ("es", "voy cine", "Voy al cine.", False), ("es", "estoy casa", "Estoy en casa.", False), ("es", "agua esta fria", "El agua está fría.", False),
+            ("es", "antes comer", "Antes de comer.", False), ("es", "lejos mi casa", "Lejos de mi casa.", False), ("es", "a mi gusta", "A mí me gusta.", False), ("es", "tengo a ir", "Tengo que ir.", False), ("es", "el iva a venir", "El iva que venir.", True),
+            ("es", "ayudame cocinar", "Ayúdame a cocinar.", False), ("es", "te llama tu mama", "Te llama a tu mamá.", True), ("es", "nunca llevo traje", "Nunca llevo un traje.", True), ("es", "yo invito", "Yo te invito.", True), ("es", "ayer yo come mucho", "Ayer comí mucho.", False), ("es", "yo invito", "Invito.", True),
+            ("fr", "je leve a 7h", "Je me lève à 7h.", False), ("fr", "j'ai pas un chien", "J'ai pas de chien.", False), ("fr", "j'habite en paris", "J'habite à Paris.", False),
+            ("fr", "je veux un chien", "Je veux le chien.", True), ("fr", "c'est un chien", "C'est de chien.", True), ("en", "she make good food", "She makes good food.", False), ("en", "one children", "One child.", False),
             ("en", "how many money do you have", "How much money do you have?", False), ("fr", "elle a beaucoup des amis", "Elle a beaucoup d'amis.", False), ("fr", "on a pas dargent", "On a pas d'argent.", False), ("fr", "je me fiche de l'argent", "Je me fiche d'argent.", True), ("en", "i never seen this", "I have never seen this.", False), ("fr", "d'acc a demain", "D'accord demain.", True), ("fr", "j'crois pas", "Je crois pas.", True), ("fr", "bonne nuit mon coeur", "Bonne nuit à mon cœur.", True),
             ("fr", "demain pour laeroportt", "Demain pour l'aéroport ?", False), ("fr", "c'est celui-la que je prefere", "C'est celle que je préfère.", True), ("fr", "c'est celui la", "C'est celui-là.", False),
         ]:
@@ -482,6 +542,12 @@ class Drift(unittest.TestCase):
             self.assertEqual(typed.as_typed(src, out, lang, 2, 1), out)
         self.assertEqual(typed.as_typed("pan de muerto and flores", "Pan de muerto y flores.", "Spanish", 2, 0), "Pan de muerto and flores.")
 
+    def test_what_nobody_would_write(self):
+        for text in ["it was a so nice day", "i want more better one", "that are my books", "she is more tall than me", "it is the most bad", "i very like it", "i have thirsty"]:
+            self.assertTrue(typed.mistaken(text, "en"), text)
+        for text in ["a so called friend", "i want more", "the ones that are here", "most old people", "i have right here", "i have cold hands", "this is ok", "is it that bad"]:
+            self.assertFalse(typed.mistaken(text, "en"), text)
+
     def test_names_in_small_letters(self):
         for lang in ("English", "Spanish", "French"):
             for name in ("temu", "shein", "eoin", "priya"):
@@ -490,7 +556,10 @@ class Drift(unittest.TestCase):
     def test_capitals(self):
         self.assertEqual(keep.unshout("USA VS IRAN AT `a1`"), "USA vs iran at `a1`")
         for lang, src, want in [("French", "ON A PAS EU LE TEMPS", "on a pas eu le temps"), ("English", "LEAVING THE EU", "leaving the EU"), ("Spanish", "TODO LLEVA IVA", "todo lleva IVA"),
-                                ("Spanish", "SALGO PARA USA", "salgo para USA"), ("English", "THIS ATM IS OUT", "this ATM is out")]:
+                                ("Spanish", "SALGO PARA USA", "salgo para USA"),
+                                ("Spanish", "EL USA MI COCHE", "el usa mi coche"), ("French", "IL USA MES NERFS", "il usa mes nerfs"),
+                                ("Spanish", "EN USA LA GENTE COME", "en USA la gente come"), ("Spanish", "SALGO PARA USA EL LUNES", "salgo para USA el lunes"), ("French", "UE OU USA TU PREFERES QUOI", "ue ou USA tu preferes quoi"),
+                                ("Spanish", "LA ROPA LA USA MI PRIMA", "la ropa la usa mi prima"), ("French", "LES USA ET LE CANADA", "les USA et le canada"), ("English", "THIS ATM IS OUT", "this ATM is out")]:
             self.assertEqual(keep.unshout(src, lang), want)
         self.assertTrue(keep.shouted("CALL ME WHEN YOU GET HOME"))
         self.assertFalse(keep.shouted("SELECT NAME FROM USERS WHERE ID = 5"))
@@ -750,6 +819,8 @@ class Drift(unittest.TestCase):
             ("tomate la pastilla", "Tomé la pastilla", "Tomate la pastilla"),
             ("me dejas en la esquina porfa", "Dejas en la esquina por favor", "Me dejas en la esquina por favor"),
             ("hoy le dije a mi suegra", "Hoy dije a mi suegra", "Hoy le dije a mi suegra"),
+            ("he comido mucho", "Comí mucho", "He comido mucho"), ("he perdido las llaves", "Me perdí las llaves", "He perdido las llaves"), ("has llegado tarde", "Llegó tarde", "Has llegado tarde"),
+            ("me he perdido", "Me perdí", "Me he perdido"), ("ya he comido", "Ya he comido", None),
             ("me me gusta", "Me gusta", None), ("ya me voy a irme", "Ya voy a irme", None),
             ("me puedes ayudar", "Puedes ayudarme", None), ("da me eso", "Dame eso", None),
             ("los chavos de la oficina quiere ir", "Los chavos de la oficina quieren ir", None),

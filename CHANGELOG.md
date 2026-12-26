@@ -15,7 +15,9 @@ Messages in two languages, and other languages left alone
 - Catalan, Portuguese, Italian, German and other languages come back exactly
   as you typed them, and the menu says why. Before, they were often turned
   into bad English or Spanish. Two or three words are still sometimes too few
-  to tell, above all in Catalan.
+  to tell, above all in Catalan, though accents now help.
+- Words in another alphabet stay where you typed them: "他 said hi" could lose
+  its first word.
 
 More typos fixed, less of the rest touched
 
@@ -36,8 +38,11 @@ More typos fixed, less of the rest touched
   "even".
 - "oat milk" no longer turns into "out milk", nor "me tiene harta" into "me lo
   tiene harta".
+- "he comido mucho" and "has llegado tarde" keep their "he" and "has".
 - A number you typed no longer goes missing, and at Casual neither does a word
   that matters.
+- Emoji and smileys stay the ones you typed: "ok <3" could come back as "OK,
+  thank you!", and 🆗 as 👋.
 - Messages in capitals are corrected as well as others, and "USA" stays "USA".
   A line in capitals above others keeps its capitals.
 
@@ -65,6 +70,11 @@ Copying and pasting
   it or several.
 - If another app owns the shortcut, Settings says so, and Rinsewrite takes it
   as soon as it's free.
+
+Long texts sooner
+
+- A long paragraph is corrected a few sentences at a time. One with a mistake
+  that Rinsewrite had to look at twice could take half a minute.
 
 Less memory
 

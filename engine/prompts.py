@@ -260,7 +260,7 @@ def forget() -> None:
     import others
     import verbs
 
-    for seen in (detect, _word_cands, minimal._slip, minimal._fine, minimal._guesses, minimal._apart, minimal._theirs, others._meant, others.is_borrowed, verbs.infinitives):
+    for seen in (detect, _word_cands, minimal._slip, minimal._fine, minimal._guesses, minimal._apart, minimal._theirs, others._meant, others._fits, others._elsewhere, others.is_borrowed, verbs.infinitives):
         getattr(seen, "cache_clear", int)()
 
 
@@ -486,6 +486,8 @@ _STOP = _EXPANSIONS.union(*[v for v in (
 
 
 def _norm(w: str) -> str:
+    if w.isascii():
+        return w.lower()
     return "".join(c for c in unicodedata.normalize("NFD", w.lower()) if unicodedata.category(c) != "Mn")
 
 
@@ -606,6 +608,31 @@ def content_words(text: str) -> list[str]:
             if len(n := _norm(w)) >= 4 and n not in _STOP and n not in _SLANG and not n.isdigit()]
 
 
+# Forms of one word that don't look it, and "nothing" where "anything" is right: "didn't told" ->
+# "didn't tell" drops nothing.
+IRREGULAR_EN = [frozenset(forms.split()) for forms in (
+    """go goes went gone been|come came|see saw seen|get got gotten|take took taken|give gave given|eat ate eaten|buy bought|bring brought|think thought|catch caught|teach taught|tell told|say said
+    find found|leave left|feel felt|keep kept|sleep slept|meet met|make made|know knew known|write wrote written|drive drove driven|ride rode ridden|break broke broken|speak spoke spoken
+    wake woke woken|choose chose chosen|run ran|drink drank drunk|sing sang sung|ring rang rung|swim swam swum|begin began begun|sit sat|stand stood|understand understood|win won|lose lost
+    sell sold|send sent|spend spent|lend lent|pay paid|hear heard|hold held|fall fell fallen|fly flew flown|throw threw thrown|grow grew grown|draw drew drawn|wear wore worn|steal stole stolen
+    fight fought|feed fed|lead led|build built|bite bit bitten|hide hid hidden|shoot shot|stick stuck|dig dug
+    person people persons peoples|child children childs childrens|man men mans|woman women womans|foot feet foots|tooth teeth tooths|mouse mice|wife wives|knife knives|life lives
+    nothing anything|nobody anybody|noone anyone|nowhere anywhere|much many"""
+    .replace("\n", "|").split("|"))]
+
+
+def regular(w: str) -> set[str]:
+    """w and, for "goed" or "runned", the verb it was made from. "Wined" is a word of its own, from "wine"."""
+    if not w.endswith("ed") or _freqs("en").get(w, 0.0) >= 3.5:
+        return {w}
+    return {w, w[:-1]} if _freqs("en").get(w[:-1], 0.0) >= 3 else {w, w[:-2], *([w[:-3]] if w[-4:-3] == w[-3:-2] else [])}
+
+
+def irregular(a: str, b: str) -> bool:
+    """Forms of one irregular word, or made regular by mistake: "goed", "went"."""
+    return any(f & regular(a) and f & regular(b) for f in IRREGULAR_EN)
+
+
 def dropped_words(src: str, out: str) -> list[str]:
     """Content words of src with nothing resembling them in out (the model skipped a word)."""
     typed, ow = ([_norm(w) for w in re.findall(r"[\wÀ-ÿ']+", t)] for t in (src, out))
@@ -616,7 +643,18 @@ def dropped_words(src: str, out: str) -> list[str]:
     if not lost:
         return lost
     code = _CODES.get(detect(src)[0] or "", "en")  # "leav" may have been meant as "left"
+    if code == "en":
+        lost = [w for w in lost if not any(irregular(_norm(w), o) for o in ow)
+                and not (w.lower() == "more" and (any(re.fullmatch(rf"{re.escape(t[:-1])}\w?\w?er", o) for t in typed if len(t) > 2 for o in free)  # "more tall" -> "taller"
+                                                  or re.search(r"\bmore (?:better|worse|\w{3,}er)\b", src, re.I)))]
     return [w for w in lost if w.lower() in _freqs(code) or not any(_norm(c) in ow for c in _word_cands(w.lower(), code))]
+
+
+def skipped(src: str, out: str) -> bool:
+    """Whether out is without four words in a row or more: the model may pass over a sentence that begins like
+    the next one. In a paragraph the words alone don't show it, others are like them."""
+    a, b = (re.findall(r"\w+", _norm(t).replace("'", "")) for t in (src, out))
+    return len(a) - len(b) > 2 and any(i2 - i - (j2 - j) >= 4 for _, i, i2, j, j2 in SequenceMatcher(None, a, b, autojunk=False).get_opcodes())
 
 
 def novel_numbers(src: str, out: str) -> list[str]:

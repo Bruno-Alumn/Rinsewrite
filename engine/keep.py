@@ -11,6 +11,12 @@ from __future__ import annotations
 import itertools
 import re
 
+# Words in another alphabet, which the model leaves out or translates: "他 said hi". Those that are
+# written without spaces may stand next to ours.
+_CLOSE = "\u0e00-\u0eff\u1100-\u11ff\u3041-\u30ff\u3400-\u9fff\uac00-\ud7af"
+_APART = "\u0370-\u052f\u0590-\u0dff\u10a0-\u10ff"
+_SCRIPT = rf"(?:[{_CLOSE}]|(?<![^\W_])[{_APART}](?=[{_APART}]*(?![^\W_{_APART}])))(?:[{_CLOSE}{_APART}]|\s+(?=[{_CLOSE}{_APART}]))*"
+
 _TOKEN = re.compile(
     r"""
       (?P<code>`[^`\n]+`)
@@ -24,8 +30,9 @@ _TOKEN = re.compile(
     | (?P<long>[^\W\d_]{41,})
     | (?P<version>\bv\d+(?:\.\d+)+\b)
     | (?P<login>\b[A-Za-z]{3,}\d{3,}\b)
+    | (?P<script>SCRIPT)
     | (?P<name>\b[a-z]{2,}[a-z0-9]*(?:[A-Z][a-z0-9]{2,})+\b(?:\(\))? | \b[A-Za-z]\w*_\w+\b(?:\(\))? | \b[A-Za-z]\w+\(\))
-    """,
+    """.replace("SCRIPT", _SCRIPT.replace("#", r"\#")),
     re.X,
 )
 _TRAILING = ".,;:!?'\"”’»"
@@ -109,8 +116,16 @@ _SQL = re.compile(r"\s*(?:SELECT\b.+\bFROM|INSERT INTO|DELETE FROM|UPDATE \S+ SE
 _ACRONYM = re.compile(r"\b(?:USA|UK|EU|FBI|CIA|NASA|NATO|NBA|NFL|NHL|MLB|UFC|FIFA|UEFA|CEO|CFO|CTO|VIP|FAQ|PDF|USB|GPS|ATM|API|SQL|HTML|CSS|URL|TV|DJ|DNI|IVA|EEUU|ONU|SNCF|TVA|RER|PDG)\b")
 
 
+# "EL USA MI COCHE", "IL USA MES NERFS", not "EN USA LA GENTE" or "LES USA ET LE CANADA".
+_USES = {lang: re.compile("".join(rf"(?<!\b{w} )" for w in before.split()) + rf"\bUSA(?= (?:{after})\b)") for lang, before, after in [
+    ("Spanish", "EN DE A PARA POR LOS DESDE HASTA", "MIS?|TUS?|SUS?|EL|L[AO]S?|UN[AO]?S?|ES[EA]|EST[EA]"),
+    ("French", "LES AUX DES OU ET", "MON|MA|MES|TON|TA|TES|SON|SA|SES|LE|LA|LES|UNE?|DES|CE|CETT?E?")]}
+
+
 def unshout(masked: str, lang: str | None = None) -> str:
     """masked in small letters, but for "USA" and the like: "usa" comes back as "use"."""
+    if lang in _USES:
+        masked = _USES[lang].sub("usa", masked)
     return re.sub(rf"({_ACRONYM.pattern})|\w+", lambda m: m[0] if m[1] and not (m[0] == "EU" and lang == "French") else m[0].lower(), masked)  # "J'AI PAS EU LE TEMPS"
 
 
@@ -120,14 +135,15 @@ def shout(text: str) -> str:
 
 
 def without_tokens(text: str) -> str:
-    """The prose alone, for language detection: a link's words say nothing about the language."""
+    """The prose alone, for language detection: a link's words say nothing about the language, another alphabet does."""
     masked, kept = mask(text)
+    masked = STAND_IN.sub(lambda m: kept[m[0]] if re.match(_SCRIPT, kept.get(m[0], "")) else m[0], masked)
     return STAND_IN.sub(" ", masked) if kept else text
 
 
 # -- lines --------------------------------------------------------------------------------
 
-BREAKS = re.compile(r"(\r\n|[\n\r\u2028\u2029\t])")
+BREAKS = re.compile(r"(\r\n|[\n\r\x0b\x0c\x85\u2028\u2029\t])")
 _MARKER = re.compile(r"\s*(?:(?:[-*•·◦▪‣–—+]|\d{1,3}[.)]|[a-zA-Z]\))\s+(?:\[[ xX]?\]\s+)?|\[[ xX]?\]\s+|#{1,6}\s+)")
 _ENDS = ".!?…:;"
 
@@ -136,6 +152,23 @@ def split_marker(line: str) -> tuple[str, str]:
     """("  - ", "buy milk"): the indent and list marker, which the model tends to drop."""
     m = _MARKER.match(line)
     return (line[: m.end()], line[m.end() :]) if m else ("", line)
+
+
+def portions(text: str, most: int) -> list[tuple[str, str]]:
+    """A long paragraph cut between sentences, each part with the space after it. One slip in it would
+    have all of it read again, up to five times."""
+    if len(text) <= most:
+        return [(text, "")]
+    out, start, last = [], 0, None
+    for m in re.finditer(r"(?<=[.!?…])[\"'”’»)]*(\s+)(?=\S)", text):
+        if last and m.start(1) - start > most * 0.6:
+            out.append((text[start : last.start(1)], last[1]))
+            start = last.end()
+        last = m
+    if last and len(text) - start > most * 0.6 and last.end() > start:
+        out.append((text[start : last.start(1)], last[1]))
+        start = last.end()
+    return [*out, (text[start:], "")]
 
 
 def tidy_item(out: str, src: str) -> str:
@@ -156,7 +189,7 @@ def has_words(text: str) -> bool:
 
 _EMOJI = re.compile(
     "(?:[\U0001F1E6-\U0001F1FF]{2}|[0-9#*]\uFE0F?\u20E3"  # flags, and digits in a key cap
-    "|[\U0001F300-\U0001FAFF\u2600-\u27BF\u231A\u231B\u23E9-\u23FA\u2B05-\u2B07\u2B50\u2B55\u203C\u2049\u2764]"
+    "|[\U0001F000-\U0001F1E5\U0001F200-\U0001FAFF\u2600-\u27BF\u231A\u231B\u23E9-\u23FA\u2B05-\u2B07\u2B1B\u2B1C\u2B50\u2B55\u203C\u2049\u2194-\u21AA\u2934\u2935\u24C2\u3030\u303D\u3297\u3299]"
     "[\uFE0F\U0001F3FB-\U0001F3FF\U000E0020-\U000E007F]*"  # skin tones, and the letters in England's flag
     "(?:\u200D[\U0001F300-\U0001FAFF\u2600-\u27BF][\uFE0F\U0001F3FB-\U0001F3FF]*)*)"
 )
@@ -166,11 +199,14 @@ _WORD = re.compile(rf"{STAND_IN.pattern}|[^\W_]+(?:'[^\W_]+)?")
 
 
 def restore_emoji(out: str, src: str) -> str:
-    """Puts back emoji the model dropped: at the start or end if that's where they were,
-    otherwise after the same sentence or word as before."""
-    runs = list(_EMOJI_RUN.finditer(src))
-    if not runs or len(_EMOJI.findall(out)) >= len(_EMOJI.findall(src)):
+    """Puts back emoji the model dropped or took for others ("send me an 🆗" -> "an 👋"): at the start or
+    end if that's where they were, otherwise after the same sentence or word as before."""
+    runs, typed, now = list(_EMOJI_RUN.finditer(src)), _EMOJI.findall(src), _EMOJI.findall(out)
+    if not runs or sorted(typed) == sorted(now):
         return out
+    if len(typed) == len(now):
+        left = iter(typed)
+        return _EMOJI.sub(lambda m: next(left), out)
     out = re.sub(rf"(?<!\s)\s*{_EMOJI_RUN.pattern}(?=[.,!?])", "", out)
     out = re.sub(rf"(?<! ) *{_EMOJI_RUN.pattern} *", " ", out).strip()  # place them all again, in order
     end = len(out)
@@ -185,6 +221,27 @@ def restore_emoji(out: str, src: str) -> str:
         head, tail = out[:at].rstrip(), out[at:].lstrip()
         out = " ".join(p for p in (head, m.group(0), tail) if p)
         end = min(len(head), end)
+    return out
+
+
+# The smileys that the model breaks: "ok <3" -> "OK, 3.", ":'(" -> ":(". It leaves emoji whole.
+_FACE = re.compile(r"(?<!\w)(?:[:=;]['’]-?[()D/|]+|(?:</?3+)+(?!\w)|:3(?![\w:])|\(:(?![\w:])|^[xX]D+(?!\w))")
+_FACES = "😢🥲💔😂😆😅"
+
+
+def faces(text: str) -> tuple[str, dict[str, str]]:
+    """(text with emoji for its smileys, {emoji: smiley})."""
+    typed = list(dict.fromkeys(m[0] for m in _FACE.finditer(text)))
+    free = [e for e in _FACES if e not in text]
+    if not typed or len(typed) > len(free):
+        return text, {}
+    swap = dict(zip(typed, free))
+    return _FACE.sub(lambda m: swap[m[0]], text), {e: face for face, e in swap.items()}
+
+
+def put_faces(out: str, swapped: dict[str, str]) -> str:
+    for e, face in swapped.items():
+        out = out.replace(e, face)
     return out
 
 

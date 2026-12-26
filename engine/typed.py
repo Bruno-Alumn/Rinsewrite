@@ -30,17 +30,6 @@ _IRREGULAR_FR = [re.compile(rf"(?:{forms})$") for forms in (
     r"s(?:ai|av|ach|au|u)\w*", r"v(?:ien|en|in)\w*", r"v(?:oi|oy|u|er)\w*", r"pr(?:en|i)\w*", r"di\w*", r"m(?:et|i)\w*", r"t(?:ien|en)\w*",
 )]
 
-# Forms of one word that don't look it, and "nothing" where "anything" is right.
-_IRREGULAR_EN = [frozenset(forms.split()) for forms in (
-    """go goes went gone|come came|see saw seen|get got gotten|take took taken|give gave given|eat ate eaten|buy bought|bring brought|think thought|catch caught|teach taught|tell told|say said
-    find found|leave left|feel felt|keep kept|sleep slept|meet met|make made|know knew known|write wrote written|drive drove driven|ride rode ridden|break broke broken|speak spoke spoken
-    wake woke woken|choose chose chosen|run ran|drink drank drunk|sing sang sung|ring rang rung|swim swam swum|begin began begun|sit sat|stand stood|understand understood|win won|lose lost
-    sell sold|send sent|spend spent|lend lent|pay paid|hear heard|hold held|fall fell fallen|fly flew flown|throw threw thrown|grow grew grown|draw drew drawn|wear wore worn|steal stole stolen
-    fight fought|feed fed|lead led|build built|bite bit bitten|hide hid hidden|shoot shot|stick stuck|dig dug
-    person people persons peoples|child children childs childrens|man men mans|woman women womans|foot feet foots|tooth teeth tooths|mouse mice|wife wives|knife knives|life lives
-    nothing anything|nobody anybody|noone anyone|nowhere anywhere|much many"""
-    .replace("\n", "|").split("|"))]
-
 
 def _exists(w: str, code: str) -> bool:
     """w is a word just as it's written, accents included."""
@@ -154,11 +143,6 @@ def _gender(before: list[str], x: str, y: str, code: str) -> bool:
 _SMALL = re.compile(r"(?:cion|ito|ita|illo|illa|cito|cita|on|ette|iere|illon)$")
 
 
-def _regular(w: str) -> set[str]:
-    """w and, for "goed" or "runned", the verb it was made from."""
-    return {w, w[:-1], w[:-2], w[:-3]} if w.endswith("ed") else {w}
-
-
 def _related(a: str, b: str, code: str) -> bool:
     """Forms of one word ("llegar", "llegan"), or so alike that b may be what was meant."""
     small = _SMALL.search(re.sub("e?s$", "", a) if a.endswith("ciones") else a.rstrip("s"))
@@ -168,7 +152,7 @@ def _related(a: str, b: str, code: str) -> bool:
         return False
     if code == "es" and verbs.infinitives(a) & verbs.infinitives(b):
         return True
-    if code == "fr" and any(f.match(a) and f.match(b) for f in _IRREGULAR_FR) or code == "en" and any(f & _regular(a) and f & _regular(b) for f in _IRREGULAR_EN):
+    if code == "fr" and any(f.match(a) and f.match(b) for f in _IRREGULAR_FR) or code == "en" and prompts.irregular(a, b):
         return True
     same = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
     if same >= 3 and same >= 0.5 * max(len(a), len(b)):  # "travail", "travaille"
@@ -193,9 +177,10 @@ _SAYS = {code: {w: says.split() for w, says in (pair.split("=") for pair in pair
 # Small words that grammar adds, drops and swaps: "he no like" -> "he doesn't like", "did a mistake" -> "made".
 _GRAMMAR = {code: frozenset(words.split()) for code, words in {
     "en": """a an the is are am was were be been being to do does did done have has had make made no not dont doesnt didnt isnt arent wasnt werent
-        of in on at for from about with that it its would will any""",
+        of in on at for from about with that it its would will any makes""",
     "es": "a al de del en el",
-    "fr": "a au aux de du des le la les est es suis sommes etes sont ai as ont avons avez",
+    "fr": """a au aux de du des le la les est es suis sommes etes sont ai as ont avons avez
+        sois soit soyons soyez soient aie aies ait ayons ayez aient""",
 }.items()}
 _MISSING = frozenset("a an the is are am was were to do does did have has not dont doesnt didnt for".split())  # those that people leave out in English
 _TWO = {"al": ["a", "el"], "del": ["de", "el"], "au": ["a", "le"], "aux": ["a", "les"], "du": ["de", "le"]}
@@ -205,8 +190,85 @@ _SAME_EN = {"im": "i", "hes": "he", "shes": "she", "youre": "you", "theyre": "th
 def _cut(x: str, y: str, code: str) -> bool:
     """y is what's left of the more common x: "cenas" -> "cen", not "buenos" -> "buen", nor "didn't stopped" -> "didn't stop"."""
     freq = prompts._bare_freqs(code)
+    if code == "es" and verbs.infinitives(x) & verbs.infinitives(y):  # "perdido" -> "perdí": see verbs.py
+        return False
     return (x.startswith(y) and (len(x) - len(y) > 1 or code == "es" and bool(verbs.infinitives(x)) and not verbs.infinitives(y)) and freq.get(y, 0.0) < freq.get(x, 0.0)
-            and not (code == "en" and re.fullmatch(f"{y[-1:]}?(?:ed|ing|es)", x[len(y) :])))
+            and not (code == "en" and (re.fullmatch(f"{y[-1:]}?(?:ed|ing|es)", x[len(y) :]) or prompts.irregular(x, y))))
+
+
+_ELIDED = {"l": "le", "d": "de", "j": "je", "c": "ce", "n": "ne", "m": "me", "t": "te", "s": "se", "qu": "que"}
+_SUBJECTS = set("je tu il elle on nous vous ils elles ce ca".split())
+_BE_OR_HAVE = re.compile(r"'(?:m|s|re|ve|d)\b|\b(?:am|is|are|was|were|be|have|has|had|got)\b", re.I)
+# What only other words put right: "a so nice day" -> "such a nice day", "i very like it" -> "I really like it".
+_NO_ENGLISH = re.compile(r"""\ba\ so\ (?!called\b|and\b)[a-z]+\ [a-z]+ | \bmore\ (?:better|worse|easier|harder|cheaper|faster|bigger|smaller|taller|older|younger|nicer|stronger)\b
+    | \bthe\ most\ (?:bad|big|small|tall|old|young|easy|cheap|fast|nice|happy|hot|cold)\b | \b(?:is|are|am|was|were)\ more\ (?:tall|big|small|old|young|cheap|fast|bad|good)\ (?:than|then)\b
+    | \bi\ wish\ (?:i|you|he|she|it|we|they)\ (?:can|am|is|are|have|has|will)\b | \bi\ very\ (?:like|love|want|miss|enjoy)\b | \bi\ have\ (?:hungry|thirsty|sleepy|scared|right|cold|hot)(?=\W*$|\ (?:and|but|so|now)\b) | ^(?:this|that)\ are\b | ^th[eo]se\ is\b""", re.X | re.I)
+
+
+def mistaken(src: str, code: str) -> bool:
+    """Whether nobody would write src, so that other words in its place are a correction."""
+    return code == "en" and bool(_NO_ENGLISH.search(src))
+
+
+def _apart(t: str, other: str) -> list[str]:
+    """The words of t, "l'ecole" as "le", "ecole" if other has "ecole" on its own, and as "lecole" if it doesn't.
+    "j'crois" is meant that way."""
+    words, theirs = (re.findall(r"[\w']+", x) for x in (t, other))
+    out: list[str] = []
+    for w in words:
+        first, _, rest = w.partition("'")
+        if first in _ELIDED and "'" in w and w not in theirs and (not rest or rest in theirs and rest[0] in "aeiouyh"):
+            out += [_ELIDED[first], rest]
+        else:
+            out += _TWO.get(w, [w.replace("'", "")])
+    return [w for w in out if w]
+
+
+_WHERE = {"a": {"ir", "venir", "llegar", "volver", "regresar", "subir", "bajar", "entrar"}, "en": {"estar", "vivir", "quedar", "trabajar", "entrar"}}
+_WHOSE = {"mi", "tu", "su", "mis", "tus", "sus"}
+
+
+def _linked(a: list[str], b: list[str]) -> list[str]:
+    """b without the small words that Spanish needs and a doesn't have: "voy dormir" -> "Voy a dormir", "veo mi
+    madre" -> "Veo a mi madre", "voy playa" -> "Voy a la playa", "agua esta fria" -> "El agua está fría"."""
+    left = list(b)
+    for op, i, i2, j, j2 in reversed(SequenceMatcher(None, a, b, autojunk=False).get_opcodes()):
+        if op == "insert":
+            before, new, after = b[j - 1] if j else "", b[j:j2], b[j2] if j2 < len(b) else ""
+            the = {"el", "la", "los", "las"}
+            if not j and len(new) == 1 and new[0] in the or before and new[0] in _WHERE and verbs.infinitives(before) & _WHERE[new[0]] and set(new[1:]) <= the and len(new) < 3 and after not in _WHOSE | the or (
+                    new == ["de"] and before in ("antes", "despues", "cerca", "lejos", "encima", "debajo", "delante", "detras")) or (
+                    j > 1 and b[j - 2] == "a" and (before, *new) in (("mi", "me"), ("ti", "te"), ("nosotros", "nos"))):
+                del left[j:j2]
+                continue
+        if op == "replace" and a[i] == "yo" and i2 - i == 2 and j2 - j == 1 and _related(a[i + 1], b[j], "es"):  # "yo come" -> "comí"
+            left.insert(j, "yo")
+        if op not in ("insert", "replace") or not i or b[j] not in ("a", "de", "que"):
+            continue
+        follows = b[j + 1] if j + 1 < len(b) else ""
+        verb = re.search(r"[aei]r(?:[mts]e|nos|l[aeo]s?)?$", follows) and (verbs.infinitives(b[j - 1]) or verbs._attached(b[j - 1]))
+        whom = b[j] == "a" and b[j - 1].endswith("o") and verbs.infinitives(b[j - 1]) and follows in _WHOSE
+        if op == "insert" and j2 - j == 1 and (verb or whom) or op == "replace" and i2 - i == 1 and j2 - j == 2 and verb and _related(a[i], follows, "es"):
+            del left[j]
+        elif op == "replace" and i2 - i == j2 - j == 1 and verb and a[i] in ("a", "de", "que") and (b[j] != "que" or "tener" in verb):  # "tengo a ir" -> "Tengo que ir"
+            left[j] = a[i]
+    return left
+
+
+_REFLEXIVE = {("je", "me"), ("tu", "te"), *((who, "se") for who in ("il", "elle", "on", "ils", "elles"))}
+
+
+def _linked_fr(a: list[str], b: list[str]) -> list[str]:
+    """The same for French: "je leve a 7h" -> "Je me lève à 7h", "j'ai pas un chien" -> "J'ai pas de chien",
+    "j'habite en paris" -> "J'habite à Paris"."""
+    left = list(b)
+    for op, i, i2, j, j2 in reversed(SequenceMatcher(None, a, b, autojunk=False).get_opcodes()):
+        if op == "insert" and j2 - j == 1 and j and (b[j - 1], b[j]) in _REFLEXIVE:
+            del left[j]
+        elif op == "replace" and i2 - i == j2 - j == 1 and (
+                b[j] == "de" and a[i] in ("un", "une", "des", "du") and {"pas", "plus", "jamais"} & set(a[max(0, i - 2) : i]) or (a[i], b[j]) == ("en", "a")):
+            left[j] = a[i]
+    return left
 
 
 def reworded(src: str, out: str, code: str) -> int:
@@ -214,15 +276,18 @@ def reworded(src: str, out: str, code: str) -> int:
     Grammar's small words count less: a second try without them is one without the correction. English may
     lose them and gain those that people leave out. Spanish and French may swap them ("pense de toi" ->
     "pense à toi"), not add or drop any: "tengo dentista" -> "Tengo el dentista"."""
-    a, b = ([(re.sub(r"'(?:m|s|re|ve|ll|d)$", "", w) if code == "en" else w).replace("'", "") for w in re.findall(r"[\w']+", prompts._norm(t.replace("’", "'")))] for t in (src, out))
+    src, out = (prompts._norm(t.replace("’", "'")) for t in (src, out))
+    small = _GRAMMAR[code]
     if code == "en":
-        a, b = ([_SAME_EN.get(w, w) for w in t] for t in (a, b))
+        a, b = ([_SAME_EN.get(w, w) for x in re.findall(r"[\w']+", t) if (w := re.sub(r"'(?:m|s|re|ve|ll|d)$", "", x).replace("'", ""))] for t in (src, out))
+        if "have" in a and not _BE_OR_HAVE.search(out):  # "i have none" -> "None"
+            small = small - {"have"}
+    elif code == "fr":
+        a, b = _apart(src, out), _apart(out, src)
+        b = _linked_fr(a, b)
     else:
-        a, b = ([x for w in t for x in _TWO.get(w, [w])] for t in (a, b))
-        if code == "fr" and {"de", "des"} & set(a):  # "beaucoup des amis" -> "beaucoup d'amis", not "de l'argent" -> "d'argent"
-            cut = {m.replace("'", ""): m[2:] for m in re.findall(r"\bd'\w+", prompts._norm(out.replace("’", "'")))}
-            b = [x for w in b for x in (["de", cut[w]] if cut.get(w) in a else [w])]
-    small = _GRAMMAR[code] - ({"have"} & set(a))  # "i have none" -> "None"
+        a, b = ([x for w in re.findall(r"\w+", t) for x in _TWO.get(w, [w])] for t in (src, out))
+        b = _linked(a, b)
     new = 0
     for op, i, i2, j, j2 in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
         if op == "insert" and code == "en":
@@ -234,11 +299,20 @@ def reworded(src: str, out: str, code: str) -> int:
     a, b = ([w for w in t if w not in small] for t in (a, b))
     if "".join(a) == "".join(b):
         return new
-    after = {m[0].replace("'", ""): m[2] for t in (src, out) for m in re.finditer(r"\b([a-z])'(\w+)", prompts._norm(t.replace("’", "'")))} if code == "fr" else {}
     if len(a) != len(b):
         return new + sum(max(i2 - i, j2 - j) for op, i, i2, j, j2 in SequenceMatcher(None, a, b, autojunk=False).get_opcodes() if op != "equal")
-    return new + sum(x != y and (_cut(x, y, code) or not _related(x, y, code) if max(len(x), len(y)) > 3 else code != "en" and not set(x) & set(y))
-                     for x, y in ((after[x], after[y]) if x in after and y in after and x[0] == y[0] else (x, y) for x, y in zip(a, b)))  # "j'aurais" -> "j'avais"
+    after = {m[0].replace("'", ""): m[2] for t in (src, out) for m in re.finditer(r"\b([a-z])'(\w+)", t)} if code == "fr" else {}
+    return new + sum(_other_word(after[x], after[y], code) if x in after and y in after and x[0] == y[0] else _other_word(x, y, code) for x, y in zip(a, b))  # "j'aurais" -> "j'avais"
+
+
+def _other_word(x: str, y: str, code: str) -> bool:
+    if x == y:
+        return False
+    if max(len(x), len(y)) > 3:
+        return _cut(x, y, code) or not _related(x, y, code)
+    if {x, y} == {"la", "lo"} or code == "fr" and {x, y} <= _SUBJECTS and x.rstrip("s") != y.rstrip("s"):  # "me la regalaron", "ce est moi" -> "Je suis moi"
+        return True
+    return code != "en" and not set(x) & set(y)
 
 
 def _same_place(a: str, b: str) -> bool:
@@ -315,7 +389,7 @@ def as_typed(src: str, out: str, lang: str | None, grammar: int, humanize: int, 
         return (len(x) >= 4 or len(x) == 3 and typed.lower() != x) and (_same_place(x, y) or not _related(x, y, code))
 
     at = others.borrowed(src, code) if grammar < 4 else set()
-    foreign = {n for n, m in enumerate(a) if m.start() in at}
+    foreign = {n for n, m in enumerate(a) if m.start() in at and not (code == "en" and any(f & prompts.regular(na[n]) for f in prompts.IRREGULAR_EN))}  # "goed" is Dutch too
     small = others.SMALL[code] - {"is", "my"} | {"a"}
     for op, i, i2, j, j2 in SequenceMatcher(None, na, nb, autojunk=False).get_opcodes():
         xs, ys = na[i:i2], nb[j:j2]
@@ -375,7 +449,7 @@ def as_typed(src: str, out: str, lang: str | None, grammar: int, humanize: int, 
                         ["m"], ["t"], ["il"], ["tu"], ["elle"]):  # "En part dans 2 semaines"; not "on rentrant", "je m'on fous"
                     put(i + n, i + n + 1, j + n, j + n + 1)
                     continue
-                if len(x) > 2 and x not in _STOPS | _GRAMMAR[code] - {"that"} and y in _STOPS and not _related(x, y, code) and _known(typed, code):  # "en la ofi" -> "en la de", not "are" -> "is"
+                if len(x) > 2 and x not in _STOPS | _GRAMMAR[code] - {"that"} and y in _STOPS and not _related(x, y, code) and _known(typed, code) and not mistaken(src, code):  # "en la ofi" -> "en la de", not "are" -> "is"
                     put(i + n, i + n + 1, j + n, j + n + 1)
                     continue
                 if _gender(nb[max(0, j + n - 3) : j + n], x, y, code):  # "estoy harta" -> "harto"

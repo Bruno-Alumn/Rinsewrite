@@ -247,7 +247,13 @@ def as_typed(src: str, out: str, lang: str | None, formal: bool = False) -> str:
                 if not even and re.search(r"(?:[aei]r|[ai]do|ndo)$", b):  # rephrased: "compre" -> "he comprado"
                     continue
                 if not _was_wrong(x, y, n, k, typed, ys, src, formal):
-                    back.append((words[k], typed[n]))
+                    have = typed[n - 1] if n and re.fullmatch(_PARTICIPLE, a) and prompts._norm(typed[n - 1]) in _HAD else ""
+                    if not have or k and prompts._norm(ys[k - 1]) in _HAD:
+                        back.append((words[k], typed[n]))
+                    elif even and n > i:  # "he perdido" -> "me perdí"
+                        back += [(words[k - 1], have), (words[k], typed[n])]
+                    else:  # "he comido" -> "comí"
+                        back.append((words[k], f"{have} {typed[n]}"))
                 j = k + 1 if not even else j
                 break
     for m, x in reversed(back):
@@ -257,6 +263,7 @@ def as_typed(src: str, out: str, lang: str | None, formal: bool = False) -> str:
 
 _CLITIC = r"(?:me|te|se|le|les|lo|la|los|las|nos)"
 _PARTICIPLE = r"(?:\w{2,}[ai]do|hecho|dicho|visto|puesto|escrito|abierto|roto|muerto|vuelto|sido|ido)"
+_HAD = set("he has ha hemos han habia habias habiamos habian".split())
 _HAVE = re.compile(rf"\b((?:ya|no|nunca|siempre|todav[ií]a|aun|a[uú]n|q|que|[eé]l|ella|yo|usted|{_CLITIC})) (a|e|as|an) (?={_PARTICIPLE}\b)", re.I)
 _SLIPPED = re.compile(r"\b(se (?:me|te|le|nos|les)) (\w{2,}o)\b", re.I)  # "se me olvido": it can only be the past
 _THEY_DID = re.compile(r"\b(nos|se|(?:me|te|les?)(?= (?:llego|encanto|costo|toco(?= \w+[aei]r\b)|falto(?= (?:el|la|un|una|uno|dos|\w+[aei]r)\b(?! respeto))|(?<=me )falto(?= (?:el|al) respeto)|gusto(?= (?:el|la|los|las|tus?|mis?|sus?|que|mucho (?:el|la|tu)))\b)\b)) (\w{2,}o)\b", re.I)  # "nos mando", "se alargo", "te llego": not "I"
