@@ -141,9 +141,8 @@ While Rinsewrite runs, some other apps with the same shortcut stop getting it.
 
 Rinsing doesn't work in Terminal, iTerm2 and other terminals, or in the one
 inside a code editor: they have no text field to replace, and pasting there
-can run a command. In the Finder and in code editors, select the text first.
-Obsidian and a few others copy the whole line when nothing is selected, so
-there Rinsewrite corrects that line.
+can run a command. In the Finder, in code editors and in Obsidian, select the
+text first.
 
 If the menu asks you to allow Rinsewrite under **Paste from Other Apps**,
 that is in System Settings › Privacy & Security. Rinsewrite needs it to read

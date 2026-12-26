@@ -236,6 +236,7 @@ class Languages(unittest.TestCase):
     def test_parts_of_a_mixed_message(self):
         for text, main, langs in [("que tal el weekend? we went to la playa", "Spanish", ["Spanish", "English", "Spanish"]), ("vale pues nos vemos at the station", "Spanish", ["Spanish", "English"]),
                                   ("i miss you ma belle on se voit bientot", "French", ["English", "French"]), ("moltes gracies por todo de verdad", "Spanish", [None, "Spanish"]),
+                                  ("tu mas pas repondu", "French", ["French"]), ("tu las vu hier", "French", ["French"]), ("samis dog started barking", "English", ["English"]),
                                   ("mandame el file cuando puedas", "Spanish", ["Spanish"]), ("Che, papá está furioso", "Spanish", ["Spanish"])]:
             pieces = others.parts(text, main)
             self.assertEqual("".join(piece for piece, _ in pieces), text)
@@ -257,7 +258,7 @@ class Languages(unittest.TestCase):
         self.assertTrue(pieces[-1].startswith("src"), pieces)
 
     def test_a_name_or_one_word_is_no_other_language(self):
-        for text in ["hi david", "salut joan", "hola marc", "non", "ah non", "onde andas", "cachai o no po", "merci bien"]:
+        for text in ["hi david", "salut joan", "hola marc", "non", "ah non", "onde andas", "cachai o no po", "merci bien", "do me a favor", "no les critiques"]:
             self.assertIsNone(others.name(text), text)
         for text, name in [("obrigado", "Portuguese"), ("bon dia", "Catalan"), ("danke schön", "German")]:
             self.assertEqual(others.name(text), name, text)
@@ -288,6 +289,8 @@ class Drift(unittest.TestCase):
         self.assertEqual(first, {"invoce": "invoice", "recipt": "receipt", "walet": "wallet", "libary": "library"})
         # French words joined by an apostrophe are looked up apart: "j'ai" is no typo of "jean"
         self.assertEqual(prompts.typo_hints("j'ai oublié de t'envoyer l'adresse, c'est bon", "French"), [])
+        self.assertEqual(prompts.typo_hints("tu me rapportes du pain", "French"), [])
+        self.assertEqual(accents.settle("Bonne courage !", "French"), "Bon courage !")
         self.assertEqual(prompts.typo_hints("j'ai un apel", "French")[0], ("apel", ["appel", "avec", "avez"]))
         # a missing accent first, and the accented spelling before the bare one
         fixes = dict(prompts.typo_hints("tu etais faché, prends la deuxiem", "French"))

@@ -121,7 +121,7 @@ def _no_answer(src: str, out: str) -> str:
         out = re.sub(r"\b(v(?:oy|as?|amos|an)) a tarde\b", r"\1 tarde", out, flags=re.I)
     if (m := _OPENING.match(out)) and not any(re.match(prompts._UNASKED.get(prompts._norm(m[1]), prompts._norm(m[1])[:2]), w) for w in re.findall(r"[^\W\d_]+(?:'[^\W\d_]+)?", prompts._norm(src))):
         out = out[m.end()].upper() + out[m.end() + 1 :]  # "Aujourd'hui, on mange quoi ce soir ?"
-    if not re.search(r"\beso\b", src, re.I):  # "luego me dices" -> "luego me dices eso"
+    if not re.search(r"\beso\b", src, re.I) and len(re.findall(r"\blo\b", src, re.I)) <= len(re.findall(r"\blo\b", out, re.I)):  # "luego me dices" -> "luego me dices eso"
         out = re.sub(r"(?<=\w) eso(?=\s*(?:$|[.,;!?]))", "", out)
     m = _YES.match(out)
     if not m or re.search(r"\b(?:oui|ouais|s[ií]|yes|yeah|yep|yea|ya)\b", src, re.I):

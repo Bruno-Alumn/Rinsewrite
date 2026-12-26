@@ -43,6 +43,7 @@ _WORD = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*")
 _KNOWN = ("en", "es", "fr")
 _NONE = 2.0  # how common a word is that no list has
 _SURE, _SURE_FAR = 1.0, 3.0  # how much better another language must fit; more if it's a distant one
+_SURE_OURS = 2.5  # and more if it could all be one of ours
 _KNOWN_HERE = 4.0  # from here on, a word is one of ours too, and says little about another language: "hi", "david"
 _SWITCH = 3.0  # what a change of language costs, so one borrowed word isn't one
 _LATIN = re.compile(r"[a-zà-öø-ÿāăąćčďđēęěğīıłńňōőœřśşšťūůűźżžșț]", re.I)
@@ -65,8 +66,8 @@ def _fits(w: str) -> list[float]:
         fits = [4.0] * 3
     if fits[1] < 3 and verbs.infinitives(k):  # "despertate"
         fits[1] = 3.0
-    if fits[2] < 4 and "'" not in w and prompts._contraction(w):  # "jadore"
-        fits[2] = 4.0
+    if "'" not in w and prompts._contraction(w):  # "jadore", and "mas" is no Spanish there
+        fits[2] = max(fits[2], 5.5 if w in prompts._CONTRACTED else 4.0)
     return fits
 
 
@@ -112,7 +113,8 @@ def name(text: str) -> str | None:
     if not words or len(words) == 2 and words[0] in _GREETING:  # and a name: "salut joan"
         return None
     code, by = _elsewhere(words)
-    return NAMES[code] if by > _SURE else None
+    ours = max(map(min, zip(*map(_fits, words))))  # all of them are words of one of ours: "do me a favor"
+    return NAMES[code] if by > (_SURE if ours < 3.8 else _SURE_OURS) else None
 
 
 _LONG = {"en": "English", "es": "Spanish", "fr": "French"}
@@ -136,6 +138,9 @@ def parts(text: str, main: str | None) -> list[tuple[str, str | None]]:
     states = [*_KNOWN, other] if known else [*_KNOWN]
     if known:
         fits = [[*f, _parts(w, known) - 0.3] for f, w in zip(fits, typed)]
+    for i, (before, w) in enumerate(zip(typed, typed[1:]), 1):
+        if w == "las" and before != "a" and (fits[i - 1][2] >= fits[i - 1][1] - 0.5 or "tu" in typed[i + 1 : i + 2]):  # "tu l'as vu" or "te las doy"
+            fits[i][2] = fits[i][1]
     # A capital inside a sentence is a name, in any language.
     for i, m in enumerate(words):
         if i and m[0][0].isupper() and not text.isupper() and not re.search(r"[.!?\n]\W*$", text[: m.start()]):
@@ -155,7 +160,7 @@ def parts(text: str, main: str | None) -> list[tuple[str, str | None]]:
     # One word of another language is a borrowed one, or a name: "Che, papá está furioso".
     for i, s in enumerate(path):
         around = {*path[max(i - 1, 0) : i], *path[i + 1 : i + 2]}
-        if s not in around and (s >= len(_KNOWN) or len(around) == 1 and 0 < i < len(path) - 1):
+        if s not in around and len(around) == 1:
             path[i] = min(around)
     # "my abuelo siempre dice ..., you know the rest": the "my" is meant, and no "muy".
     if 0 in path:

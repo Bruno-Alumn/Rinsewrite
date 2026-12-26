@@ -1304,6 +1304,9 @@ def _word_cands(w: str, code: str) -> tuple[str, ...]:
     return tuple(_DISPLAY.get((code, c), c) for c in keep)
 
 
+_YOU = re.compile(r"(?<!\w)tu (?:(?:ne|me|te|se|le|la|les|lui|leur|y|en|nous|vous) )*$", re.I)
+
+
 def typo_hints(text: str, lang: str | None) -> list[tuple[str, list[str]]]:
     code = _CODES.get(lang or "", None)
     if not code:
@@ -1322,6 +1325,8 @@ def typo_hints(text: str, lang: str | None) -> list[tuple[str, list[str]]]:
             raw = raw[raw.index("'") + 1 :]
             w = raw.lower()
         if code == "es" and re.search(r"(?:c?it|[ií]sim)[oa]s?$", w) and known_stem(w, code):  # "penita" isn't "pena"
+            continue
+        if code == "fr" and w.endswith("es") and _YOU.search(text[: m.start()]) and is_form(w, code):  # "tu me rapportes" isn't "rapportés"
             continue
         if len(w) < 3 or w in _SLANG or w in MEANS[code] or (raw[0].isupper() and m.start() > 0):
             continue  # short words, slang, and capitalized names are left to the model

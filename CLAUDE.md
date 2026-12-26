@@ -46,12 +46,12 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
   Look at the keep eval's unchanged results too (`-v`, 19, 18 of them at Minimal): a broken
   check makes the engine leave text alone, which counts as nothing lost.
   Meaning: 225/228, 204/204 and, for Spanish verbs, 236/240 right. Rare
-  words: 2 of 171 changed. Accents: 403 of 420 sentences right (1.1.2 had
+  words: 2 of 171 changed. Accents: 405 of 420 sentences right (1.1.2 had
   286); some of them were used to write the rules, so try new messages too.
   Messages (`messages.txt`, all 15 slider positions), Minimal to the letter:
   English 269/276, Spanish 262/270, French 252/261, two languages 198/210, odd
   inputs 141/144. Standard: 170/184, 162/180, 155/174, 118/140, 83/96. Nothing
-  lost: 1322/1335, 1313/1320, 1229/1260, 991/1050, 619/630, and 825/825 in other
+  lost: 1322/1335, 1313/1320, 1229/1260, 988/1050, 619/630, and 825/825 in other
   languages. The rules were written with these, so they say little about new
   messages. `messages_unseen.txt` does (1.1.6 in brackets): Minimal 92/105 (92),
   98/105 (98), 97/105 (94), 75/90 (39), 45/45 (42). Standard: 52/70 (50), 49/70
@@ -141,7 +141,7 @@ DMG the way the updater does and publishes it. The in-app updater needs the
   everyday sentences the way people do and lists what comes back different. It
   finds more than the evals do. Of 250 sentences (seed 2), it changes 9 in
   English, 15 in French and 12 in Spanish; of 300 no rule was written with (seed 11),
-  23, 17 and 18 (1.1.6: 25, 21 and 20). After changing `mixups.py`, run
+  23, 18 and 18 (1.1.6: 25, 21 and 20). After changing `mixups.py`, run
   `test_mixups.py` (no model): 600,000 correct sentences, 31 changed, nearly
   all typos in Tatoeba; 462,909 planted mistakes, 105,650 fixed, 50 wrong.
 - `rare_*.txt` (made by `build_rare_words.py`) holds real words that aren't in
