@@ -161,6 +161,13 @@ def _related(a: str, b: str, code: str) -> bool:
     return far < 2 or far == 2 and (len(a) < 6 or sorted(a) == sorted(b) or same == len(a) - 1)
 
 
+def _no_slip(a: str, b: str, code: str) -> bool:
+    """One letter apart, but no finger or ear takes the one for the other: "harta" isn't "carta", nor "house" "mouse"."""
+    off = [i for i, (x, y) in enumerate(zip(a, b)) if x != y]
+    return (len(a) == len(b) >= 4 and len(off) == 1 and off[0] < len(a) - 2 and not prompts._mistyped(a[off[0]], b[off[0]])
+            and min(prompts._bare_freqs(code).get(w, 0.0) for w in (a, b)) >= 3.3 and not (code == "es" and verbs.infinitives(a) & verbs.infinitives(b)))
+
+
 def _same_place(a: str, b: str) -> bool:
     """Both say where: "ahí" is no typo for "aquí"."""
     return {a, b} <= {"ahi", "aqui", "alli", "alla", "aca"}
@@ -316,10 +323,12 @@ def as_typed(src: str, out: str, lang: str | None, grammar: int, humanize: int, 
                     wrong = y not in na and not (new[0].isupper() and j + n and _distance(x, y) < 3)
                 else:
                     wrong = reword and swapped(x, y, typed) or code == "fr" and x in _NO_TYPO and not y.startswith(x)
-                if wrong:
+                if wrong or _no_slip(x, y, code):
                     put(i + n, i + n + 1, j + n, j + n + 1)
         elif len(ys) == 1 and not _exists(b[j][0], code) and not (j and b[j][0][0].isupper()) and all(n in foreign or _known(a[n][0], code) for n in range(i, i2)):
             put(i, i2, j, j2)  # "os quedáis" -> "oquéis"
+        elif len(xs) == 1 and len(ys) == 2 and _no_slip(xs[0], ys[0], code):
+            put(i, i2, j, j2)  # "me tiene harta" -> "me tiene carta blanca"
         elif reword and max(map(len, xs)) >= 4 and not _related("".join(xs), "".join(ys), code) and all(
                 len(x) < 3 or _known(m[0], code) and m[0].lower() not in prompts._SLANG for x, m in zip(xs, a[i:i2])) and all(
                 swapped(x, y, "") or len(x) < 4 for x in xs for y in ys):

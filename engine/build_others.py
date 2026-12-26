@@ -10,7 +10,7 @@ from others import plain
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # The languages closest to English, Spanish and French, or spoken next to them, need more words.
-HOW_MANY = {**dict.fromkeys(("ca", "pt", "it", "de", "nl"), 6000), **dict.fromkeys(("sv", "da", "nb", "pl", "ro", "tr", "cs", "fi", "hu", "id"), 2500)}
+HOW_MANY = {**dict.fromkeys(("ca", "pt", "it", "de", "nl"), 12000), **dict.fromkeys(("sv", "da", "nb", "pl", "ro", "tr", "cs", "fi", "hu", "id"), 2500)}
 
 if __name__ == "__main__":
     with open(os.path.join(HERE, "others.tsv"), "w", encoding="utf-8") as f:

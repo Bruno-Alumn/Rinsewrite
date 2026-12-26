@@ -188,6 +188,17 @@ def going_as_typed(src: str, out: str, lang: str | None) -> str:
     return out
 
 
+_IT = re.compile(r"(?<!\w)((?:me|te|se|nos|os) )(l[oa]s? )(\w+)", re.I)
+
+
+def it_as_typed(src: str, out: str, lang: str | None) -> str:
+    """out without a "lo" nobody typed: "me tiene harta" -> "Me lo tiene harta"."""
+    if lang != "Spanish":
+        return out
+    typed = f" {' '.join(prompts._norm(w) for w in _WORD.findall(src))} "
+    return _IT.sub(lambda m: m[1] + m[3] if f" {prompts._norm(m[1])}{prompts._norm(m[3])} " in typed else m[0], out)
+
+
 def as_typed(src: str, out: str, lang: str | None, formal: bool = False) -> str:
     """out, with the verbs whose person or tense changed back in the form they have in src."""
     if lang != "Spanish":

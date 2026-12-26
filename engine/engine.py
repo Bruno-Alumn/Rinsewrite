@@ -447,7 +447,7 @@ class Engine:
         if lang == "French":
             fixed = french.as_typed(core, fixed, g, h)
         fixed = verbs.as_typed(core, verbs.whom_as_typed(core, fixed, lang, formal=g >= 4), lang, formal=g >= 4)
-        fixed = verbs.going_as_typed(core, fixed, lang)
+        fixed = verbs.it_as_typed(core, verbs.going_as_typed(core, fixed, lang), lang)
         return {"text": lead + fixed + trail, "tokens": len(out), "ids": ids, "raw": raw,
                 "note": prompts.has_note(written, core) and not self._done(out)}
 

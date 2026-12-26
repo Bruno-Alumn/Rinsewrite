@@ -233,6 +233,12 @@ class Languages(unittest.TestCase):
         for text in ["i cant come tmrw sry", "no me llego el correo", "jsuis en retard dsl", "ok", "lol", "que tal el weekend?", "tahts not waht i siad", "wey no manches", "", "12:30"]:
             self.assertIsNone(others.name(text), text)
 
+    def test_two_or_three_words_of_another_language(self):
+        for text, name in [("tinc fam", "Catalan"), ("vull divertir-me", "Catalan"), ("quero desaparecer", "Portuguese"), ("non offenderti", "Italian")]:
+            self.assertEqual(others.name(text), name, text)
+        for text in ["im so tierd", "qué día es", "mas tarde", "me tiene harta", "i lvoe you", "ça va aller", "on y va", "no te preocupes", "sounds good"]:
+            self.assertIsNone(others.name(text), text)
+
     def test_parts_of_a_mixed_message(self):
         for text, main, langs in [("que tal el weekend? we went to la playa", "Spanish", ["Spanish", "English", "Spanish"]), ("vale pues nos vemos at the station", "Spanish", ["Spanish", "English"]),
                                   ("i miss you ma belle on se voit bientot", "French", ["English", "French"]), ("moltes gracies por todo de verdad", "Spanish", [None, "Spanish"]),
@@ -258,7 +264,7 @@ class Languages(unittest.TestCase):
         self.assertTrue(pieces[-1].startswith("src"), pieces)
 
     def test_a_name_or_one_word_is_no_other_language(self):
-        for text in ["hi david", "salut joan", "hola marc", "non", "ah non", "onde andas", "cachai o no po", "merci bien", "do me a favor", "no les critiques"]:
+        for text in ["hi david", "salut joan", "hola marc", "non", "ah non", "onde andas", "cachai o no po", "merci bien", "do me a favor", "no les critiques", "a que hora cenas", "espero que ganes", "es hora de que te cases"]:
             self.assertIsNone(others.name(text), text)
         for text, name in [("obrigado", "Portuguese"), ("bon dia", "Catalan"), ("danke schön", "German")]:
             self.assertEqual(others.name(text), name, text)
@@ -290,6 +296,7 @@ class Drift(unittest.TestCase):
         # French words joined by an apostrophe are looked up apart: "j'ai" is no typo of "jean"
         self.assertEqual(prompts.typo_hints("j'ai oublié de t'envoyer l'adresse, c'est bon", "French"), [])
         self.assertEqual(prompts.typo_hints("tu me rapportes du pain", "French"), [])
+        self.assertEqual(prompts.typo_hints("oat milk in a wok", "English"), [])
         self.assertEqual(accents.settle("Bonne courage !", "French"), "Bon courage !")
         self.assertEqual(prompts.typo_hints("j'ai un apel", "French")[0], ("apel", ["appel", "avec", "avez"]))
         # a missing accent first, and the accented spelling before the bare one
@@ -591,6 +598,8 @@ class Drift(unittest.TestCase):
             ("English", 2, "omw just getting my coat", "Oh, just getting my coat.", "Omw, just getting my coat."),
             ("English", 2, "she go to school", "She goes to school.", None),
             ("English", 2, "i went their", "I went there.", None),
+            ("English", 2, "the house is lovely", "The mouse is lovely.", "The house is lovely."),
+            ("Spanish", 2, "me tiene harta", "Me tiene carta blanca.", "Me tiene harta."),
         ]:
             self.assertEqual(typed.as_typed(src, out, lang, step, 0), want or out)
         hints = [("rapportes", ["rapportés"])]
@@ -611,6 +620,24 @@ class Drift(unittest.TestCase):
             ("me lo dijo ayer", "Me lo dijo ayer.", None),
         ]:
             self.assertEqual(verbs.whom_as_typed(src, out, "Spanish"), want or out)
+        for src, out, want in [
+            ("me tiene harta", "Me lo tiene harta.", "Me tiene harta."),
+            ("ya te dije", "Ya te lo dije.", "Ya te dije."),
+            ("me lo dijo ayer", "Me lo dijo ayer.", None),
+            ("te las traigo luego", "Te las traigo luego.", None),
+        ]:
+            self.assertEqual(verbs.it_as_typed(src, out, "Spanish"), want or out)
+
+    def test_rare_words_are_looked_up_in_their_file(self):
+        for code in ("en", "es", "fr"):
+            words = prompts._rare(code)
+            every = sorted(words)
+            self.assertGreater(len(every), 1000)
+            for w in [every[0], every[-1], *every[:: len(every) // 50]]:
+                self.assertIn(w, words)
+                self.assertNotIn(w + "zq", words)
+            for w in ("", "\n", "a\nb", "zzzzzz", "ÿÿÿ"):
+                self.assertNotIn(w, words)
 
     def test_rare_words_are_not_typos(self):
         for lang, text, hinted in [

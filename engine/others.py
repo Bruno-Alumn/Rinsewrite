@@ -28,12 +28,15 @@ def plain(w: str) -> str:
 
 @lru_cache(maxsize=None)
 def _others() -> dict[str, dict[str, float]]:
+    import prompts
+
     words: dict[str, dict[str, float]] = {}
     try:
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "others.tsv"), encoding="utf-8") as f:
             for line in f:
                 code, w, z = line.rstrip("\n").split("\t")
-                words.setdefault(code, {})[w] = float(z)
+                w, z = prompts.shared(w, z)
+                words.setdefault(code, {})[w] = z
     except FileNotFoundError:
         pass
     return words
@@ -43,7 +46,8 @@ _WORD = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*")
 _KNOWN = ("en", "es", "fr")
 _NONE = 2.0  # how common a word is that no list has
 _SURE, _SURE_FAR = 1.0, 3.0  # how much better another language must fit; more if it's a distant one
-_SURE_OURS = 2.5  # and more if it could all be one of ours
+_SURE_OURS = ((3.8, 2.5), (3.0, 1.5))  # and more if every word is that common in one of ours: "a que hora cenas"
+_SURE_SHORT = 0.3  # and less for two or three words, if none of ours has one of them: they can't fit much better
 _KNOWN_HERE = 4.0  # from here on, a word is one of ours too, and says little about another language: "hi", "david"
 _SWITCH = 3.0  # what a change of language costs, so one borrowed word isn't one
 _LATIN = re.compile(r"[a-zà-öø-ÿāăąćčďđēęěğīıłńňōőœřśşšťūůűźżžșț]", re.I)
@@ -113,8 +117,17 @@ def name(text: str) -> str | None:
     if not words or len(words) == 2 and words[0] in _GREETING:  # and a name: "salut joan"
         return None
     code, by = _elsewhere(words)
-    ours = max(map(min, zip(*map(_fits, words))))  # all of them are words of one of ours: "do me a favor"
-    return NAMES[code] if by > (_SURE if ours < 3.8 else _SURE_OURS) else None
+    ours = max(map(min, zip(*map(_fits, words))))  # how common the rarest is, in the one of ours that has them all
+    sure = next((sure for common, sure in _SURE_OURS if ours >= common), _SURE)
+    return NAMES[code] if by > sure or by > _SURE_SHORT and ours <= _NONE and _short_in(code, words) else None
+
+
+def _short_in(code: str, words: list[str]) -> bool:
+    """Whether two or three words could all be of that language, and one of them clearly is: "mi" and "il" alone aren't."""
+    known = _others().get(code, {})
+    theirs, ours = [_parts(w, known) for w in words], [max(_fits(w)) for w in words]
+    return (1 < len(words) < 4 and any(a >= b + 1 for a, b in zip(theirs, ours))
+            and all(a > _NONE or b <= _NONE and _meant(w) is None for w, a, b in zip(words, theirs, ours)))
 
 
 _LONG = {"en": "English", "es": "Spanish", "fr": "French"}
