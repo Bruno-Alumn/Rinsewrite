@@ -144,15 +144,21 @@ class Mask(unittest.TestCase):
         self.assertEqual(keep.lost(masked, masked.replace("https://a4.com", "it")), 1)
 
     def test_other_alphabets(self):
-        for text, kept in [("helo 你好 how are yuo", ["你好"]), ("他 said hi to yuo", ["他"]), ("hello你好", ["你好"]), ("me encanta שלום לכם jaja", ["שלום לכם"]),
-                           ("привет means helo", ["привет"]), ("the α is smal", ["α"]), ("田中さん is hapy", ["田中さん"])]:
+        for text, kept in [("helo 你好 how are yuo", ["你好"]), ("他 said hi to yuo", ["他"]), ("hello你好", ["hello你好"]), ("me encanta שלום לכם jaja", ["שלום לכם"]),
+                           ("привет means helo", ["привет"]), ("田中さん is hapy", ["田中さん"]),
+                           ("meeting on 10月5日 ok", ["10月5日"]), ("my bday is 5월 3일", ["5월 3일"]), ("home网络 is down", ["home网络"]), ("iphone手机壳", ["iphone手机壳"]), ("a letter from Λευτέρης", ["Λευτέρης"])]:
             masked, back = keep.mask(text)
             self.assertEqual(list(back.values()), kept)
             self.assertEqual(keep.unmask(masked, back), text)
-        for text in ["mаke it so", "5µm wide", "são paulo", "façade"]:  # the first "а" is a Russian one
+        for text in ["mаke it so", "5µm wide", "são paulo", "façade", "it was ฿250", "40฿ each", "about 5 Ω", "the α is smal"]:  # the first "а" is a Russian one
             self.assertEqual(keep.mask(text), (text, {}))
         self.assertEqual(keep.without_tokens("see x.com/a 你好 there"), "see   你好 there")
         self.assertEqual(others.name("привет, как дела"), "another alphabet")
+
+    def test_an_accent_too_many(self):
+        for text in ["ça vá", "voy à casa", "nos vemos à la salida", "está nochè no", "a demaìn"]:
+            self.assertIsNone(others.name(text), text)
+        self.assertEqual(others.parts("she has à dog and à cat", "English"), [("she has à dog and à cat", "English")])
 
     def test_leaves_prose_alone(self):
         for text in ["no puedo.es que estoy malo", "ok.me too", "and/or w/ 24/7 on 12/04/2026", "we r #1 lol @ 5pm",
@@ -486,11 +492,46 @@ class Drift(unittest.TestCase):
         self.assertEqual("".join(p + gap for p, gap in parts), text)
 
     def test_smileys(self):
-        for text, swapped in [("ok <3", "ok 😢"), ("te extraño :'(", "te extraño 😢"), ("xD que risa <3 <3", "😢 que risa 🥲 🥲"), ("im sad :( xD", None), ("thanks (: ok :3", "thanks 😢 ok 🥲"),
-                              ("at :30 or 1:3", None), ("if x<3 or 5 <30", None), ("it's 5:'30", None), ("😢 <3", "😢 🥲")]:
-            got, faces = keep.faces(text)
-            self.assertEqual(got, swapped or text)
-            self.assertEqual(keep.put_faces(got, faces), text)
+        for text, faces in [("ok <3", ["<3"]), ("te extraño :'(", [":'("]), ("xD que risa <3 <3", ["xD", "<3", "<3"]), ("thanks (: ok :3", ["(:", ":3"]), ("at :30 or 1:3", []),
+                            ("if x<3 or 5 <30", []), ("it's 5:'30", []), ("(see you :))", [":)"]), ("idk ¯\\_(ツ)_/¯", ["¯\\_(ツ)_/¯"]), ("( ͡° ͜ʖ ͡°) hi", ["( ͡° ͜ʖ ͡°)"]), ("(ง •̀_•́)ง go", ["(ง •̀_•́)ง"]),
+                            ("omg T_T. why -_-", ["T_T", "-_-"]), ("yes \\(^o^)/ ^_^", ["\\(^o^)/", "^_^"]), ("it is 20° (° C), see (•) and (¿?)", []), ("a - b >> c -- d", [])]:
+            masked, back = keep.mask(text)
+            self.assertEqual(list(back.values()), faces, text)
+            self.assertEqual(keep.unmask(masked, back), text)
+
+    def test_around_smileys(self):
+        for text, words in [("xD ok <3 <3", "ok"), ("i <3 u", "i <3 u"), ("<3!! love u <3!", "love u"), ("love u!! <3", "love u"), ("(just kidding :))", "(just kidding :))"), ("no smileys", "no smileys")]:
+            start, end = keep.around_faces(text)
+            self.assertEqual(text[start:end].strip(" !"), words, text)
+
+    def test_between_smileys(self):
+        for text, parts in [("no puedo :( otro dia", 2), ("i <3 my dog", 1), ("size is <3 mb", 1), ("who doesnt <3 fridays", 1), ("wait <3 minutes", 1), ("te quiero <3 gracias", 2), ("hey (: how are you :) ok", 3), ("see `x_y` there", 1)]:
+            masked, back = keep.mask(text)
+            cut = keep.between_faces(masked, back)
+            self.assertEqual(len(cut), parts, text)
+            self.assertEqual("".join(p + gap for p, gap in cut), masked)
+
+    def test_marks_left_out(self):
+        self.assertEqual(keep.marked("A letter from a1.", "a letter from `a1`"), "A letter from `a1`.")
+        self.assertEqual(keep.marked("A letter from `a1`, not a1.", "a letter from `a1`"), "A letter from `a1`, not a1.")
+        self.assertEqual(list(keep.mask("size a1 or 你好")[1]), ["`a2`"])  # their own "a1"
+
+    def test_after_a_smiley(self):
+        self.assertEqual(others.go_on("And tired.", "and tired", False), "and tired.")
+        self.assertEqual(others.go_on("I'm tired.", "i'm tired", True), "I'm tired.")
+        self.assertEqual(others.go_on("But I'm going.", "pero voy", False), "But I'm going.")
+
+    def test_long_paragraphs(self):
+        filler = "This is a sentence that goes on for a while. " * 6
+        for middle in ["He lives in St. Louis now. ", "Ask Mr. Smith about it. ", "Trae algo, p. ej. pan. ", "We met at 3. Then we left. ", "El Sr. Pérez vino. "]:
+            parts = keep.portions(filler + middle + filler, 60)
+            self.assertEqual("".join(p + gap for p, gap in parts), filler + middle + filler)
+            self.assertFalse([p for p, _ in parts if p.endswith(("St.", "Mr.", "p.", "ej.", "3.", "Sr."))], middle)
+
+    @unittest.skipUnless(importlib.util.find_spec("lingua"), "needs the engine's packages")
+    def test_more(self):
+        for src, out in [("is there more dinner left", "Is there dinner left?"), ("i need more water", "I need water."), ("we want more paper", "We want paper.")]:
+            self.assertEqual(prompts.dropped_words(src, out), ["more"], src)
 
     @unittest.skipUnless(importlib.util.find_spec("lingua"), "needs the engine's packages")
     def test_digits_as_words(self):

@@ -1,4 +1,4 @@
-"""Keeps what isn't prose exactly as typed: links, emails, handles, code, list markers, emoji,
+"""Keeps what isn't prose exactly as typed: links, emails, handles, code, list markers, smileys, emoji,
 and the words on the writer's own list.
 
 The model rewrites whatever it sees, so it "fixes" links and email addresses into ones that
@@ -12,14 +12,25 @@ import itertools
 import re
 
 # Words in another alphabet, which the model leaves out or translates: "他 said hi". Those that are
-# written without spaces may stand next to ours.
-_CLOSE = "\u0e00-\u0eff\u1100-\u11ff\u3041-\u30ff\u3400-\u9fff\uac00-\ud7af"
+# written without spaces may stand next to ours, and to digits: "hello你好", "10月5日". Those stay with them, as
+# the model can't copy a stand-in in the middle of a word. Not the ฿ of "฿250", nor a lone "Ω".
+_CLOSE = "\u0e00-\u0e3e\u0e40-\u0eff\u1100-\u11ff\u3041-\u30ff\u3400-\u9fff\uac00-\ud7af"
 _APART = "\u0370-\u052f\u0590-\u0dff\u10a0-\u10ff"
-_SCRIPT = rf"(?:[{_CLOSE}]|(?<![^\W_])[{_APART}](?=[{_APART}]*(?![^\W_{_APART}])))(?:[{_CLOSE}{_APART}]|\s+(?=[{_CLOSE}{_APART}]))*"
+_JOINED = r"(?:[^\W_]|(?<=\d)[.,:/-](?=\d))"
+_SCRIPT = rf"""(?:(?<![^\W_])[$€£¥₩]?{_JOINED}{{0,40}}[{_CLOSE}]|[{_CLOSE}]|(?<![^\W_])(?![\u0370-\u03ff](?![{_APART}]))[{_APART}](?=[{_APART}]*(?![^\W_{_APART}])))
+    (?:[{_CLOSE}{_APART}]|(?<=[{_CLOSE}]){_JOINED}+|\s+{_JOINED}{{0,40}}[{_CLOSE}]|\s+(?=[{_APART}]))*""".replace("\n    ", "")
+# Smileys: the model breaks some ("ok <3" -> "OK, 3.") and leaves others out.
+_FACE = r"(?<!\w)(?:[:;]['’]?-?(?:[()/|*]+|[DPpOo3]+)|=['’]?-?[()D]+|</?3+|\(:(?!:)|[xX]D+)(?![\w:])"
+# ^_^, >_<, T_T, ( ͡° ͜ʖ ͡°), ¯\_(ツ)_/¯, ಠ_ಠ, (╯°□°)╯︵ ┻━┻
+_KAOMOJI = r"""(?<!\S)(?:\\?\(?(?:\^[_o.]*\^|-_+-|>[_.]+<|;_+;|T_+T|[oO0]_+[oO0]|[xX]_+[xX]|[uU]_+[uU])\)?/?(?![^\s.,!?…])
+    |[^\s()\w]{0,3}\((?=[^()\n]{0,24}[ツಠ‿ᴥ益ʖ◕•°´｡ﾟ˘¬﹏╥⊙▽])[^()\nA-Za-z0-9]{2,24}\)(?:[^\s\w.,!?…]|[งづっノﾉ]){0,4}(?!\S)
+    |(?=\S*[ツಠ‿ᴥ╯︵┻益ʖ◕づง])(?=\S*[_°¯‿ᴥ╯︵┻◕(])\S+)""".replace("\n    ", "")
 
 _TOKEN = re.compile(
     r"""
       (?P<code>`[^`\n]+`)
+    | (?P<face>FACE)
+    | (?P<kaomoji>KAOMOJI)
     | (?P<link>\b(?i:https?|ftp|file)://[^\s<>"“”]+ | \b(?i:www)\.[^\s<>"“”]+)
     | (?P<mail>[\w.+-]+@[\w-]+(?:\.[\w-]+)+)
     | (?P<tag>(?<![\w&/])[@\#](?=\w*[^\W\d])\w(?:[\w.-]*\w)?)
@@ -32,7 +43,7 @@ _TOKEN = re.compile(
     | (?P<login>\b[A-Za-z]{3,}\d{3,}\b)
     | (?P<script>SCRIPT)
     | (?P<name>\b[a-z]{2,}[a-z0-9]*(?:[A-Z][a-z0-9]{2,})+\b(?:\(\))? | \b[A-Za-z]\w*_\w+\b(?:\(\))? | \b[A-Za-z]\w+\(\))
-    """.replace("SCRIPT", _SCRIPT.replace("#", r"\#")),
+    """.replace("SCRIPT", _SCRIPT.replace(" ", r"\ ")).replace("FACE", _FACE).replace("KAOMOJI", _KAOMOJI),
     re.X,
 )
 _TRAILING = ".,;:!?'\"”’»"
@@ -52,19 +63,25 @@ def _trim(token: str) -> str:
     return token
 
 
+def _face(m: re.Match) -> str:
+    """Leaves out the bracket that closes the one before: "(see you :))"."""
+    before = m.string[: m.start()]
+    return m[0][:-1] if m[0].endswith("))") and before.count("(") > before.count(")") else m[0]
+
+
 def mask(text: str, words: list[str] | tuple = ()) -> tuple[str, dict[str, str]]:
     """(text with stand-ins, {stand-in: original}).
     `words` are kept too, in any capitals, and come back spelled as they are on the list."""
     found = []  # (start, end, kind, what to put back)
     for m in _TOKEN.finditer(text):
-        token = m.group(0) if m.lastgroup in ("code", "tag") else _trim(m.group(0))
+        token = m.group(0) if m.lastgroup in ("code", "tag") else _face(m) if m.lastgroup == "face" else _trim(m.group(0))
         if token:
             found.append((m.start(), m.start() + len(token), m.lastgroup, token))
     if words:
         own = _own_words(text, words, found)  # a word that is a whole link or file name ("Next.js") replaces it
         found = sorted([f for f in found if not any(s <= f[0] and f[1] <= e for s, e, *_ in own)] + own)
-    # Not the number of something typed that looks like a stand-in ("#a1").
-    typed = {int(n[:9]) for s in STAND_IN.findall(text) for n in re.findall(r"\d+", s)}
+    # Not the number of something typed that looks like a stand-in ("#a1", "A1 paper").
+    typed = {int(n[:9]) for n in re.findall(r"\ba(\d+)", text, re.I)}
     numbers = (n for n in itertools.count(1) if n not in typed)
     kept: dict[str, str] = {}
     out, end = [], 0
@@ -95,11 +112,57 @@ def _own_words(text: str, words: list[str] | tuple, taken: list[tuple]) -> list[
     return own
 
 
+_FACES = re.compile(rf"{_FACE}|{_KAOMOJI}")
+
+
+def around_faces(text: str) -> tuple[int, int]:
+    """Where the text begins and ends without the smileys before and after it. Those say nothing about its
+    words, but the model has written "I am so sad." for a heart."""
+    faces = [(m.start(), m.start() + len(_face(m))) for m in _FACES.finditer(text)]
+    start, end = 0, len(text)
+    for a, b in faces:
+        if text[start:a].strip():
+            break
+        start = b + len((re.match(r"[.,!?…]+(?!\S)", text[b:]) or [""])[0])
+    for a, b in reversed(faces):
+        if a < start or text[b:end].strip(" \t.,!?…"):
+            break
+        end = a
+    return start, end
+
+
+# A heart as a verb: "i <3 ny", "who doesnt <3 fridays". And "less than": "size is <3 mb", "wait <3 minutes".
+_LOVES = re.compile(r"(?:^|[.!?…,;]\s+|\b(?:and|y|et)\s+)(?:i|we|you|u|they|yo|t[uú]|je|on|nous)(?:\s+(?:really|still|just|all|also|both|do))?$|\b(?:do|does|did)(?:n?['’]?t)?$", re.I)
+_LESS = re.compile(r"(?:^|\s)(?:if|is|are|than|under|\w)$|\b(?:if|si)\s+\S+$", re.I)
+_UNITS = re.compile(r"(?:\d|(?:[kmgt]b|[ckm]?m|k?g|lbs?|mins?|minut[eo]s?|hrs?|hours?|horas?|heures?|days?|d[ií]as?|jours?|weeks?|semanas?|semaines?|months?|mes(?:es)?|mois|years?|a[nñ]os?|ans)\b)", re.I)
+
+
+def between_faces(masked: str, kept: dict[str, str]) -> list[tuple[str, str]]:
+    """masked cut at its smileys, which end a sentence: [("no puedo", " `a1` "), ("otro dia", "")]. As a part of
+    one, the model left out one in three."""
+    out, start = [], 0
+    for m in re.finditer(r"\s+(?:`a\d+`[.,!?…]*\s+)+", masked):
+        before, faces = masked[start : m.start()], [kept.get(s, "") for s in STAND_IN.findall(m[0])]
+        heart = faces[0].startswith("<") and (_LOVES.search(before) or _LESS.search(before) or _UNITS.match(masked, m.end()))
+        if all(map(_FACES.fullmatch, faces)) and not heart and before.count("(") <= before.count(")"):
+            out.append((before, m[0]))
+            start = m.end()
+    return [*out, (masked[start:], "")]
+
+
 def lost(src: str, out: str) -> int:
     """How many stand-ins of the masked src are missing, repeated, made up or run into the
     next word ("https://a1.com/lol") in out."""
-    before, after = _INTACT.findall(src), _INTACT.findall(out)
-    return sum(before.count(s) != after.count(s) for s in {*before, *after})
+    whole, all_ = ([p.findall(t) for t in (src, out)] for p in (_INTACT, STAND_IN))
+    return sum(any(a.count(s) != b.count(s) for a, b in (whole, all_)) for s in {*all_[0], *all_[1]})
+
+
+def marked(out: str, src: str) -> str:
+    """out with the marks of stand-ins that the model left out: "a letter from a1"."""
+    for s in dict.fromkeys(STAND_IN.findall(src)):
+        if s[0] == "`" and s not in out:
+            out = re.sub(rf"(?<![\w`@#/.]){s[1:-1]}(?![\w`@])", s, out, count=1, flags=re.I)
+    return out
 
 
 def unmask(text: str, kept: dict[str, str]) -> str:
@@ -154,6 +217,10 @@ def split_marker(line: str) -> tuple[str, str]:
     return (line[: m.end()], line[m.end() :]) if m else ("", line)
 
 
+# "meet at 3. ", "St. Louis", "Mr. Smith", "p. ej.", "J. Smith": no sentence ends there.
+_SHORT = re.compile(r"(?:^|[\s(])(?:\d{1,3}|[^\W\d_]|(?:mr?s?|dr|prof|st|jr|sr|vs|etc|approx|no|ex|e\.g|i\.e|sra?s?|dra|ud|uds|av|avda|p[aá]g|ej|mme|mlle|bd|env|cf)|[^\W\d_](?:\.[^\W\d_])+)\.$", re.I)
+
+
 def portions(text: str, most: int) -> list[tuple[str, str]]:
     """A long paragraph cut between sentences, each part with the space after it. One slip in it would
     have all of it read again, up to five times."""
@@ -161,6 +228,8 @@ def portions(text: str, most: int) -> list[tuple[str, str]]:
         return [(text, "")]
     out, start, last = [], 0, None
     for m in re.finditer(r"(?<=[.!?…])[\"'”’»)]*(\s+)(?=\S)", text):
+        if _SHORT.search(text[max(0, m.start() - 12) : m.start()]):
+            continue
         if last and m.start(1) - start > most * 0.6:
             out.append((text[start : last.start(1)], last[1]))
             start = last.end()
@@ -221,27 +290,6 @@ def restore_emoji(out: str, src: str) -> str:
         head, tail = out[:at].rstrip(), out[at:].lstrip()
         out = " ".join(p for p in (head, m.group(0), tail) if p)
         end = min(len(head), end)
-    return out
-
-
-# The smileys that the model breaks: "ok <3" -> "OK, 3.", ":'(" -> ":(". It leaves emoji whole.
-_FACE = re.compile(r"(?<!\w)(?:[:=;]['’]-?[()D/|]+|(?:</?3+)+(?!\w)|:3(?![\w:])|\(:(?![\w:])|^[xX]D+(?!\w))")
-_FACES = "😢🥲💔😂😆😅"
-
-
-def faces(text: str) -> tuple[str, dict[str, str]]:
-    """(text with emoji for its smileys, {emoji: smiley})."""
-    typed = list(dict.fromkeys(m[0] for m in _FACE.finditer(text)))
-    free = [e for e in _FACES if e not in text]
-    if not typed or len(typed) > len(free):
-        return text, {}
-    swap = dict(zip(typed, free))
-    return _FACE.sub(lambda m: swap[m[0]], text), {e: face for face, e in swap.items()}
-
-
-def put_faces(out: str, swapped: dict[str, str]) -> str:
-    for e, face in swapped.items():
-        out = out.replace(e, face)
     return out
 
 

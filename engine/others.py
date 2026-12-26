@@ -50,6 +50,7 @@ _NONE = 2.0  # how common a word is that no list has
 _SURE, _SURE_FAR = 1.0, 3.0  # how much better another language must fit; more if it's a distant one
 _SURE_OURS = ((3.8, 2.5), (3.0, 1.5))  # and more if every word is that common in one of ours: "a que hora cenas"
 _SURE_SHORT = 0.3  # and less for two or three words, if none of ours has one of them: they can't fit much better
+_KNOWN_BARE = 4.5  # how common they all have to be for that
 _KNOWN_HERE = 4.0  # from here on, a word is one of ours too, and says little about another language: "hi", "david"
 _SWITCH = 3.0  # what a change of language costs, so one borrowed word isn't one
 _LATIN = re.compile(r"[a-zà-öø-ÿāăąćčďđēęěğīıłńňōőœřśşšťūůűźżžșț]", re.I)
@@ -161,9 +162,20 @@ def name(text: str) -> str | None:
     if not words or len(words) == 2 and words[0] in _GREETING:  # and a name: "salut joan"
         return None
     code, by = _elsewhere(tuple(words))
+    # An accent alone doesn't decide: "es portuguès", "ça vá".
+    if by > 0 and _ours_without_accents(words) >= _KNOWN_BARE:
+        code, by = _elsewhere(tuple(map(plain, words)))
+        words = [*map(plain, words)]
     ours = max(map(min, zip(*map(_fits, words))))  # how common the rarest is, in the one of ours that has them all
     sure = next((sure for common, sure in _SURE_OURS if ours >= common), _SURE)
     return NAMES[code] if by > sure or by > _SURE_SHORT and ours <= _NONE and _short_in(code, words) else None
+
+
+def _ours_without_accents(words: list[str]) -> float:
+    """How common the rarest word is without its accents, in the one of ours that has them all; 0 if none has an accent."""
+    if all(map(str.isascii, words)):
+        return 0.0
+    return max(map(min, zip(*(_fits(plain(w)) for w in words))))
 
 
 def _short_in(code: str, words: list[str]) -> bool:
@@ -179,6 +191,14 @@ _TURN, _TURN_IN_CLAUSE = 1.5, 3.0  # what it costs to go on in another language,
 _JOINS = set("and but or so because cause cuz if when y o pero porque pq si cuando aunque et ou mais parce quand donc car".split())
 
 
+def go_on(out: str, src: str, after_comma: bool = False) -> str:
+    """out without its new capital, if it goes on with the sentence before it: "and tired"."""
+    first = re.match(r"[^\W\d_]+", src)
+    if first and first[0] != "i" and (after_comma or first[0] in _JOINS) and out.startswith(first[0].capitalize()):
+        return first[0] + out[len(first[0]) :]
+    return out
+
+
 def parts(text: str, main: str | None) -> list[tuple[str, str | None]]:
     """text cut where its language changes: [("vale pues nos vemos ", "Spanish"), ("at the station", "English")].
     None stands for a language that stays as typed. A single borrowed word ("el meeting") is no change.
@@ -190,6 +210,8 @@ def parts(text: str, main: str | None) -> list[tuple[str, str | None]]:
     if len(words) < 3:
         return [(text, main)]
     typed = _went([m[0].lower().replace("’", "'") for m in words])
+    if main in ("English", "Spanish"):
+        typed = ["a" if w == "à" else w for w in typed]
     fits = [_fits(w) for w in typed]
     other, _ = _elsewhere(tuple(typed))
     known = _others().get(other, {}) if other in _NEAR else {}

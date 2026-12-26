@@ -13,6 +13,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import others
 
 HOW_MANY = 6000
+TURNED = str.maketrans("àèìòùáéíóú", "áéíóúàèìòù")
+AT_THE_END = {"a": "àá", "e": "éè", "i": "íì", "o": "óò", "u": "úù"}
 WRONG = {"é": "èée", "è": "é", "ê": "é", "à": "a", "á": "àa", "í": "ìi", "ó": "òo", "ú": "ùu", "ñ": "n", "ç": "c"}
 
 
@@ -28,6 +30,12 @@ def typed(text: str, how: str, rnd: random.Random) -> str:
         return text
     if how == "wrong accents":
         return "".join(rnd.choice(WRONG[c]) if c in WRONG and rnd.random() < 0.5 else c for c in text.lower())
+    if how == "accents turned":
+        return text.lower().translate(TURNED)
+    if how == "an accent at the end":
+        at = [m.start() for m in re.finditer(r"[aeiou](?!\w)", text.lower())]
+        i = rnd.choice(at) if at else 0
+        return text.lower()[:i] + rnd.choice(AT_THE_END[text[i].lower()]) + text.lower()[i + 1 :] if at else text
     text = re.sub(r"[¿¡.!?«»\"']+", "", others.plain(text)).strip()
     words = text.split()
     long = [i for i, w in enumerate(words) if len(w) > 3]
@@ -52,7 +60,7 @@ if __name__ == "__main__":
     theirs = [(folder, c, seed, words, 2000, how) for c in ("cat", "por", "ita", "deu") for words, how in
               (((2, 3), "as it should be"), ((2, 3), "without accents"), ((4, 7), "without accents"))]
     ours = [(folder, c, seed, words, HOW_MANY, how) for c in ("eng", "spa", "fra") for how in
-            ("as it should be", "without accents", "with a slip", "wrong accents") if (c, how) != ("eng", "wrong accents") for words in ((2, 3), (4, 8))]
+            ("as it should be", "without accents", "with a slip", "wrong accents", "accents turned", "an accent at the end") if c != "eng" or how in ("as it should be", "with a slip", "an accent at the end") for words in ((2, 3), (4, 8))]
     with ProcessPoolExecutor(8) as pool:
         for job, (n, found) in zip(theirs + ours, pool.map(taken, theirs + ours)):
             _, code, _, words, _, how = job

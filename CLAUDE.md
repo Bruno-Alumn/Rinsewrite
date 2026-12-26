@@ -79,7 +79,8 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
   rotary code was 4% faster but drifted 6/75, so it was left out.
 - A retry (`_correct_one` with `last`) first tries its nudges on the rows of the
   attempt before it (`_again`), and doesn't run the model if no token changes.
-  `bench_spec.py` checks that this gives the same text. Besides the model a
+  `bench_spec.py` checks that this gives the same text, but for near-ties (7 of
+  169 retries). Besides the model a
   rinse takes 3 ms (slowest tenth: 8), as in 1.1.6; look at that too after
   adding rules, `others._elsewhere` had made it 8 (17).
 - Memory: MLX may keep 64 MB of freed buffers. 256 MB took about 200 MB more and
@@ -159,6 +160,14 @@ DMG the way the updater does and publishes it. The in-app updater needs the
   undo a good correction. Its first version put back "vous avez finit" and "on a
   manger", and at Formal wrote "nous nous voit". After changing it, try typed
   mistakes and Polished and Formal too, not only correct sentences.
+- Smileys and words in other alphabets are stand-ins (`` `a1` ``) in what the model
+  reads. One must cover a whole word ("10月5日", "home网络"): inside a word the model
+  loses it. Smileys at either end are left out and the text is cut at those between
+  sentences (`keep.around_faces`, `between_faces`). Lending them an emoji was tried:
+  the model writes about it ("I'm so sad."), as it still does for a few typed emoji
+  ("😢🥲💔 my life rn"; 1.1.6 too).
+- Paragraphs are cut at 1,000 letters (`LONG`): 60 with 1,050 to 1,900 letters came back
+  with 154 wrong words, uncut with 181 (English alone: 41 and 29).
 - `minimal.as_written` decides what counts as garbled. After changing it, give it
   correct sentences as both the typed text and the model's: of 80,000 from
   Tatoeba per language, plain and typed without accents, it changes 0 in
@@ -176,7 +185,9 @@ DMG the way the updater does and publishes it. The in-app updater needs the
   finds more than the evals do. Of 250 sentences (seed 2), it changes 7 in
   English, 10 in French and 10 in Spanish; of 300 no rule was written with (seed 11),
   21, 8 and 12 (1.1.6: 25, 21 and 20). After changing `others.py`, run
-  `test_others.py` (no model, needs Tatoeba's sentences). After changing `mixups.py`, run
+  `test_others.py` (no model, needs Tatoeba's sentences): of 2 or 3 words it knows
+  77% in Catalan, 87 in Portuguese, 90 in Italian and 97 in German, and takes at most
+  71 of 6,000 of ours for another language, those with an accent too many. After changing `mixups.py`, run
   `test_mixups.py` (no model): 600,000 correct sentences, 31 changed, nearly
   all typos in Tatoeba; 462,909 planted mistakes, 105,642 fixed, 50 wrong.
 - `rare_*.txt` (made by `build_rare_words.py`) holds real words that aren't in

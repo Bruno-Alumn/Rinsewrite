@@ -200,7 +200,7 @@ _ELIDED = {"l": "le", "d": "de", "j": "je", "c": "ce", "n": "ne", "m": "me", "t"
 _SUBJECTS = set("je tu il elle on nous vous ils elles ce ca".split())
 _BE_OR_HAVE = re.compile(r"'(?:m|s|re|ve|d)\b|\b(?:am|is|are|was|were|be|have|has|had|got)\b", re.I)
 # What only other words put right: "a so nice day" -> "such a nice day", "i very like it" -> "I really like it".
-_NO_ENGLISH = re.compile(r"""\ba\ so\ (?!called\b|and\b)[a-z]+\ [a-z]+ | \bmore\ (?:better|worse|easier|harder|cheaper|faster|bigger|smaller|taller|older|younger|nicer|stronger)\b
+_NO_ENGLISH = re.compile(rf"""\ba\ so\ (?!called\b|and\b)[a-z]+\ [a-z]+ | \bmore\ (?:{prompts.COMPARATIVES})\b
     | \bthe\ most\ (?:bad|big|small|tall|old|young|easy|cheap|fast|nice|happy|hot|cold)\b | \b(?:is|are|am|was|were)\ more\ (?:tall|big|small|old|young|cheap|fast|bad|good)\ (?:than|then)\b
     | \bi\ wish\ (?:i|you|he|she|it|we|they)\ (?:can|am|is|are|have|has|will)\b | \bi\ very\ (?:like|love|want|miss|enjoy)\b | \bi\ have\ (?:hungry|thirsty|sleepy|scared|right|cold|hot)(?=\W*$|\ (?:and|but|so|now)\b) | ^(?:this|that)\ are\b | ^th[eo]se\ is\b""", re.X | re.I)
 

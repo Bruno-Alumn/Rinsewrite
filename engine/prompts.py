@@ -621,6 +621,9 @@ IRREGULAR_EN = [frozenset(forms.split()) for forms in (
     .replace("\n", "|").split("|"))]
 
 
+COMPARATIVES = "better|worse|easier|harder|cheaper|faster|bigger|smaller|taller|older|younger|nicer|stronger"  # not "dinner"
+
+
 def regular(w: str) -> set[str]:
     """w and, for "goed" or "runned", the verb it was made from. "Wined" is a word of its own, from "wine"."""
     if not w.endswith("ed") or _freqs("en").get(w, 0.0) >= 3.5:
@@ -644,9 +647,10 @@ def dropped_words(src: str, out: str) -> list[str]:
         return lost
     code = _CODES.get(detect(src)[0] or "", "en")  # "leav" may have been meant as "left"
     if code == "en":
-        lost = [w for w in lost if not any(irregular(_norm(w), o) for o in ow)
+        new = {o for o in ow if ow.count(o) > typed.count(o)}
+        lost = [w for w in lost if not any(irregular(_norm(w), o) for o in new)
                 and not (w.lower() == "more" and (any(re.fullmatch(rf"{re.escape(t[:-1])}\w?\w?er", o) for t in typed if len(t) > 2 for o in free)  # "more tall" -> "taller"
-                                                  or re.search(r"\bmore (?:better|worse|\w{3,}er)\b", src, re.I)))]
+                                                  or re.search(rf"\bmore (?:{COMPARATIVES})\b", src, re.I)))]
     return [w for w in lost if w.lower() in _freqs(code) or not any(_norm(c) in ow for c in _word_cands(w.lower(), code))]
 
 

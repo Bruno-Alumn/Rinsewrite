@@ -250,15 +250,22 @@ class Engine:
         marker, body = keep.split_marker(line)
         if not keep.has_words(body):
             return {"text": line, "tokens": 0}
-        core = body.strip()
-        lead, trail = body[: body.index(core)], body[body.index(core) + len(core) :]
+        start, end = keep.around_faces(body)
+        core = body[start:end].strip()
+        if not keep.has_words(core):
+            return {"text": line, "tokens": 0}
+        start = body.index(core, start)
+        lead, trail = body[:start], body[start + len(core) :]
         masked, kept = keep.mask(core, words)
         if kept and not keep.has_words(masked):  # nothing but words on the list, or in another alphabet
             return {"text": marker + lead + keep.unmask(masked, kept) + trail, "tokens": 0}
         out, r = "", {"tokens": 0}
-        left = keep.portions(masked, LONG)
+        left = [(p, g or gap) for part, gap in keep.between_faces(masked, kept) for p, g in keep.portions(part, LONG)]
         while left:
             part, gap = left.pop(0)
+            if not keep.has_words(part):
+                out += part + gap
+                continue
             pieces = others.parts(part, lang)
             if len(pieces) > 1:
                 one = self._correct_pieces(pieces, level, prose, bool(marker or cell))
@@ -270,8 +277,14 @@ class Engine:
                 continue
             if keep.lost(part, one["text"]):  # never send a broken link; leave this alone
                 one = {"text": part, "fallback": "unchanged"}
+            if gap.strip():
+                one["text"] = keep.tidy_item(one["text"], part)
+            if out.rstrip().endswith((",", "`")):
+                one["text"] = others.go_on(one["text"], part, after_comma=out.rstrip().endswith(","))
             out += one["text"] + gap
             r = {**r, **one, "tokens": r["tokens"]}
+        if trail.strip():  # "Thank you <3", not "Thank you. <3"
+            out = keep.tidy_item(out, masked)
         r["text"] = marker + lead + keep.unmask(out, kept) + trail
         return r
 
@@ -291,14 +304,12 @@ class Engine:
             out = minimal.as_written(as_is, r.pop("raw"), lang)
             r["text"] = keep.shout(out) if in_capitals else out
             return r
-        masked, smileys = keep.faces(masked)
         r = self._correct_safe(masked, level, lang)
         # A garbled word may come back without its accent: "etsas" -> "estas".
         out = accents.settle(r["text"], lang) if grammar else r["text"]
         if humanize > 0:
             out = prompts.humanize_post(out, lang, prose)
-        out = keep.put_faces(keep.restore_emoji(out, masked), smileys)
-        out = shorthand.put_back(out, short, grammar)
+        out = shorthand.put_back(keep.restore_emoji(out, masked), short, grammar)
         if item or in_capitals:
             out = keep.tidy_item(out, masked)
         if in_capitals:
@@ -351,6 +362,7 @@ class Engine:
              + 2 * (prompts.turned(src, out) or prompts.person_dropped(src, out))
              + len(prompts.small_dropped(src, out, lang)))
         d += sum(1 for c in "%$€£#@" if c in out and c not in src)  # "100h" -> "100%"
+        d += 3 * len(set(re.findall("[฿¥\u20a0-\u20ab\u20ad-\u20c0]", src)) - set(out))  # "฿100" -> "100 rubles"
         d += 2 * len(prompts.novel_numbers(src, out) + prompts.lost_numbers(src, out)) + 3 * keep.lost(src, out)
         n_src, n_out = len(src.split()), len(out.split())
         if n_out > min(1.8 * n_src + 3, 1.3 * n_src + 10):  # runaway output, commentary, or a long text said twice
@@ -380,6 +392,7 @@ class Engine:
                 words += prompts.negations(text)
             return list(dict.fromkeys(words + (prompts.person_words(text, r["text"]) if person_off(r) else [])))
 
+        self._prefix_for(level)  # may load the model, which has nothing to do with the text
         started = time.time()
         r = self._correct_one(text, level, lang)
         d = drift(r)
@@ -663,7 +676,7 @@ class Engine:
 
     @staticmethod
     def _clean(out: str, src: str) -> str:
-        return prompts.clean(out.split("</text", 1)[0].replace("<think>", "").replace("</think>", ""), src)
+        return keep.marked(prompts.clean(out.split("</text", 1)[0].replace("<think>", "").replace("</think>", ""), src), src)
 
 
 def _patch_short_conv():
