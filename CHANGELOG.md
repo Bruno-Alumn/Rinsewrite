@@ -14,7 +14,8 @@ Messages in two languages, and other languages left alone
   Spanish, "luanch" in French.
 - Catalan, Portuguese, Italian, German and other languages come back exactly
   as you typed them, and the menu says why. Before, they were often turned
-  into bad English or Spanish. Two or three words can be too few to tell.
+  into bad English or Spanish. Two or three words are still sometimes too few
+  to tell, above all in Catalan.
 
 More typos fixed, less of the rest touched
 
@@ -28,6 +29,8 @@ More typos fixed, less of the rest touched
   "Aujourd'hui, je", and "en la ofi" turn into "en la de la".
 - "ya plus de lait", "comme dab", "ya estas listo", "a que ora", "estoy
   harta", "dinner sat" and "who's coat" are read as what they mean.
+- "oat milk" no longer turns into "out milk", nor "me tiene harta" into "me lo
+  tiene harta".
 - A number you typed no longer goes missing, and at Casual neither does a word
   that matters.
 - Messages in capitals are corrected as well as others.
@@ -36,14 +39,23 @@ Copying and pasting
 
 - In an app that is slow to paste, your old clipboard could land in the text
   instead of the rinsed version. Rinsewrite now waits longer there.
-- Nothing is pasted if you clicked or typed somewhere else during the rinse.
+- Nothing is pasted if you clicked somewhere else or sent the message during
+  the rinse, in apps that say where the cursor is. If the next key you typed
+  replaced the whole message, it comes back.
 - Text with a picture in it isn't rinsed, since the picture would be lost.
+- An empty line above or below your text no longer makes Rinsewrite give up.
 - The terminal inside a code editor is left alone, and in the Finder and code
   editors Rinsewrite no longer selects everything when nothing is selected.
 - VS Code and its relatives copy the whole line when nothing is selected.
-  Rinsewrite now asks you to select the text instead of pasting over it.
+  Rinsewrite now asks you to select the text instead of pasting over it. In
+  other code editors, where a selected line looks the same, select a part of
+  it or several.
 - If another app owns the shortcut, Settings says so, and Rinsewrite takes it
   as soon as it's free.
+
+Less memory
+
+- Rinsewrite takes about 0.2 GB less while the model is loaded.
 
 Clearer problems
 

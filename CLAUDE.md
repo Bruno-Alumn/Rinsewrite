@@ -46,23 +46,25 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
   Look at the keep eval's unchanged results too (`-v`, 19, 18 of them at Minimal): a broken
   check makes the engine leave text alone, which counts as nothing lost.
   Meaning: 225/228, 204/204 and, for Spanish verbs, 236/240 right. Rare
-  words: 2 of 171 changed. Accents: 405 of 420 sentences right (1.1.2 had
+  words: 2 of 171 changed. Accents: 407 of 420 sentences right (1.1.2 had
   286); some of them were used to write the rules, so try new messages too.
   Messages (`messages.txt`, all 15 slider positions), Minimal to the letter:
   English 269/276, Spanish 262/270, French 252/261, two languages 198/210, odd
-  inputs 141/144. Standard: 170/184, 162/180, 155/174, 118/140, 83/96. Nothing
-  lost: 1322/1335, 1313/1320, 1229/1260, 988/1050, 619/630, and 825/825 in other
+  inputs 141/144. Standard: 170/184, 164/180, 155/174, 119/140, 85/96. Nothing
+  lost: 1329/1335, 1313/1320, 1229/1260, 988/1050, 629/630, and 825/825 in other
   languages. The rules were written with these, so they say little about new
   messages. `messages_unseen.txt` does (1.1.6 in brackets): Minimal 92/105 (92),
   98/105 (98), 97/105 (94), 75/90 (39), 45/45 (42). Standard: 52/70 (50), 49/70
-  (46), 48/70 (47), 25/60 (8), 28/30 (26). Nothing lost: 525/525 (525), 522/525
-  (523), 525/525 (525), 349/450 (237), 210/210 (196), other languages 225/225
+  (46), 48/70 (47), 27/60 (8), 28/30 (26). Nothing lost: 525/525 (525), 522/525
+  (523), 525/525 (525), 373/450 (237), 210/210 (196), other languages 225/225
   (40). Look only at its totals, never at `-v`; once it has been read, write
   new messages to replace it.
 - `make engine`: Python venv with MLX in
   `~/Library/Application Support/Rinsewrite/venv`, plus the model. Only
   `mlx-vlm` is pinned, so a new install can get a newer MLX than this Mac has;
   before a release, run the evals on a fresh venv too (`make eval VENV=...`).
+  With MLX 0.33.0 (2026-12-26) they came out the same but for near-ties: French
+  Minimal 249/261, Spanish drift 0/75.
   Changing a pin in `engine/requirements.txt` makes the app ask everyone to
   run Install Engine… again.
 - Engine experiments: run with
@@ -74,6 +76,8 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
   near-ties: about 6% of outputs differ from one-at-a-time decoding, and
   Spanish drift moves by 1 or 2 with it. `mx.fast.rope` instead of mlx-vlm's
   rotary code was 4% faster but drifted 6/75, so it was left out.
+- Memory: MLX may keep 64 MB of freed buffers. 256 MB took about 200 MB more and
+  was no faster; 0 was slower.
 
 ## Rules
 
@@ -140,7 +144,7 @@ DMG the way the updater does and publishes it. The in-app updater needs the
 - `test_plain.py` (needs the model and Tatoeba's sentences) types correct
   everyday sentences the way people do and lists what comes back different. It
   finds more than the evals do. Of 250 sentences (seed 2), it changes 9 in
-  English, 15 in French and 12 in Spanish; of 300 no rule was written with (seed 11),
+  English, 15 in French and 11 in Spanish; of 300 no rule was written with (seed 11),
   23, 18 and 18 (1.1.6: 25, 21 and 20). After changing `mixups.py`, run
   `test_mixups.py` (no model): 600,000 correct sentences, 31 changed, nearly
   all typos in Tatoeba; 462,909 planted mistakes, 105,650 fixed, 50 wrong.

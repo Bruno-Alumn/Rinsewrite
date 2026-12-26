@@ -68,7 +68,7 @@ writing, and nothing you type ever leaves your Mac.
 **On your Mac only**
 
 - Runs LiquidAI's LFM3 1.7B with Apple's MLX. No account, no cloud, no API key.
-- About 0.1 to 0.4 seconds for a typical message, about 1.5 GB of memory
+- About 0.1 to 0.4 seconds for a typical message, about 1.4 GB of memory
   while loaded, and an option to free it when you're not using it.
 
 ## Install
@@ -299,7 +299,7 @@ Measured on an M1 Max:
 |---|---|
 | Typical message | about 0.1 to 0.4 s |
 | 600-character message | about 0.7 to 1 s |
-| Memory, model loaded | about 1.5 GB |
+| Memory, model loaded | about 1.4 GB |
 | Memory, model freed | about 0.3 GB |
 | App, without the engine | about 80 MB, 5.9 MB on disk |
 
