@@ -280,6 +280,7 @@ final class AppState: ObservableObject {
 
     private func stopRinsing() {
         rinsing = false
+        TextReplacer.forgetCopy()
         activity.map(ProcessInfo.processInfo.endActivity)
         activity = nil
         resetIdleTimer()

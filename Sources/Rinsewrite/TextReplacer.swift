@@ -238,10 +238,11 @@ enum TextReplacer {
     /// How long the app took to answer the last ⌘C.
     private static var answerTime: TimeInterval = 0
     /// Where the copied text is selected, if the app says.
-    private static var copiedFrom: (field: AXUIElement, place: Place)?
+    private static var copiedFrom: (field: AXUIElement, place: Place, text: String)?
     struct Place { var location, length, characters: Int }
     /// Tests ask made-up fields.
     static var place: (AXUIElement) -> Place? = systemPlace
+    static var written: (AXUIElement, NSRange) -> String? = systemWritten
 
     /// Copies the selection. With nothing selected and `wholeField` on, it
     /// presses ⌘A first, so the whole text field gets rinsed. Calls back on
@@ -257,8 +258,8 @@ enum TextReplacer {
             unrestored = (snapshot, nil, nil)
             copy(wholeField: wholeField, app: frontApp) { copied in
                 noticeCopies()
-                if case .text = copied, let field = focusedField(), let place = place(field), place.length > 0 {
-                    copiedFrom = (field, place)
+                if case .text(let text) = copied, let field = focusedField(), let place = place(field), place.length > 0 {
+                    copiedFrom = (field, place, text)
                 }
                 completion(copied)
             }
@@ -412,17 +413,44 @@ enum TextReplacer {
     enum Since { case same, typedOver, changed }
 
     static var sinceCopy: Since {
-        guard let (was, before) = copiedFrom, let field = focusedField() else { return .same }
+        guard let (was, before, text) = copiedFrom, let field = focusedField() else { return .same }
         guard CFEqual(field, was) else { return .changed }
         guard let now = place(field) else { return .same } // too busy to say
         if now.location == before.location, now.length == before.length { return .same }
         let typed = now.characters - (before.characters - before.length)
         let isOver = typed > 0 && typed != before.length && now.location == before.location + typed // not a click at its end
-        return now.length == 0 && isOver ? .typedOver : .changed
+        guard now.length == 0, isOver else { return .changed }
+        // → and a few words more, or some letters deleted: the message is still there.
+        guard let new = written(field, NSRange(location: before.location, length: typed)) else { return .changed }
+        return isPart(of: text, in: new) ? .changed : .typedOver
+    }
+
+    /// Whether new begins or ends with some of text. Spaces and line breaks
+    /// don't count: apps copy them differently.
+    private static func isPart(of text: String, in new: String) -> Bool {
+        let a = text.filter { !$0.isWhitespace }, b = new.filter { !$0.isWhitespace }
+        let start = zip(a, b).prefix { $0 == $1 }.count, end = zip(a.reversed(), b.reversed()).prefix { $0 == $1 }.count
+        return max(start, end) >= min(3, a.count)
+    }
+
+    /// Nothing you typed is kept after a rinse.
+    static func forgetCopy() {
+        copiedFrom = nil
+        unconfirmed = nil
     }
 
     /// The key you typed replaced the whole field, which ⌘A had selected.
     static var hasTypedOverAll: Bool { selectedAll != nil && sinceCopy == .typedOver }
+
+    /// Some apps give out only the whole text of a field.
+    private static func systemWritten(in field: AXUIElement, range: NSRange) -> String? {
+        var place = CFRange(location: range.location, length: range.length), text: CFTypeRef?
+        if let value = AXValueCreate(.cfRange, &place),
+           AXUIElementCopyParameterizedAttributeValue(field, kAXStringForRangeParameterizedAttribute as CFString, value, &text) == .success,
+           let text = text as? String, !text.isEmpty { return text }
+        guard let all = attribute(kAXValueAttribute, of: field) as? NSString, NSMaxRange(range) <= all.length else { return nil }
+        return all.substring(with: range)
+    }
 
     private static func systemPlace(in field: AXUIElement) -> Place? {
         guard let value = selectedRange(in: field)?.value,

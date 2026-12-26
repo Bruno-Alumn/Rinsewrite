@@ -29,6 +29,7 @@ final class CopyTests: XCTestCase {
         TextReplacer.pressCommand = { _, _ in }
         TextReplacer.focusedField = { nil }
         TextReplacer.place = { _ in nil }
+        TextReplacer.written = { _, _ in nil }
     }
 
     private var pasteboard: NSPasteboard { TextReplacer.pasteboard }
@@ -134,7 +135,7 @@ final class CopyTests: XCTestCase {
     func testWhatHappensToTheSelectionDuringARinse() {
         // Stand-ins for two fields; nothing is asked of them.
         let field = AXUIElementCreateApplication(1), next = AXUIElementCreateApplication(2)
-        func since(_ now: (location: Int, length: Int, characters: Int)?, in focused: AXUIElement? = field, isAll: Bool = false) -> TextReplacer.Since {
+        func since(_ now: (location: Int, length: Int, characters: Int)?, in focused: AXUIElement? = field, isAll: Bool = false, written: String? = "x") -> TextReplacer.Since {
             TextReplacer.focusedField = { field }
             TextReplacer.place = { _ in .init(location: 0, length: 10, characters: 10) }
             pressed = ""
@@ -142,6 +143,7 @@ final class CopyTests: XCTestCase {
             XCTAssertEqual(copied(), .text("Hello wrld"))
             TextReplacer.focusedField = { focused }
             TextReplacer.place = { _ in now.map { .init(location: $0.location, length: $0.length, characters: $0.characters) } }
+            TextReplacer.written = { _, _ in written }
             return TextReplacer.sinceCopy
         }
         XCTAssertEqual(since((0, 10, 10)), .same)
@@ -151,6 +153,13 @@ final class CopyTests: XCTestCase {
         XCTAssertFalse(TextReplacer.hasTypedOverAll)
         XCTAssertEqual(since((1, 0, 1), isAll: true), .typedOver)
         XCTAssertTrue(TextReplacer.hasTypedOverAll)
+        // The message is still there: pasted now, it would be there twice.
+        XCTAssertEqual(since((13, 0, 13), isAll: true, written: "Hello wrld ok"), .changed) // →, and more typed
+        XCTAssertEqual(since((13, 0, 13), isAll: true, written: "Hello\u{a0}wrld\nok"), .changed) // the app copies its spaces as others
+        XCTAssertEqual(since((8, 0, 8), isAll: true, written: "Hello wr"), .changed) // →, and two letters deleted
+        XCTAssertEqual(since((11, 0, 11), isAll: true, written: "Hello world"), .changed) // →, and the word typed again
+        XCTAssertEqual(since((11, 0, 11), isAll: true, written: nil), .changed) // the app doesn't say
+        XCTAssertEqual(since((11, 0, 11), isAll: true, written: "Hey, thanks"), .typedOver)
         XCTAssertEqual(since((3, 0, 10)), .changed) // a click
         XCTAssertEqual(since((10, 0, 10)), .changed) // a click at the end
         XCTAssertEqual(since((6, 4, 10)), .changed) // a double-click on a word
@@ -168,10 +177,13 @@ final class CopyTests: XCTestCase {
         answer = { _ in self.write("wrld") }
         XCTAssertEqual(copied(), .text("wrld"))
         TextReplacer.place = { _ in .init(location: 8, length: 0, characters: 18) } // two letters
+        TextReplacer.written = { XCTAssertEqual($1, NSRange(location: 6, length: 2)); return "ok" }
         XCTAssertEqual(TextReplacer.sinceCopy, .typedOver)
         XCTAssertFalse(TextReplacer.hasTypedOverAll)
         TextReplacer.place = { _ in .init(location: 6, length: 0, characters: 16) } // deleted
         XCTAssertEqual(TextReplacer.sinceCopy, .changed)
+        TextReplacer.forgetCopy()
+        XCTAssertEqual(TextReplacer.sinceCopy, .same) // the rinse is over
     }
 
     /// An app that doesn't say what's selected gets 0.35 seconds to copy, and
