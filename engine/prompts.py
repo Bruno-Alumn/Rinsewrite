@@ -240,8 +240,6 @@ def detect(text: str) -> tuple[str | None, float]:
             scores["French"] += 2 / len(words)
     for lang, only in _ONLY.items():
         scores[lang] += min(3 * len(only.findall(text)) / len(words), 1.5)
-    if (m := re.search(r"(?<!\bje )(?<!y )\bvais a (\w+[aeií]r)(?:[mts]e|l[eoa]s?|nos)?\b", text, re.I)) and _bare_freqs("es").get(_norm(m[1]), 0.0) > 3.6:
-        scores["Spanish"] += 1.5  # "vais a venir", not "vais a montpellier"
     if re.search(r"[ñ¿¡]", text):
         scores["Spanish"] += 0.5
     if re.search(r"[çœèêë]", text):
@@ -831,8 +829,8 @@ def _whole_words() -> frozenset[str]:
 
 
 # Names the lists don't have, often typed in small letters: "temu" isn't "time", nor "eoin" "even".
-_NAMED = """temu shein canva revolut wordle strava duolingo primark grindr costco lyft hinge discord eoin aoife niamh saoirse cillian roisin oisin tadhg sinead maeve caoimhe ngozi chidi amara
-    mehmet deniz ayse fatma arjun priya aarav ananya divya kavya itzel citlali dayana yuliana olena bogdan kasia jakub matej mateja maelys haruto minji jisoo """
+_NAMED = """temu shein canva revolut wordle strava duolingo primark grindr lyft hinge discord eoin aoife niamh saoirse cillian tadhg sinead maeve caoimhe ngozi chidi amara
+    mehmet deniz fatma arjun priya aarav ananya divya kavya itzel citlali dayana yuliana bogdan kasia jakub matej mateja maelys minji jisoo """
 # Words of today's messages that the lists don't have.
 _TEXTED = {code: frozenset((_NAMED + words).split()) for code, words in {
     "en": """vibin bussin simping goated venmo zelle tiktok tiktoks facetimed facetiming dming dmed soz bdays wk wks yr yrs pto wfh kpi kpis doordash ubered ubering rizz sus sussy delulu yeet
@@ -970,11 +968,10 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"hubieron(?= (?:(?:much|poc|vari|tant|algun|demasiad|un)[oa]s|problemas|dos|tres|m[aá]s de)\b)", "hubo"),
         (r"han habido(?= (?:(?:much|poc|vari|tant|algun|demasiad|un)[oa]s|problemas|dos|tres|m[aá]s)\b)", "ha habido"),
         (r"hacia(?= (?:(?:much|tant|un|vari)[oa]s |\d+ |dos |tres |como )?(?:a[ñn]os|meses|siglos|semanas|d[ií]as) que\b)", "hacía"),
-        (r"((?:me|nos|(?:[eé]l|ella|mi (?:ex|novi[oa]|amig[oa])) (?:me|te|le|nos|les|l[oa]s?)) )dejo(?= (?:en (?:visto|le[ií]do)|plantad[oa]s?|tirad[oa]s?)\b)", r"\1dejó"),
+        (r"((?:me|nos) )dejo(?= (?:en (?:visto|le[ií]do)|plantad[oa]|tirad[oa])\b)", r"\1dejó"),
         (r"(lo que (?:me|nos) )paso(?! (?:por (?:el (?:forro|arco)|los? |las? )|(?:todo )?(?:el d[ií]a|la (?:vida|tarde|noche|semana)|las? \w+ |horas)))", r"\1pasó"),
-        (r"(lo que les? )paso(?! (?:por|en) (?:correo|e?-?mail|wh?[au]ts\w*|wsp|privado|interno|mensaje|aqu[ií]|(?:el|un|este) (?:grupo|chat|correo|e?-?mail|mensaje|link|enlace|archivo|documento|pdf))\b)", r"\1pasó"),
-        (r"(lo que te )paso(?= (?:ayer|anoche|antier|anteayer|el otro d[ií]a|la semana pasada|a ti)\b)", r"\1pasó"),
-        (r"((?:ayer|anoche|antier|anteayer) (?:me|te|les?) )(toc|falt)o\b", r"\1\2ó"),
+        (r"(lo que les? )paso(?! (?:por|en) )", r"\1pasó"),
+        (r"(lo que te )paso(?= (?:ayer|anoche|antier|anteayer|el otro d[ií]a|la semana pasada)\b)", r"\1pasó"),
         (r"((?:que|pero|y|si|porque|pq|cuando|como) )el(?= no (?:(?:me|te|se|lo|la|le|les|nos) )?(?:tiene|quiere|puede|sabe|viene|va|est[aá]|es|era|fue|hizo|dijo|contesta|entiende|cree|hace|dice|vino|quiso|pudo|come|bebe|sale|trabaja)\b)", r"\1él"),
         (r"(no (?:me )?(?:entiendo|entend[ií]|imagino|imaginas) )que(?= (?:(?:me|te|le|les|nos|se) )?(?:pasa|pas[oó]|hace|haces|hacer|quiere|quieres|decir)\b)", r"\1qué"),
         (r"((?:entiendo|entend[ií]|imagino|imaginas) )que(?= (?:(?:me|te|le|les|nos|se) )?(?:pasa|pas[oó]|haces?|hacer|decir|quieres?(?: (?:decir|hacer))?)\s*(?:$|[.,;!?]))", r"\1qué"),

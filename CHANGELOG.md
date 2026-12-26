@@ -32,7 +32,6 @@ More typos fixed, less of the rest touched
 - Short messages keep their words: "nos apasiona" could turn into "no me
   apasiona", "mas tarde" into "máscara tarde", "a que hora cenas" into "a qué
   hora cen".
-- "vais a venir" is read as Spanish, not French.
 - Names in small letters stay names: "temu" could turn into "time", "eoin" into
   "even".
 - "oat milk" no longer turns into "out milk", nor "me tiene harta" into "me lo

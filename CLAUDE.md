@@ -40,8 +40,8 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
 
 - `make install`: build, sign, replace /Applications/Rinsewrite.app, open it.
 - `make test`: Swift unit tests, the engine's rule tests and a launch check.
-- `make eval`: typo, language, drift, keep, meaning, rare word, accent and
-  message evals (needs the engine installed). Baselines: typo word accuracy 0.952, Spanish drift 1/75,
+- `make eval`: typo, language, drift, keep, meaning, rare word, accent, mistake
+  and message evals (needs the engine installed). Baselines: typo word accuracy 0.952, Spanish drift 1/75,
   English 0/20, French 0/10, language problems 0/330, keep 0/285 lost.
   Look at the keep eval's unchanged results too (`-v`, 19, 18 of them at Minimal): a broken
   check makes the engine leave text alone, which counts as nothing lost.
@@ -127,12 +127,17 @@ DMG the way the updater does and publishes it. The in-app updater needs the
   sure". Compare both ways before adding one.
 - `Engine._closer` asks again when a text of up to 9 words without a typo comes
   back with other words (`typed.reworded`), not only other forms of them. The
-  evals hardly notice it, short everyday sentences do: of 480 with 2 to 4 words,
-  37 change instead of 58. Asking again for every change undid grammar fixes
+  evals hardly notice it, short everyday sentences do: of 960 with 2 to 4 words,
+  78 change instead of 124. Asking again for every change undid grammar fixes
   ("they was late"), and with no limit on length it took 7% more model work.
-  Small words that were swapped or dropped don't count, or "he no like coffee"
-  and "i enjoy to swim" stay as typed; new ones do ("tengo el dentista"). No eval
-  has such learner's mistakes, so try some after changing `reworded`.
+  Grammar's small words count less, or "he no like coffee" and "i enjoy to swim"
+  stay as typed: English may lose them and gain those people leave out, Spanish
+  and French may only swap them ("tengo el dentista" is asked again). Irregular
+  forms ("bring", "brought") are one word: `_IRREGULAR_EN`.
+- After changing `reworded`, `_related` or `as_typed`, run `test_mistakes.py`
+  (learners' mistakes: Light 39/63, Standard 53/63, as in 1.1.6) and compare new
+  mistakes with the last release too. A rule that put "your dog are cute" back
+  passed every other eval and three reviews, at 31 and 43 of 63.
 - `french.as_typed` puts back what was typed right, so each rule in it can also
   undo a good correction. Its first version put back "vous avez finit" and "on a
   manger", and at Formal wrote "nous nous voit". After changing it, try typed
@@ -153,7 +158,7 @@ DMG the way the updater does and publishes it. The in-app updater needs the
   everyday sentences the way people do and lists what comes back different. It
   finds more than the evals do. Of 250 sentences (seed 2), it changes 7 in
   English, 10 in French and 10 in Spanish; of 300 no rule was written with (seed 11),
-  21, 9 and 13 (1.1.6: 25, 21 and 20). After changing `mixups.py`, run
+  21, 9 and 12 (1.1.6: 25, 21 and 20). After changing `mixups.py`, run
   `test_mixups.py` (no model): 600,000 correct sentences, 31 changed, nearly
   all typos in Tatoeba; 462,909 planted mistakes, 105,642 fixed, 50 wrong.
 - `rare_*.txt` (made by `build_rare_words.py`) holds real words that aren't in

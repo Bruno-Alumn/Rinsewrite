@@ -83,6 +83,7 @@ eval:
 	"$(VENV)" engine/tests/test_meaning.py
 	"$(VENV)" engine/tests/test_rare.py
 	"$(VENV)" engine/tests/test_accents.py
+	"$(VENV)" engine/tests/test_mistakes.py
 	"$(VENV)" engine/tests/test_messages.py
 	"$(VENV)" engine/tests/test_messages.py engine/tests/messages_unseen.txt
 

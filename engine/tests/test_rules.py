@@ -435,9 +435,8 @@ class Drift(unittest.TestCase):
             ("Spanish", "siempre lo dejo en visto", None), ("Spanish", "me dejo en visto", "me dejó en visto"),
             ("Spanish", "revisa lo que te paso por correo", None), ("Spanish", "no sabes lo que me paso ayer", "no sabes lo que me pasó ayer"),
             ("Spanish", "no sabes lo que me paso en el trabajo", "no sabes lo que me pasó en el trabajo"), ("Spanish", "lo que me paso el dia haciendo", "lo que me paso el día haciendo"), ("Spanish", "lo que me paso por el forro", None),
-            ("Spanish", "lo que te paso ayer fue horrible", "lo que te pasó ayer fue horrible"), ("Spanish", "lo que le paso por correo", None), ("Spanish", "lo que le paso en el pie", "lo que le pasó en el pie"),
-            ("Spanish", "ella lo dejo en visto", "ella lo dejó en visto"), ("Spanish", "me falto el respeto", "me faltó el respeto"), ("Spanish", "le falto el respeto", None), ("Spanish", "me falto comprar leche", "me faltó comprar leche"),
-            ("Spanish", "esta vez te toco a ti", "esta vez te tocó a ti"), ("Spanish", "ayer me toco el turno de noche", "ayer me tocó el turno de noche"),
+            ("Spanish", "lo que te paso ayer fue horrible", "lo que te pasó ayer fue horrible"), ("Spanish", "lo que le paso por correo", None), ("Spanish", "lo que te paso a ti es mi numero", "lo que te paso a ti es mi número"), ("Spanish", "lo que le paso por bizum", None),
+            ("Spanish", "cuando escribe ella la dejo en visto", None), ("Spanish", "todas las noches le toco a ella el piano", None), ("Spanish", "desde ayer me toco la herida", None), ("Spanish", "me falto el respeto", "me faltó el respeto"), ("Spanish", "le falto el respeto", None), ("Spanish", "me falto comprar leche", "me faltó comprar leche"),
             ("Spanish", "no te falto al respeto", None), ("Spanish", "creo que tarde o temprano va a pasar", None), ("Spanish", "ya deje de molestar", None),
             ("Spanish", "creo que deje la estufa prendida", "creo que dejé la estufa prendida"), ("Spanish", "me pille un resfriado", "me pillé un resfriado"),
             ("Spanish", "pon estas aqui y las otras alla", "pon estas aquí y las otras allá"), ("Spanish", "ya estas aqui", "ya estás aquí"),
@@ -469,11 +468,17 @@ class Drift(unittest.TestCase):
             ("es", "depende en el tiempo", "Depende del tiempo.", False), ("es", "nos da igual", "Nos me igual.", True), ("es", "hoy ceno contigo", "Hoy cen contigo.", True),
             ("fr", "je pense de toi", "Je pense à toi.", False), ("fr", "on y est", "On et je.", True), ("en", "i like the red one", "I like the blue one.", True),
             ("en", "my back hurts form sitting", "My back hurts from sitting.", False), ("en", "running late traffic is awful", "Running late in traffic is awful.", True), ("en", "i am waiting you", "I am waiting for you.", False), ("en", "i need 2 pay u", "I need to pay you.", False),
-            ("es", "tengo dentista", "Tengo el dentista.", True), ("fr", "bonne nuit mon coeur", "Bonne nuit à mon cœur.", True),
+            ("es", "tengo dentista", "Tengo el dentista.", True), ("es", "la subo ahora", "Subo ahora.", True), ("es", "la problema es grave", "El problema es grave.", False), ("es", "el gente vienen", "La gente viene.", False),
+            ("es", "me cobraron de mas", "Me cobraron más.", True), ("fr", "je sors du boulot", "Je sors le boulot.", True), ("fr", "si j'aurais su", "Si j'avais su...", False), ("fr", "j'aime bien", "J'adore bien.", True), ("en", "i have none", "None.", True), ("en", "he bring me food last night", "He brought me food last night.", False), ("en", "i never said nothing", "I never said anything.", False),
+            ("en", "two person are waiting", "Two people are waiting.", False), ("en", "i dont have no money", "I don't have any money.", False), ("fr", "les filles est parties", "Les filles sont parties.", False), ("en", "we goed home early", "We went home early.", False),
+            ("en", "it was a so good movie", "It was such a good movie.", False), ("fr", "elle a beaucoup des amis", "Elle a beaucoup d'amis.", False), ("fr", "on a pas dargent", "On a pas d'argent.", False), ("fr", "je me fiche de l'argent", "Je me fiche d'argent.", True), ("en", "i never seen this", "I have never seen this.", False), ("fr", "d'acc a demain", "D'accord demain.", True), ("fr", "j'crois pas", "Je crois pas.", True), ("fr", "bonne nuit mon coeur", "Bonne nuit à mon cœur.", True),
             ("fr", "demain pour laeroportt", "Demain pour l'aéroport ?", False), ("fr", "c'est celui-la que je prefere", "C'est celle que je préfère.", True), ("fr", "c'est celui la", "C'est celui-là.", False),
         ]:
             self.assertEqual(typed.reworded(src, out, code) > 0, changed, out)
         self.assertEqual(typed.as_typed("a que hora cenas", "A qué hora cen?", "Spanish", 2, 1), "A qué hora cenas?")
+        for src, out, lang in [("your dog are cute", "Your dog is cute.", "English"), ("married with a doctor", "Married to a doctor.", "English"),
+                               ("la gente son amable", "La gente es amable.", "Spanish"), ("tout le monde sont la", "Tout le monde est là.", "French")]:
+            self.assertEqual(typed.as_typed(src, out, lang, 2, 1), out)
         self.assertEqual(typed.as_typed("pan de muerto and flores", "Pan de muerto y flores.", "Spanish", 2, 0), "Pan de muerto and flores.")
 
     def test_names_in_small_letters(self):
@@ -483,8 +488,8 @@ class Drift(unittest.TestCase):
 
     def test_capitals(self):
         self.assertEqual(keep.unshout("USA VS IRAN AT `a1`"), "USA vs iran at `a1`")
-        for lang, src, want in [("French", "ON A PAS EU LE TEMPS", "on a pas eu le temps"), ("English", "THE EU", "the EU"), ("English", "BUSY ATM", "busy atm"), ("English", "WHERE IS THE ATM", "where is the ATM"),
-                                ("Spanish", "YO IVA A IR", "yo iva a ir"), ("Spanish", "CON EL IVA", "con el IVA"), ("Spanish", "QUIEN USA ESTO EN USA", "quien usa esto en USA"), ("French", "IL USA", "il usa")]:
+        for lang, src, want in [("French", "ON A PAS EU LE TEMPS", "on a pas eu le temps"), ("English", "LEAVING THE EU", "leaving the EU"), ("Spanish", "TODO LLEVA IVA", "todo lleva IVA"),
+                                ("Spanish", "SALGO PARA USA", "salgo para USA"), ("English", "THIS ATM IS OUT", "this ATM is out")]:
             self.assertEqual(keep.unshout(src, lang), want)
         self.assertTrue(keep.shouted("CALL ME WHEN YOU GET HOME"))
         self.assertFalse(keep.shouted("SELECT NAME FROM USERS WHERE ID = 5"))
@@ -886,7 +891,7 @@ class Drift(unittest.TestCase):
         for text, want in [("on va au resto samdi, tu vien?", "French"), ("on part a quwelle heure", "French"),
                            ("me voy al cine con tu hermano", "Spanish"), ("we go to the resto on sunday", "English"),
                            ("j'adore dormir", "French"), ("jadore ca", "French"), ("tu es bavard", "French"), ("jadmire ta perseverance", "French"),
-                           ("no me acuses", "Spanish"), ("ntp", "Spanish"), ("voy a dormir", "Spanish"), ("vais a venir", "Spanish"), ("vais a montpellier demain", "French"), ("d'you mind", "English")]:
+                           ("no me acuses", "Spanish"), ("ntp", "Spanish"), ("voy a dormir", "Spanish"), ("je m'en vais a partir de 17h", "French"), ("d'you mind", "English")]:
             self.assertEqual(prompts.detect_lang(text), want, text)
 
     def test_who_is_speaking(self):

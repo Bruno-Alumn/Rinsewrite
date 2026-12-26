@@ -156,9 +156,9 @@ def parts(text: str, main: str | None) -> list[tuple[str, str | None]]:
     for i, (before, w) in enumerate(zip(typed, typed[1:]), 1):
         if w == "las" and before != "a" and (fits[i - 1][2] >= fits[i - 1][1] - 0.5 or "tu" in typed[i + 1 : i + 2]):  # "tu l'as vu" or "te las doy"
             fits[i][2] = fits[i][1]
-    if main == "Spanish":  # "le envie una foto", "me case", "vais a venir": Spanish verbs, though other languages have them
-        for i, w in enumerate(typed):
-            if w == "vais" and typed[i + 1 : i + 2] == ["a"] and not (i and typed[i - 1] in ("je", "y", "j'y", "m'y")) or i and typed[i - 1] in ("me", "te", "le", "les", "os", "nos", "lo", "la", "se") and verbs.infinitives(plain(w)):
+    if main == "Spanish":  # "le envie una foto", "me case", "si me vais a venir": Spanish verbs, though other languages have them
+        for i, w in enumerate(typed[1:], 1):
+            if typed[i - 1] in ("me", "te", "le", "les", "os", "nos", "lo", "la", "se") and verbs.infinitives(plain(w)):
                 fits[i][1] = max(fits[i])
     # A capital inside a sentence is a name, in any language.
     for i, m in enumerate(words):

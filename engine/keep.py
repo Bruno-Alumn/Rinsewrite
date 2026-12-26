@@ -106,17 +106,12 @@ def shouted(masked: str) -> bool:
 
 
 _SQL = re.compile(r"\s*(?:SELECT\b.+\bFROM|INSERT INTO|DELETE FROM|UPDATE \S+ SET|CREATE TABLE|ALTER TABLE|DROP TABLE)\b")
-_ACRONYM = r"\b(?:UK|FBI|CIA|NASA|NATO|NBA|NFL|NHL|MLB|UFC|FIFA|UEFA|CEO|CFO|CTO|VIP|FAQ|PDF|USB|GPS|API|SQL|HTML|CSS|URL|TV|DJ|DNI|EEUU|ONU|SNCF|TVA|RER|PDG)\b"
-_ACRONYM_IN = {  # "eu", "usa" and "iva" are words too, and "atm" is "at the moment"
-    "English": r"\b(?:USA|EU)\b|(?:(?<=\bTHE )|(?<=\bAN ))ATM\b",
-    "Spanish": r"(?:(?<=\bEN )|(?<=\bDE )|(?<=\bA )|(?<=\bLOS ))USA\b|(?:(?<=\bEL )|(?<=\bDEL )|(?<=\bCON )|(?<=\bSIN )|(?<=\bM[AÁ]S ))IVA\b(?! A\b)",
-    "French": r"(?:(?<=\bAUX )|(?<=\bLES )|(?<=\bDES ))USA\b",
-}
+_ACRONYM = re.compile(r"\b(?:USA|UK|EU|FBI|CIA|NASA|NATO|NBA|NFL|NHL|MLB|UFC|FIFA|UEFA|CEO|CFO|CTO|VIP|FAQ|PDF|USB|GPS|ATM|API|SQL|HTML|CSS|URL|TV|DJ|DNI|IVA|EEUU|ONU|SNCF|TVA|RER|PDG)\b")
 
 
 def unshout(masked: str, lang: str | None = None) -> str:
     """masked in small letters, but for "USA" and the like: "usa" comes back as "use"."""
-    return re.sub(rf"({_ACRONYM}|{_ACRONYM_IN[lang or 'English']})|\w+", lambda m: m[0] if m[1] else m[0].lower(), masked)
+    return re.sub(rf"({_ACRONYM.pattern})|\w+", lambda m: m[0] if m[1] and not (m[0] == "EU" and lang == "French") else m[0].lower(), masked)  # "J'AI PAS EU LE TEMPS"
 
 
 def shout(text: str) -> str:

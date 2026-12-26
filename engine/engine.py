@@ -264,7 +264,8 @@ class Engine:
     def _correct_masked(self, masked: str, level: int, lang: str | None, prose: str, item: bool = False) -> dict:
         """Correct a line, or a part of one, that has stand-ins for its links."""
         grammar, humanize = prompts.split_mode(level)
-        shouted = keep.shouted(masked)
+        # "MAD BCN AGP" above other lines is a row of codes.
+        shouted = keep.shouted(masked) and (keep.shouted(prose) or bool(re.search(r"[^\W\d_]{4}", masked)))
         # Standard and up correct capitals, but not one line's of a text in small letters: a heading.
         in_capitals = shouted and (grammar < 2 or not keep.shouted(prose))
         if shouted:  # the model reads "CALL ME WEHN U GET HOEM" worse than "call me wehn u get hoem"
