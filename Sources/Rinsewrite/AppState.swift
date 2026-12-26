@@ -178,9 +178,12 @@ final class AppState: ObservableObject {
         let started = Date()
         let target = TextReplacer.frontApp
         // Puts things back as they were when there's nothing to paste.
-        func putBack() {
+        func putBack(_ text: String? = nil) {
+            let isInFront = TextReplacer.frontApp == target
+            // Selecting the whole field made it easy to type over: bring it back.
+            if isInFront, let text, TextReplacer.hasTypedOverAll { return TextReplacer.paste(text) }
             TextReplacer.restoreNow()
-            if TextReplacer.frontApp == target { TextReplacer.deselect() }
+            if isInFront, TextReplacer.sinceCopy == .same { TextReplacer.deselect() }
         }
         let copiedLate = "This app didn't copy in time, so nothing was changed. Try again"
         TextReplacer.copy(wholeField: wholeField) { [weak self] copied in
@@ -191,6 +194,7 @@ final class AppState: ObservableObject {
                 case .clipboardBusy: return self.fail("Couldn't read your clipboard. Try again, or copy something else")
                 case .late: return self.fail(copiedLate)
                 case .selectFirst: return self.fail("In this app, select the text first")
+                case .oneLine: return self.fail("Select part of the line, or several: this app also copies a line that isn't selected")
                 default: return self.fail(self.wholeField ? "No text found here" : "Nothing selected")
                 }
             }
@@ -212,7 +216,7 @@ final class AppState: ObservableObject {
                     let ms = Int(Date().timeIntervalSince(started) * 1000)
                     let rinsed = answer.text
                     guard rinsed != text else {
-                        putBack()
+                        putBack(text)
                         if let language = answer.otherLanguage { return self.fail(Self.cantCorrect(language)) }
                         return self.finish(note: "nothing to change (\(ms) ms)")
                     }
@@ -224,7 +228,7 @@ final class AppState: ObservableObject {
                         } else if TextReplacer.hasNewCopy {
                             TextReplacer.restoreNow() // which keeps the new copy
                             self.fail("You copied something else, so nothing was pasted")
-                        } else if TextReplacer.hasLostSelection {
+                        } else if TextReplacer.sinceCopy == .changed {
                             TextReplacer.restoreNow()
                             self.fail("The selection changed, so nothing was pasted")
                         } else if !isConfirmed {
@@ -236,7 +240,7 @@ final class AppState: ObservableObject {
                         }
                     }
                 case .failure(let error):
-                    putBack()
+                    putBack(text)
                     self.fail(error.localizedDescription)
                 }
             }

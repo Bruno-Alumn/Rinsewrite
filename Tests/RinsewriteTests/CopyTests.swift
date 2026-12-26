@@ -27,6 +27,8 @@ final class CopyTests: XCTestCase {
         TextReplacer.pasteboard.releaseGlobally()
         TextReplacer.pasteboard = .general
         TextReplacer.pressCommand = { _, _ in }
+        TextReplacer.focusedField = { nil }
+        TextReplacer.place = { _ in nil }
     }
 
     private var pasteboard: NSPasteboard { TextReplacer.pasteboard }
@@ -104,8 +106,8 @@ final class CopyTests: XCTestCase {
     func testTheLineACodeEditorCopiesIsNotASelection() {
         TextReplacer.frontID = { "com.jetbrains.pycharm" }
         answer = { _ in self.write("teh line\n") }
-        XCTAssertEqual(copied(), .selectFirst)
-        XCTAssertEqual(copied(wholeField: false), .nothing)
+        XCTAssertEqual(copied(), .oneLine)
+        XCTAssertEqual(copied(wholeField: false), .oneLine)
         answer = { _ in self.write("teh line\nand another\n") }
         XCTAssertEqual(copied(), .text("teh line\nand another\n"))
         // VS Code says which it is; so do the many editors built on it.
@@ -119,6 +121,68 @@ final class CopyTests: XCTestCase {
             XCTAssertEqual(copied(), isUnselected ? .selectFirst : .text("teh line\n"))
         }
         XCTAssertFalse(pressed.contains("a"))
+    }
+
+    /// The cursor is on an empty line, and the app copies that.
+    func testAnEmptyLineIsNoLateAnswer() {
+        answer = { if $0 == "c" { self.write(self.pressed == "c" ? "\n" : "the whole field") } }
+        XCTAssertEqual(copied(), .text("the whole field"))
+        XCTAssertEqual(pressed, "cac")
+    }
+
+    /// "Hello wrld", all of it selected, and what happens to it before the paste.
+    func testWhatHappensToTheSelectionDuringARinse() {
+        // Stand-ins for two fields; nothing is asked of them.
+        let field = AXUIElementCreateApplication(1), next = AXUIElementCreateApplication(2)
+        func since(_ now: (location: Int, length: Int, characters: Int)?, in focused: AXUIElement? = field, isAll: Bool = false) -> TextReplacer.Since {
+            TextReplacer.focusedField = { field }
+            TextReplacer.place = { _ in .init(location: 0, length: 10, characters: 10) }
+            pressed = ""
+            answer = { if $0 == "c", !isAll || self.pressed == "cac" { self.write("Hello wrld") } } // ⌘A selected it, or you did
+            XCTAssertEqual(copied(), .text("Hello wrld"))
+            TextReplacer.focusedField = { focused }
+            TextReplacer.place = { _ in now.map { .init(location: $0.location, length: $0.length, characters: $0.characters) } }
+            return TextReplacer.sinceCopy
+        }
+        XCTAssertEqual(since((0, 10, 10)), .same)
+        XCTAssertEqual(since((0, 10, 10), in: nil), .same) // the app doesn't say
+        XCTAssertEqual(since(nil), .same) // nor does a busy one
+        XCTAssertEqual(since((1, 0, 1)), .typedOver) // "x": the message is gone, and only the paste has it
+        XCTAssertFalse(TextReplacer.hasTypedOverAll)
+        XCTAssertEqual(since((1, 0, 1), isAll: true), .typedOver)
+        XCTAssertTrue(TextReplacer.hasTypedOverAll)
+        XCTAssertEqual(since((3, 0, 10)), .changed) // a click
+        XCTAssertEqual(since((10, 0, 10)), .changed) // a click at the end
+        XCTAssertEqual(since((6, 4, 10)), .changed) // a double-click on a word
+        XCTAssertEqual(since((0, 0, 0)), .changed) // sent
+        XCTAssertEqual(since((0, 0, 1)), .changed) // sent, and the app keeps a line break
+        XCTAssertEqual(since((0, 10, 10), in: next), .changed) // Tab, to a field that has text too
+        XCTAssertEqual(since(nil, in: next), .changed) // a button
+    }
+
+    /// Typed over a selection of your own, in the middle of a text.
+    func testTypingOverPartOfTheText() {
+        let field = AXUIElementCreateApplication(1)
+        TextReplacer.focusedField = { field }
+        TextReplacer.place = { _ in .init(location: 6, length: 4, characters: 20) }
+        answer = { _ in self.write("wrld") }
+        XCTAssertEqual(copied(), .text("wrld"))
+        TextReplacer.place = { _ in .init(location: 8, length: 0, characters: 18) } // two letters
+        XCTAssertEqual(TextReplacer.sinceCopy, .typedOver)
+        XCTAssertFalse(TextReplacer.hasTypedOverAll)
+        TextReplacer.place = { _ in .init(location: 6, length: 0, characters: 16) } // deleted
+        XCTAssertEqual(TextReplacer.sinceCopy, .changed)
+    }
+
+    /// An app that doesn't say what's selected gets 0.35 seconds to copy, and
+    /// one that needs them all is as slow to paste.
+    func testASlowAppGetsTimeToPaste() {
+        answer = { _ in self.after(0.25) { self.write("slow") } }
+        XCTAssertEqual(copied(wholeField: false), .text("slow"))
+        XCTAssertGreaterThan(TextReplacer.pasteTime, 2)
+        answer = { _ in self.write("quick") }
+        XCTAssertEqual(copied(wholeField: false), .text("quick"))
+        XCTAssertEqual(TextReplacer.pasteTime, 1)
     }
 
     func testSelectedSpacesAreNotAnEmptyField() {
@@ -142,10 +206,12 @@ final class CopyTests: XCTestCase {
     }
 
     func testTerminals() {
-        for text in ["ls\nnotes.txt\nana@mac ~ % ", "ana@mac Projects % git status", "make test\n❯ ", "root@server:/etc# cat hosts", "[ana@server etc]$ ls", "➜  site git:(main)", "➜  ~ ls", "ana@mac.local ~/Projects % ls"] {
+        for text in ["ls\nnotes.txt\nana@mac ~ % ", "ana@mac Projects % git status", "make test\n❯ ", "root@server:/etc# cat hosts", "[ana@server etc]$ ls", "➜  site git:(main)", "➜  ~ ls", "ana@mac.local ~/Projects % ls",
+                     "Anas-Mac:~ ana$ ", "Anas-MacBook-Pro:site ana$ make", "bash-3.2$ ls", "ana@mac ~> ", "ana@mac ~/D/site (main)> git push"] {
             XCTAssertTrue(TextReplacer.isFromTerminal(text), text)
         }
-        for text in ["can you send it to ana@example.com", "mail me: ana@example.com 50% off", "ana@example.com 50% off", "50 % of them", "see you\n\n", "", "> quoted", "ana@example.com said 100% yes", "➜ call mum\n➜ buy milk", "❯ first point", "ana@example.com 50 % off"] {
+        for text in ["can you send it to ana@example.com", "mail me: ana@example.com 50% off", "ana@example.com 50% off", "50 % of them", "see you\n\n", "", "> quoted", "ana@example.com said 100% yes", "➜ call mum\n➜ buy milk", "❯ first point", "ana@example.com 50 % off",
+                     "ana@acme 50 % de réduction", "note: 5$ each", "pay ana: 20$ today", "lunch: 12:30 $5"] {
             XCTAssertFalse(TextReplacer.isFromTerminal(text), text)
         }
         TextReplacer.frontID = { "com.apple.Terminal" }
