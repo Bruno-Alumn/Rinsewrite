@@ -50,6 +50,9 @@ _SETTLED = [(re.compile(rf"(?<![\w'’-]){a}(?![\w'’-])", re.I), b) for a, b i
     (r"(je (?:ne )?(?:lui |leur |l['’]|t['’]|vous |les |y ))(?:est|es|et)(?= (?:(?:pas|bien|d[ée]j[àa]|trop|tout|jamais|rien|encore|juste) )*(?:\w{2,}é|dit|fait|mis|pris|vus?|vendu|rendu|promis|perdu|cru|lu|"
      r"r[ée]pondu|attendu|entendu|offert|ouvert|[ée]crit)\b)", r"\1ai"),  # "je lui est dit"
     (r"j['’]?est(?= \w)", "j'ai"),
+    # "j'ai perdue mon portefeuille"; not "les clés que j'ai perdues", which agrees
+    (r"((?<!qu['’])(?<!que )(?:j['’]ai|t['’]as|tu as|il a|elle a|on a|nous avons|vous avez|ils ont|elles ont) (?:(?:pas|bien|d[ée]j[àa]|encore|trop|m[êe]me|enfin|juste) )*\w{2,}(?:é|[^aeiouqg]u|[^aeiou]i))(?:es?|(?<=é)s)"
+     r"(?= (?:mon|ma|mes|ton|ta|tes|un|une|le|la|les|des|du|notre|nos|votre|vos)\b(?! (?:mois|jour|semaine|soir|matin|ann[ée]e|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)))", r"\1"),
     (r"nous somme", "nous sommes"),
     (r"((?:dis|dit|disait|pense|penses|pensait|crois|croit|croyait|esp[eè]re|parce|faut|faudrait|veut|veux|voudrais|trouve|para[iî]t|s[uû]re?|jure|peur|alors|pour|avant) )quelle"
      r"(?= (?:est|[ée]tait|sera|a|va|avait|veut|peut|doit|fait|vient|vienne|soit|ait|aille|fasse|puisse|ne|n['’]\w+|m['’]\w+|t['’]\w+|me|te|se|s['’]\w+|viendrai?t?)\b(?! (?:l['’]|(?:la|le|les|ma|mon|ta|ton|sa|son|votre|notre|cette|cet|ce|tu|vous)\b)))", r"\1qu'elle"),

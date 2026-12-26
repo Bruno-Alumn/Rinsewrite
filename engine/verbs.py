@@ -217,8 +217,11 @@ _CLITIC = r"(?:me|te|se|le|les|lo|la|los|las|nos)"
 _PARTICIPLE = r"(?:\w{2,}[ai]do|hecho|dicho|visto|puesto|escrito|abierto|roto|muerto|vuelto|sido|ido)"
 _HAVE = re.compile(rf"\b((?:ya|no|nunca|siempre|todav[ií]a|aun|a[uú]n|q|que|[eé]l|ella|yo|usted|{_CLITIC})) (a|e|as|an) (?={_PARTICIPLE}\b)", re.I)
 _SLIPPED = re.compile(r"\b(se (?:me|te|le|nos|les)) (\w{2,}o)\b", re.I)  # "se me olvido": it can only be the past
-_THEY_DID = re.compile(r"\b(nos|se|(?:me|te|les?)(?= (?:llego|encanto|gusto(?= (?:el|la|los|las|tus?|mis?|sus?|que|mucho (?:el|la|tu)))\b)\b)) (\w{2,}o)\b", re.I)  # "nos mando", "se alargo", "te llego": not "I"
+_THEY_DID = re.compile(r"\b(nos|se|(?:me|te|les?)(?= (?:llego|encanto|falto|costo|sobro|basto|toco|gusto(?= (?:el|la|los|las|tus?|mis?|sus?|que|mucho (?:el|la|tu)))\b)\b)) (\w{2,}o)\b", re.I)  # "nos mando", "se alargo", "te llego": not "I"
 _I_DID = re.compile(r"((?:^|[.!?]\s+)(?:(?:ya|ayer|anoche|hoy|casi|tambi[eé]n|nunca) )*(?:me|te|les?|(?:se|te|me) l[oa]s?)) (\w{3,}e)\b(?! (?:o no|lo que|quien)\b)", re.I)  # "me quede dormido"
+_I_SAY_I_DID = re.compile(  # "creo que deje la estufa prendida", "ya llegue"; not "no creo que deje"
+    r"((?:(?<!\bno )\b(?:creo|juro|s[eé]|supongo|menos mal)|(?:^|[.,!?]\s+|\b(?:pero|y) )es) que (?:ya |no |casi )*(?:(?:me|te|les?|l[oa]s?|se l[oa]s?) )?|(?:^|[.,!?]\s+|\b(?:pero|y|porque) )(?:ya|ayer|anoche) (?:(?:me|te|les?|l[oa]s?|se l[oa]s?) )?)"
+    r"((?!este\b)\w{3,}e)\b(?! (?:o no|lo que|quien|usted)\b)", re.I)
 _START = r"(?:^|[.,;!?¿¡]\s*|\b(?:que|q|y|pero|porque|pq|si|cuando|ojal[aá])\s)\s*"  # not "una de ellas tiene"
 _THEY = re.compile(
     rf"({_START}(?:ellos|ellas|ustedes|(?:mis|tus|sus|los|las|esos|esas|estos|estas) (?!d[ií]as|noches|tardes|veces|"
@@ -286,6 +289,7 @@ def settle(text: str, lang: str | None) -> str:
     text = _HAVE.sub(lambda m: f"{m[1]} h{m[2].lower()} ", text)
     text = _SLIPPED.sub(past, text)
     text = _I_DID.sub(i_did, _THEY_DID.sub(past, text))
+    text = _I_SAY_I_DID.sub(lambda m: i_did(re.match(r"(.*) (\w+)$", m[0], re.S)), text)
     text = _IT_DID.sub(they_did, _PERSON_DID.sub(person_did, text))
     text = _IT_IS.sub(lambda m: m[0] if infinitives(m[2]) and prompts._norm(m[2]) not in _ALSO_VERBS and not re.search(r"(?:[ai]d[oa]|ndo)$", m[2]) else f"{m[1]}está {m[2]}", text)
     text = _ONE.sub(lambda m: m[1] + _AS_ONE.get(prompts._norm(m[2]), m[2][:-1]), text)

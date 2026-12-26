@@ -10,9 +10,11 @@ from collections import Counter
 from difflib import SequenceMatcher
 from functools import lru_cache
 
+import others
 import prompts
 import typed
 import verbs
+import shorthand
 from shorthand import MEANS
 
 _WORD = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*")
@@ -53,15 +55,20 @@ def _fine(w: str, lang: str) -> bool:
     """w is how people write a word, if not always correctly: "dont", "jai", "jpeux", "sooo", "tmrw"."""
     code = prompts._CODES[lang]
     k = w.lower().replace("’", "'")
-    if k in prompts._SLANG or k in MEANS[code] or _LAUGH.match(k):
+    if k in prompts._SLANG or k in MEANS[code] or k in shorthand.KNOWN[code] or _LAUGH.match(k):
         return True
+    if k in prompts._MISSPELLED[code]:
+        return False
     if len(k) < 3:
         return len(k) == 1 or k in _ANYWHERE or prompts._norm(k) in _TWO[code]
     if typed._known(k, code) or prompts.with_apostrophe(k, lang):
         return True
-    if code == "es" and _verb(k):
+    if others.is_borrowed(k, code) or code == "es" and k.endswith("stes") and typed._exists(k[:-1], code):  # "fuistes"
         return True
-    if code == "es" and (m := re.match(r"(\w{2,}?)(?:c?it|[ií]sim|[oó]n|ot|az)[oa]?s?$", k)) and any(typed._exists(m[1] + end, code) for end in ("", "o", "a", "e")):
+    if code == "es" and _verb(k) and not any(  # "mircoles"
+            prompts._freqs(code).get(c, 0.0) >= 4.3 and _slip(prompts._norm(k), prompts._norm(c)) == "less" for c in prompts._word_cands(k, code)):
+        return True
+    if code == "es" and (m := re.match(r"(\w{2,}?)(?:c?it|[ií]sim|[oó]n|ot|az)[oa]?s?$", k)) and any(prompts._freqs(code).get(m[1] + end, 0.0) >= 3.0 for end in ("", "o", "a", "e")):
         return True  # "pesadisima", "ratito"
     if code == "fr" and "'" in k and all(len(part) < 3 or _fine(part, lang) for part in k.split("'")):  # "t'enerver"
         return True
@@ -90,7 +97,7 @@ def _slip(x: str, y: str) -> str:
 
 def _cost(x: str, y: str) -> float:
     kind = _slip(x, y)
-    return 0.5 if kind == "swap" else 0.7 if kind else float(typed._distance(x, y))
+    return 0.5 if kind == "swap" else 0.7 if kind else float(prompts.slips(x, y))
 
 
 def _limit(x: str, y: str, joined: bool) -> float:
@@ -145,6 +152,11 @@ def as_written(src: str, out: str, lang: str) -> str:
     a, b = list(_WORD.finditer(src)), list(_WORD.finditer(out))
     na, nb = ([_bare(m[0]) for m in ms] for ms in (a, b))
     garbled = [not (_fine(m[0], lang) and m[0].lower() not in _SURE[code] or m[0][0].isupper() and m.start() > 0 or re.search(r"[\d_@#/\\.]$", src[: m.start()]) or re.match(r"[\d_@/\\]|\.\w", src[m.end() :])) for m in a]
+    at = others.borrowed(src, code)
+    foreign = [m.start() in at for m in a]
+    for i, w in enumerate(na):  # "je suis so tired"
+        if foreign[i] or len(w) < 4 and w in others.SMALL[code] and any(foreign[max(0, i - 1) : i + 2]):
+            garbled[i] = False
     bare = not re.search(r"\w['’]\w", src) and any(prompts.with_apostrophe(m[0].lower(), lang) or code == "fr" and prompts._contraction(m[0].lower()) for m in a)
     spare = Counter(nb) - Counter(na)  # what the model wrote that wasn't there
     back: list[tuple[int, int, str]] = []
@@ -154,7 +166,9 @@ def as_written(src: str, out: str, lang: str) -> str:
             new = new[0].lower() + new[1:]
         elif a[i][0][0].isupper():
             new = new.upper() if len(a[i][0]) > 1 and a[i][0].isupper() else new[0].upper() + new[1:]
-        back.append((a[i].start(), a[i2 - 1].end(), re.sub(r"['’]", "", new) if bare else new))
+        without = re.sub(r"['’]", "", new)  # "tahts" is "thats"; whoever leaves them out does so everywhere
+        no_mark = bare or without != new and not re.search(r"\w['’]\w", src) and sorted(_bare(new)) == sorted(na[i])
+        back.append((a[i].start(), a[i2 - 1].end(), without if no_mark else new))
 
     for op, i, i2, j, j2 in SequenceMatcher(None, na, nb, autojunk=False).get_opcodes():
         if op == "equal":  # the model missed "emjor" and "aamiga", or it's a name
@@ -179,6 +193,8 @@ def as_written(src: str, out: str, lang: str) -> str:
                         continue
                     x, y = "".join(na[k : k + m]), "".join(nb[n : n + q])
                     d = _cost(x, y)
+                    if m == q == 1 and d <= 2 and y in (likely := [_bare(w) for w in _guesses(a[k][0].lower(), lang)]):
+                        d = min(d, 0.9 if y == likely[0] or _cost(x, likely[0]) >= 1 else 1.5)  # both the model and the letters say so
                     if d <= _limit(x, y, m + q > 2) and all(typed._exists(w[0], code) or _fine(w[0], lang) or w[0][0].isupper() for w in b[n : n + q]):
                         picks.append((d, m, out[b[n].start() : b[n + q - 1].end()]))
             if garbled[k]:
@@ -190,7 +206,7 @@ def as_written(src: str, out: str, lang: str) -> str:
                 put(k, k + m, new)
                 k += m
                 continue
-            if not garbled[k]:
+            if not garbled[k] and not foreign[k]:
                 slip = next((b[n][0] for n in range(j, j2) if spare[nb[n]] and not re.search(r"['’]", b[n][0]) and _slipped(na[k], nb[n], code)), None)
                 if slip:
                     put(k, k + 1, slip)

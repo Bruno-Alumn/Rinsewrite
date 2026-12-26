@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import draft
 import keep
 import minimal
+import others
 import accents
 import french
 import prompts
@@ -83,6 +84,14 @@ class Guess(unittest.TestCase):
         self.assertEqual(64 + len(ahead.next(64, 500)), 96)
         self.assertEqual(len(ahead.next(45, 3)), 3)
         self.assertLessEqual(1 + len(ahead.next(1, 500)), 32)
+
+
+class Capitals(unittest.TestCase):
+    def test_a_message_in_capitals(self):
+        self.assertTrue(keep.shouted("CALL ME WEHN U GET HOEM https://a1.com"))
+        for text in ["NASA", "OK LOL", "I AM Here now", "12:30"]:
+            self.assertFalse(keep.shouted(text), text)
+        self.assertEqual(keep.shout("call me at https://a1.com ñu"), "CALL ME AT https://a1.com ÑU")
 
 
 class Mask(unittest.TestCase):
@@ -214,6 +223,34 @@ class Humanize(unittest.TestCase):
         self.assertEqual(prompts.humanize_post("It's a crucial step."), "It's an important step.")
 
 
+class Languages(unittest.TestCase):
+    """Which language a message is in (others.py)."""
+
+    def test_names_what_is_not_corrected(self):
+        for text, name in [("estic molt cansada avui", "Catalan"), ("oi tudo bem? to chegando em 5 minutos", "Portuguese"), ("ci vediamo domani sera a casa mia", "Italian"),
+                           ("bis morgen dann, ich freue mich", "German"), ("привет как дела", "another alphabet")]:
+            self.assertEqual(others.name(text), name, text)
+        for text in ["i cant come tmrw sry", "no me llego el correo", "jsuis en retard dsl", "ok", "lol", "que tal el weekend?", "tahts not waht i siad", "wey no manches", "", "12:30"]:
+            self.assertIsNone(others.name(text), text)
+
+    def test_parts_of_a_mixed_message(self):
+        for text, main, langs in [("que tal el weekend? we went to la playa", "Spanish", ["Spanish", "English", "Spanish"]), ("vale pues nos vemos at the station", "Spanish", ["Spanish", "English"]),
+                                  ("i miss you ma belle on se voit bientot", "French", ["English", "French"]), ("moltes gracies por todo de verdad", "Spanish", [None, "Spanish"]),
+                                  ("mandame el file cuando puedas", "Spanish", ["Spanish"]), ("Che, papá está furioso", "Spanish", ["Spanish"])]:
+            pieces = others.parts(text, main)
+            self.assertEqual("".join(piece for piece, _ in pieces), text)
+            self.assertEqual([lang for _, lang in pieces], langs, pieces)
+
+    def test_joins_what_was_corrected_apart(self):
+        self.assertEqual(others.join(["im so ", "cansado de esto"], ["I'm so.", "Cansado de esto."]), "I'm so cansado de esto.")
+        self.assertEqual(others.join(["que tal? ", "we went home"], ["Qué tal?", "We went home."]), "Qué tal? We went home.")
+
+    def test_borrowed_words(self):
+        for text, code, words in [("no puedo mas con este homework", "es", ["homework"]), ("je suis so tired la", "fr", ["tired"]), ("we went to la playa", "en", ["playa"]),
+                                  ("mi roomate no esta", "es", ["roomate"]), ("the homwork is late", "en", []), ("tengo hambre", "es", [])]:
+            self.assertEqual([text[i:].split()[0] for i in sorted(others.borrowed(text, code))], words, text)
+
+
 class Drift(unittest.TestCase):
     def test_novel_numbers(self):
         self.assertEqual(prompts.novel_numbers("call at 3:30pm", "Call at 1:30 pm."), ["1"])
@@ -300,6 +337,47 @@ class Drift(unittest.TestCase):
             (None, "tu mas pas repondu", None),
         ]:
             self.assertEqual(prompts.settle(text, lang), want or text)
+
+    def test_misspellings_the_word_lists_have(self):
+        for lang, typed_, meant in [("English", "i definately recieved it", "i definitely received it"), ("Spanish", "me conosco el camino", "me conozco el camino"),
+                                    ("French", "rapelle moi toujour", "rappelle-moi toujours")]:
+            self.assertEqual(prompts.settle(typed_, lang), meant)
+        self.assertEqual(prompts.typo_hints("wierd", "English"), [("wierd", ["weird"])])
+        self.assertEqual(prompts.typo_hints("can we resheduel", "English"), [("resheduel", ["reschedule"])])
+
+    def test_settles_more(self):
+        for lang, rows in {
+            "English": [("bring a umbrella", "bring an umbrella"), ("a used car and a url", None), ("she's more taller than me", "she's taller than me"), ("we need more older people", None),
+                        ("lived here since 5 years", "lived here for 5 years"), ("it began since 5 years ago", None), ("i seen him yesterday", "i saw him yesterday"), ("have i seen him", None)],
+            "Spanish": [("creo que deje la puerta abierta", "creo que dejé la puerta abierta"), ("no creo que deje el trabajo", None), ("quieres que te lleve", None), ("ya llegue a casa", "ya llegué a casa"),
+                        ("espero que ya llegue", None), ("parece que este no va", None), ("me falto el agua", "me faltó el agua"), ("no puedo tengo dentista", "no puedo, tengo dentista"),
+                        ("que pena", "qué pena"), ("dice que pena", None), ("oye donde estas", "oye dónde estás")],
+            "French": [("jachete pas", "j'achète pas"), ("jtrouve pas", "je trouve pas"), ("jtappelle", "je t'appelle"), ("jmen occupe", "je m'en occupe"), ("ya plus de lait", "y a plus de lait"),
+                       ("jai perdue mon sac", "j'ai perdu mon sac"), ("la bague que j'ai perdue le jour", None), ("ils sont deja coucher", "ils sont déjà couchés"), ("en pane", "en panne"),
+                       ("jaimerai bien partir", "j'aimerais bien partir"), ("mets toi a laise", "mets-toi à l'aise"), ("jai trop hate", "j'ai trop hâte")]}.items():
+            for typed_, meant in rows:
+                self.assertEqual(accents.settle(typed_, lang), meant or typed_)
+
+    def test_light_and_standard_keep_shorthand(self):
+        for code, src, out, want in [
+            ("en", "i left it at ur place can u bring it tmrw", "I left it at your place. Can you bring it tomorrow?", "I left it at ur place. Can u bring it tmrw?"),
+            ("en", "idk what's up", "I don't know what is up.", "Idk what's up."), ("en", "its been 2 weeks", "It's been two weeks.", "It's been 2 weeks."),
+            ("en", "you know u can", "You know you can.", "You know u can."),
+            ("es", "que haces el finde", "¿Qué haces el fin de semana?", "¿Qué haces el finde?"), ("fr", "t'as eu mon mail", "Tu as eu mon e-mail ?", "T'as eu mon mail ?")]:
+            self.assertEqual(shorthand.as_typed(src, out, code), want)
+
+    def test_a_day_nobody_mentioned(self):
+        self.assertEqual(typed.as_typed("on mange quoi ce soir", "Aujourd'hui, on mange quoi ce soir ?", "French", 2, 1), "On mange quoi ce soir ?")
+        self.assertEqual(typed.as_typed("ajd on mange quoi", "Aujourd'hui, on mange quoi ?", "French", 3, 1), "Aujourd'hui, on mange quoi ?")
+        self.assertEqual(prompts.novel_words("on mange quoi", "On mange quoi aujourd'hui ?"), ["aujourd'hui"])
+        self.assertEqual(prompts.novel_words("see u tmrw", "See you tomorrow"), [])
+
+    def test_borrowed_and_casual_words_stay(self):
+        for lang, src, out, want in [
+            ("Spanish", "se me quedó en la ofi", "Se me quedó en la de.", "Se me quedó en la ofi."), ("English", "we went to la playa", "We went to the beach.", "We went to la playa."),
+            ("Spanish", "el teacher nos dejó tarea", "El profesor nos dejó tarea.", "El teacher nos dejó tarea."), ("Spanish", "q hacemos wey ya es tarde", "Q hacemos ya es tarde.", "Q hacemos wey ya es tarde."),
+            ("Spanish", "estoy harta de esto", "Estoy harto de esto.", "Estoy harta de esto."), ("French", "on part demain", "En part demain.", "On part demain.")]:
+            self.assertEqual(typed.as_typed(src, out, lang, 2, 2), want)
 
     def test_english_mix_ups(self):
         for text, want in [
@@ -702,6 +780,12 @@ class Drift(unittest.TestCase):
             ("Spanish", "esta pesadisima, sugeri otra", "está pesadilla, sugerir otra", "esta pesadisima, sugeri otra"),
             ("Spanish", "te mando el docmuento mañana xfa", "Te mando el documento mañana, por favor.", "te mando el documento mañana xfa"),
             ("Spanish", "la emjor", "la emjor", "la mejor"),
+            ("Spanish", "mi telfono no carga, fuistes tu", "Mi teléfono no carga, ¿fuiste tú?", "mi teléfono no carga, fuistes tu"),
+            ("Spanish", "nos vemos el mircoles", "Nos vemos el miércoles.", "nos vemos el miércoles"),
+            ("English", "can we resheduel", "Can we reschedule?", "can we reschedule"),
+            ("English", "tahts not it", "That's not it.", "thats not it"),
+            ("English", "i brogth snacks", "I brought snacks.", "i brought snacks"),
+            ("French", "je suis so tired", "Je suis son tire.", "je suis so tired"),
             ("French", "jpeux pas, jai oublier mes clés", "Je ne peux pas, j'ai oublié mes clés.", "jpeux pas, jai oublier mes clés"),
             ("French", "vous avez manger au retsaurant ?", "Avez-vous mangé au restaurant ?", "vous avez manger au restaurant ?"),
             ("French", "promets de pas t'enerver", "promets de ne pas énerver", "promets de pas t'enerver"),

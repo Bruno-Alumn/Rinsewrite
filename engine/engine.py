@@ -21,6 +21,7 @@ import french
 import keep
 import minimal
 import mlx_vlm
+import others
 import prompts
 import shorthand
 import typed
@@ -193,13 +194,23 @@ class Engine:
         lang = prompts.detect_lang(prose)  # whole text: more reliable than per line
         parts = keep.BREAKS.split(text)  # lines at even positions, the breaks between them at odd
         r: dict = {"tokens": 0}
-        in_code = False
+        in_code, several = False, len(parts) > 1
+        if not several and (name := others.name(prose)):  # Catalan would come back as Spanish
+            return {**r, "text": text, "ms": round((time.time() - t0) * 1000), "lang": None, "other": name,
+                    **dict(zip(("grammar_step", "humanize_step"), prompts.split_mode(level)))}
         for i in range(0, len(parts), 2):
             fence = parts[i].lstrip().startswith("```")
             # Code blocks, and "> " quotes of what someone else wrote, stay as they are.
             if not (fence or in_code or parts[i].lstrip().startswith(">")):
                 cell = "\t" in parts[max(i - 1, 0) : i + 2]
-                line = self._correct_line(parts[i], level, lang, prose, cell, words)
+                line_lang = lang
+                if several:
+                    alone = keep.without_tokens(parts[i])
+                    if name := others.name(alone):
+                        r["other"] = name
+                        continue
+                    line_lang = others.line_language(alone, lang)
+                line = self._correct_line(parts[i], level, line_lang, prose, cell, words)
                 parts[i] = line["text"]
                 r = {**r, **line, "tokens": r["tokens"] + line["tokens"]}
             # "```ls```" opens and closes on its own line; the lines after it aren't code
@@ -222,7 +233,13 @@ class Engine:
             return {"text": line, "tokens": 0}
         core = body.strip()
         lead, trail = body[: body.index(core)], body[body.index(core) + len(core) :]
+        pieces = others.parts(core, lang)
+        if len(pieces) > 1:
+            return self._correct_pieces(marker + lead, pieces, trail, level, prose, words)
         masked, kept = keep.mask(core, words)
+        shouted = keep.shouted(masked)
+        if shouted:  # the model reads "CALL ME WEHN U GET HOEM" worse than "call me wehn u get hoem"
+            masked = masked.lower()
         if words and not keep.has_words(masked):  # nothing but words on the list
             return {"text": marker + lead + keep.unmask(masked, kept) + trail, "tokens": 0}
         grammar, humanize = prompts.split_mode(level)
@@ -233,6 +250,8 @@ class Engine:
             out = minimal.as_written(as_is, r.pop("raw"), lang)
             if keep.lost(as_is, out):
                 return {"text": line, "tokens": r["tokens"], "fallback": "unchanged"}
+            if shouted:
+                out = keep.shout(out)
             r["text"] = marker + lead + keep.unmask(out, kept) + trail
             return r
         r = self._correct_safe(masked, level, lang)
@@ -243,10 +262,31 @@ class Engine:
         out = shorthand.put_back(out, short, grammar)
         if marker or cell:
             out = keep.tidy_item(out, masked)
+        if shouted and grammar < 2:  # Standard and up correct capitals
+            out = keep.shout(out)
         if keep.lost(masked, out):  # never send a broken link; leave the line alone
             return {"text": line, "tokens": r["tokens"], "fallback": "unchanged"}
         r["text"] = marker + lead + keep.unmask(out, kept) + trail
         return r
+
+    def _correct_pieces(self, lead: str, pieces: list[tuple[str, str | None]], trail: str, level: int, prose: str,
+                        words: list[str] | tuple) -> dict:
+        """Correct a line in two languages, each part in its own."""
+        out, tokens, grammar = [], 0, prompts.split_mode(level)[0]
+        for piece, lang in pieces:
+            settled = accents.settle(piece, lang) if lang and grammar else piece
+            count = len(piece.split())
+            if lang and count >= 3:
+                r = self._correct_line(piece, level, lang, prose, words=words)
+                tokens += r["tokens"]
+                # A few words have too little around them: "at the latest" -> "at least".
+                if count >= 5 or prompts.same_words(settled, r["text"]) or prompts.typo_hints(piece, lang):
+                    settled = r["text"]
+            out.append(settled)
+        text = others.join([piece for piece, _ in pieces], out)
+        if grammar >= 2:
+            text = re.sub(r"(?<![\w'’])i(?=['’](?:m|ll|ve|d)\b)", "I", text[:1].upper() + text[1:])
+        return {"text": lead + text + trail, "tokens": tokens}
 
     def _correct_safe(self, text: str, level: int, lang: str | None) -> dict:
         """Correct one line; never return a translation. Retries with Humanize off, then gives up."""
@@ -337,7 +377,7 @@ class Engine:
                 best["fallback"] = f"copy_guard_{b:g}"
             if best_d == 0:
                 break
-        flipped = prompts.turned(text, best["text"])
+        flipped = person_off(best)
         if (best_d > allowed + 3 or flipped) and h:  # still clearly wrong: try without humanizing
             r3 = self._correct_one(text, g * prompts.H, lang)
             tokens += r3["tokens"]
@@ -381,6 +421,8 @@ class Engine:
         # A note still going after NOTE tokens: the model is discussing the text, not correcting it.
         raw = self._clean(written, core)
         fixed = typed.as_typed(core, raw, lang, g, h, hints)
+        if g <= 2:
+            fixed = shorthand.as_typed(core, fixed, prompts._CODES.get(lang or "", ""))
         if lang == "French":
             fixed = french.as_typed(core, fixed, g, h)
         fixed = verbs.as_typed(core, verbs.whom_as_typed(core, fixed, lang, formal=g >= 4), lang, formal=g >= 4)

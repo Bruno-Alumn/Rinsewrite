@@ -10,6 +10,7 @@ import re
 from difflib import SequenceMatcher
 
 import accents
+import others
 import prompts
 import verbs
 from shorthand import MEANS, SURE
@@ -103,6 +104,7 @@ def who_as_typed(src: str, out: str, lang: str | None) -> str:
     return _WHO.sub(put, out)
 
 
+_OPENING = re.compile(r"^(aujourd'hui|hoy|today|bonjour|salut|hola|hello|hi|hey|honestly|honnêtement)[,.!] *(?=\w)", re.I)
 _YES = re.compile(r"^(?:oui|s[ií]|yes)[,.!] *(?=\w)", re.I)
 
 
@@ -114,10 +116,23 @@ def _no_answer(src: str, out: str) -> str:
         out = re.sub(r"(\d) ?(?:[AP]M|[ap]\.?m\.?)(?!\w)", r"\1", out)
     if re.search(r"\bv(?:oy|as?|amos|an) tarde\b", src, re.I):
         out = re.sub(r"\b(v(?:oy|as?|amos|an)) a tarde\b", r"\1 tarde", out, flags=re.I)
+    if (m := _OPENING.match(out)) and not any(re.match(prompts._UNASKED.get(prompts._norm(m[1]), prompts._norm(m[1])[:2]), w) for w in re.findall(r"[^\W\d_]+(?:'[^\W\d_]+)?", prompts._norm(src))):
+        out = out[m.end()].upper() + out[m.end() + 1 :]  # "Aujourd'hui, on mange quoi ce soir ?"
     m = _YES.match(out)
     if not m or re.search(r"\b(?:oui|ouais|s[ií]|yes|yeah|yep|yea|ya)\b", src, re.I):
         return out
     return out[m.end()].upper() + out[m.end() + 1 :]
+
+
+_STOPS = set("de la el lo en un una le les los las que y a al del se es su por con para des du au aux et est ce the of to in and it is on for at".split())
+_AM = re.compile(r"(?:estoy|soy|estaba|estuve|ando|sigo|siento|quede|fui|estare|sere|suis|etais)$")
+
+
+def _gender(before: list[str], x: str, y: str, code: str) -> bool:
+    """Who writes "estoy harta" or "désolée" is a woman, and no mistake."""
+    if code == "es":
+        return x[:-1] == y[:-1] and {x[-1], y[-1]} == {"a", "o"} and any(_AM.match(w) for w in before)
+    return code == "fr" and x == y + "e" and x == "desolee"
 
 
 _SMALL = re.compile(r"(?:cion|ito|ita|illo|illa|cito|cita|on|ette|iere|illon)$")
@@ -168,6 +183,8 @@ def as_typed(src: str, out: str, lang: str | None, grammar: int, humanize: int, 
     if not code:
         return out
     out = who_as_typed(src, _no_answer(src, out), lang)
+    if code != "en" and re.search(r"\w i \w", src):  # Catalan's "and", not English "I": "xavi i laia"
+        out = re.sub(r"(?<=\w )I(?= \w)", "i", out)
     word = _WHOLE if code == "en" else _WORD
     a, b = list(word.finditer(src)), list(word.finditer(out))
     na, nb = ([prompts._norm(m[0]).rstrip("'’") for m in ms] for ms in (a, b))
@@ -212,9 +229,20 @@ def as_typed(src: str, out: str, lang: str | None, grammar: int, humanize: int, 
             return False
         return (len(x) >= 4 or len(x) == 3 and typed.lower() != x) and (_same_place(x, y) or not _related(x, y, code))
 
+    at = others.borrowed(src, code) if grammar < 4 else set()
+    foreign = {n for n, m in enumerate(a) if m.start() in at}
+    small = others.SMALL[code] - {"is", "my"} | {"a"}
     for op, i, i2, j, j2 in SequenceMatcher(None, na, nb, autojunk=False).get_opcodes():
         xs, ys = na[i:i2], nb[j:j2]
-        if op != "equal" and code == "fr" and j2 > j and told(i, i2, j, j2):
+        near = foreign & {i - 1, *range(i, i2), i2}
+        if op == "replace" and i2 - i <= 3 and near and xs != ["a"] and all(n in foreign or na[n] in small for n in range(i, i2)):
+            put(i, i2, j, j2, False)  # "a la playa" -> "to the beach"
+        elif op == "delete" and i2 == i + 1 and grammar < 3 and xs[0] in prompts._SLANG and len(xs[0]) > 2:  # "tons q hacemos wey"
+            if j < len(b):
+                put(i, i2, j, j)
+            elif b:
+                back.append((b[-1].end(), b[-1].end(), " " + a[i][0]))
+        elif op != "equal" and code == "fr" and j2 > j and told(i, i2, j, j2):
             if i2 > i:
                 put(i, i2, j, j2, False)
             elif j:
@@ -254,6 +282,15 @@ def as_typed(src: str, out: str, lang: str | None, grammar: int, humanize: int, 
                 typed, new = a[i + n][0], b[j + n][0]
                 if code == "fr" and (typed[-1] in "'’" and y in (x + "e", x + "a") and re.match(r" [aeiouyhàâéèêô]", out[b[j + n].end() :])  # "te arrange"
                                      or _misfit(nb[max(0, j + n - 4) : j + n], typed, new)):
+                    put(i + n, i + n + 1, j + n, j + n + 1, False)
+                    continue
+                if (code, x, y) == ("fr", "on", "en"):  # "En part dans 2 semaines"
+                    put(i + n, i + n + 1, j + n, j + n + 1)
+                    continue
+                if len(x) > 2 and x not in _STOPS and y in _STOPS and not _related(x, y, code) and _known(typed, code):  # "en la ofi" -> "en la de"
+                    put(i + n, i + n + 1, j + n, j + n + 1)
+                    continue
+                if _gender(nb[max(0, j + n - 3) : j + n], x, y, code):  # "estoy harta" -> "harto"
                     put(i + n, i + n + 1, j + n, j + n + 1, False)
                     continue
                 if not _known(typed, code) or new[-1] in "'’" and typed[-1] not in "'’":

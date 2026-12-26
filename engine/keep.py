@@ -21,6 +21,7 @@ _TOKEN = re.compile(
         (?:\.(?:com|org|net|io|dev|co|edu|gov)(?:\.[a-z]{2})?(?![\w@-])(?:/[^\s<>"“”]*)? | \.[a-z]{2,6}/[^\s<>"“”]+))
     | (?P<path>(?<![\w.~/])(?:~|\.{1,2})?/(?:[\w.@+-]+/)*[\w.@+-]*\w/?
         | \b\w[\w./-]*\.(?:swift|py|js|ts|tsx|jsx|json|md|txt|pdf|docx?|xlsx?|pptx?|csv|png|jpe?g|gif|mov|mp[34]|zip|dmg|html?|css|sh|ya?ml)\b)
+    | (?P<version>\bv\d+(?:\.\d+)+\b)
     | (?P<name>\b[a-z]{2,}[a-z0-9]*(?:[A-Z][a-z0-9]{2,})+\b(?:\(\))? | \b[A-Za-z]\w*_\w+\b(?:\(\))? | \b[A-Za-z]\w+\(\))
     """,
     re.X,
@@ -94,6 +95,17 @@ def lost(src: str, out: str) -> int:
 
 def unmask(text: str, kept: dict[str, str]) -> str:
     return _STAND_IN.sub(lambda m: kept.get(m.group(0), m.group(0)), text) if kept else text
+
+
+def shouted(masked: str) -> bool:
+    """A message in capitals: "CALL ME BACK PLEASE", not "NASA" or "OK LOL"."""
+    prose = _STAND_IN.sub(" ", masked)
+    return prose.isupper() and len(re.findall(r"[^\W\d_]{2,}", prose)) >= 3
+
+
+def shout(text: str) -> str:
+    """text in capitals, but for the stand-ins."""
+    return re.sub(rf"({_STAND_IN.pattern})|[^\W\d_]+", lambda m: m[0] if m[1] else m[0].upper(), text)
 
 
 def without_tokens(text: str) -> str:
