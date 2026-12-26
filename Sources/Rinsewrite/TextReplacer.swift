@@ -649,16 +649,31 @@ enum TextReplacer {
         var changeCount = pasteboard.changeCount
         // Read at the next look, as Rinsewrite's own → counts too.
         var before: [UInt32]?
+        // An app clears the clipboard, then writes to it.
+        var cleared: (changeCount: Int, at: Date)?
         func look() {
             let now = presses()
-            guard !unanswered.isEmpty, Date() < answersEnd, before == nil || before == now else { return }
+            let isTouched = before != nil && before != now
+            if let cleared {
+                guard pasteboard.changeCount == cleared.changeCount || !isTouched else { return }
+            } else {
+                guard !unanswered.isEmpty, Date() < answersEnd, !isTouched else { return }
+            }
             before = now
             if pasteboard.changeCount != changeCount {
-                let isText = pasteboard.string(forType: .string)?.isEmpty == false
+                let text = pasteboard.string(forType: .string) ?? ""
+                let isEmpty = text.isEmpty && pasteboard.types?.isEmpty != false
+                if isEmpty, !isTouched, Date().timeIntervalSince(cleared?.at ?? Date()) < 0.1 {
+                    if cleared?.changeCount != pasteboard.changeCount { cleared = (pasteboard.changeCount, Date()) }
+                    return lookLater()
+                }
+                cleared = nil
+                let isFile = pasteboard.types?.contains(.fileURL) == true
                 snapshot.restore()
                 changeCount = pasteboard.changeCount
                 unanswered.removeFirst()
-                if isAll, isText, frontID() == front {
+                if isTouched { return }
+                if isAll, !text.isEmpty, !isFile, frontID() == front {
                     isAll = false
                     pressRight()
                     before = nil

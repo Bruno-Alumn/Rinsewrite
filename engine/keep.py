@@ -20,11 +20,12 @@ _JOINED = r"(?:[^\W_]|(?<=\d)[.,:/-](?=\d))"
 _SCRIPT = rf"""(?:(?<![^\W_])[$€£¥₩]?{_JOINED}{{0,40}}[{_CLOSE}]|[{_CLOSE}]|(?<![^\W_])(?![\u0370-\u03ff](?![{_APART}]))[{_APART}](?=[{_APART}]*(?![^\W_{_APART}])))
     (?:[{_CLOSE}{_APART}]|(?<=[{_CLOSE}]){_JOINED}+|\s+{_JOINED}{{0,40}}[{_CLOSE}]|\s+(?=[{_APART}]))*""".replace("\n    ", "")
 # Smileys: the model breaks some ("ok <3" -> "OK, 3.") and leaves others out.
-_FACE = r"(?<!\w)(?:>?[:;]['’]?-?(?:[()/|*]+|[DPpOo3]+)|=['’]?-?[()D]+|</?3+|\(:(?!:)|[xX]D+)(?![\w:])"
-# ^_^, >_<, T_T, ( ͡° ͜ʖ ͡°), ¯\_(ツ)_/¯, ಠ_ಠ, (╯°□°)╯︵ ┻━┻
+_FACE = r"(?<!\w)(?:>?[:;]['’]?-?(?:[()/|]+|\*(?!\*)|[DPpOo3]+)|=['’]?-?[()D]+|(?:</?3+)+|\(:(?![:)])|[xX]D+)(?![\w:])"
+# ^_^, >_<, T_T, ( ͡° ͜ʖ ͡°), ¯\_(ツ)_/¯, ಠ_ಠ, (╯°□°)╯︵ ┻━┻. Not "(ドイツ)", nor "( ° )".
 _KAOMOJI = r"""(?<!\S)(?:\\?\(?(?:\^[_o.]*\^|-_+-|>[_.]+<|;_+;|T_+T|[oO0]_+[oO0]|[xX]_+[xX]|[uU]_+[uU])\)?/?(?![^\s.,!?…])
-    |[^\s()\w]{0,3}\((?=[^()\n]{0,24}[ツಠ‿ᴥ益ʖ◕•°´｡ﾟ˘¬﹏╥⊙▽])[^()\nA-Za-z0-9]{2,24}\)(?:[^\s\w.,!?…]|[งづっノﾉ]){0,4}(?!\S)
-    |(?=\S*[ツಠ‿ᴥ╯︵┻益ʖ◕づง])(?=\S*[_°¯‿ᴥ╯︵┻◕(])\S+)""".replace("\n    ", "")
+    |[^\s()\w]{0,3}\((?=[^()\n]{0,24}[ಠ‿ᴥʖ◕•°´｡˘¬﹏╥⊙▽])(?=\s*[^\s()][^()\n]*[^\s()])[^()\nA-Za-z0-9]{2,24}\)(?:[^\s\w.,!?…]|[งづっノﾉ]){0,4}(?!\S)
+    |[^\s()A-Za-z0-9]{0,4}\(ツ\)[^\s()A-Za-z0-9.,!?…]{0,4}(?!\S)
+    |(?=\S*[ಠ‿ᴥ╯︵┻ʖ◕づง])(?=\S*[_°¯‿ᴥ╯︵┻◕(])\S+)""".replace("\n    ", "")
 
 # The limits are there for a key of 20,000 letters, which would take half a minute without them.
 _TOKEN = re.compile(
@@ -47,6 +48,7 @@ _TOKEN = re.compile(
     """.replace("SCRIPT", _SCRIPT.replace(" ", r"\ ")).replace("FACE", _FACE).replace("KAOMOJI", _KAOMOJI),
     re.X,
 )
+_FACE_ONLY = re.compile(_FACE)
 _TRAILING = ".,;:!?'\"”’»"
 STAND_IN = re.compile(r"https://a\d+\.com|\ba\d+@a\.com|[@#]a\d+\b|`a\d+`")
 _INTACT = re.compile(rf"(?<![\w/@.])(?:{STAND_IN.pattern})(?![\w/@#=&-]|[.?]\w)")
@@ -64,18 +66,42 @@ def _trim(token: str) -> str:
     return token
 
 
-def _face(m: re.Match) -> str:
-    """Leaves out the bracket that closes the one before: "(see you :))"."""
-    before = m.string[: m.start()]
-    return m[0][:-1] if m[0].endswith("))") and before.count("(") > before.count(")") else m[0]
+_XD_IS_A_NAME = re.compile(r"\b(?:an?|the|this|in|on|with|for|from|adobe|figma|or|el|la|una?|en|con|de|para|les?|une|du|dans|avec|sur|pour)\s+$", re.I)
+
+
+def _smileys(text: str) -> dict[int, int]:
+    """Where the smileys in the text are, {start: end}. A bracket that belongs to the text isn't part of one: "(see you :))",
+    "(see pic :) and new shoes". Nor is Adobe XD one, or the end of "*Rappel :*"."""
+    found = list(_FACE_ONLY.finditer(text))
+    if not found:
+        return {}
+    apart = _FACE_ONLY.sub(lambda m: " " * len(m[0]), text)
+    open_ = [0, *itertools.accumulate((c == "(") - (c == ")") for c in apart)]
+    stars = [0, *itertools.accumulate(c == "*" for c in apart)]
+    out = {}
+    for m in found:
+        start, end = m.span()
+        if m[0][-1] == ")" and open_[start] > 0:
+            if m[0].endswith("))"):
+                end -= 1
+            elif open_[-1] > 0:
+                continue
+        if m[0][-1] == "*" and stars[start] % 2 or m[0] == "XD" and _XD_IS_A_NAME.search(text[max(0, start - 12) : start]):
+            continue
+        out[start] = end
+    return out
 
 
 def mask(text: str, words: list[str] | tuple = ()) -> tuple[str, dict[str, str]]:
     """(text with stand-ins, {stand-in: original}).
     `words` are kept too, in any capitals, and come back spelled as they are on the list."""
     found = []  # (start, end, kind, what to put back)
+    smileys = _smileys(text)
     for m in _TOKEN.finditer(text):
-        token = m.group(0) if m.lastgroup in ("code", "tag") else _face(m) if m.lastgroup == "face" else _trim(m.group(0))
+        if m.lastgroup == "face":
+            token = text[m.start() : smileys.get(m.start(), m.start())]
+        else:
+            token = m.group(0) if m.lastgroup in ("code", "tag") else _trim(m.group(0))
         if token:
             found.append((m.start(), m.start() + len(token), m.lastgroup, token))
     if words:
@@ -113,13 +139,15 @@ def _own_words(text: str, words: list[str] | tuple, taken: list[tuple]) -> list[
     return own
 
 
-_FACES = re.compile(rf"{_FACE}|{_KAOMOJI}")
+_FACES = re.compile(rf"{_FACE}|({_KAOMOJI})")
 
 
-def around_faces(text: str) -> tuple[int, int]:
+def around_faces(text: str, words: list[str] | tuple = ()) -> tuple[int, int]:
     """Where the text begins and ends without the smileys before and after it. Those say nothing about its
-    words, but the model has written "I am so sad." for a heart."""
-    faces = [(m.start(), m.start() + len(_face(m))) for m in _FACES.finditer(text)]
+    words, but the model has written "I am so sad." for a heart. `words` are the writer's own: "XD" may be one."""
+    smileys = _smileys(text)
+    faces = [(m.start(), smileys.get(m.start(), m.end() if m[1] else m.start())) for m in _FACES.finditer(text)]
+    faces = [(a, b) for a, b in faces if a < b and text[a:b] not in words]
     start, end = 0, len(text)
     for a, b in faces:
         if text[start:a].strip():
@@ -134,21 +162,28 @@ def around_faces(text: str) -> tuple[int, int]:
 
 # A heart as a verb: "i <3 ny", "who doesnt <3 fridays". And "less than": "size is <3 mb", "wait <3 minutes".
 _LOVES = re.compile(r"(?:^|[.!?…,;]\s+|\b(?:and|y|et)\s+)(?:i|we|you|u|they|yo|t[uú]|je|on|nous)(?:\s+(?:really|still|just|all|also|both|do))?$|\b(?:do|does|did)(?:n?['’]?t)?$", re.I)
-_LESS = re.compile(r"(?:^|\s)(?:if|is|are|than|under|\w)$|\b(?:if|si)\s+\S+$", re.I)
-_UNITS = re.compile(r"(?:\d|(?:[kmgt]b|[ckm]?m|k?g|lbs?|mins?|minut[eo]s?|hrs?|hours?|horas?|heures?|days?|d[ií]as?|jours?|weeks?|semanas?|semaines?|months?|mes(?:es)?|mois|years?|a[nñ]os?|ans)\b)", re.I)
+_LESS = re.compile(r"(?:^|\s)(?:if|is|are|than|under|only|need|needs|time|versions?|solo|s[oó]lo|necesito|menos de|moins de|seulement|\w)$|\b(?:if|si)\s+\S+$", re.I)
+_UNITS = re.compile(r"""(?:\d|(?:[kmgt]b|[ckm]?m|k?g|lbs?|secs?|seconds?|segundos?|secondes?|mins?|minut[eo]s?|hrs?|hours?|horas?|heures?|days?|d[ií]as?|jours?|weeks?|semanas?|semaines?
+    |months?|mes(?:es)?|mois|years?|a[nñ]os?|ans|times|veces|fois|people|persons?|personas?|personnes?|euros?|dollars?|d[oó]lares|stars?|left)\b)""".replace("\n    ", ""), re.I)
 
 
-def between_faces(masked: str, kept: dict[str, str]) -> list[tuple[str, str]]:
-    """masked cut at its smileys, which end a sentence: [("no puedo", " `a1` "), ("otro dia", "")]. As a part of
-    one, the model left out one in three."""
+def between_faces(masked: str, kept: dict[str, str], words: list[str] | tuple = ()) -> list[tuple[str, str]]:
+    """masked cut at its smileys, for when the model leaves one out of the whole: [("no puedo", " `a1` "),
+    ("otro dia", "")]. Not in a quote, in brackets or in bold: "he said "haha :) ok" to me"."""
     out, start = [], 0
-    for m in re.finditer(r"\s+(?:`a\d+`[.,!?…]*\s+)+", masked):
+    for m in re.finditer(r"(?<!\s)\s+(?:`a\d+`[.,!?…]*\s+)+", masked):
         before, faces = masked[start : m.start()], [kept.get(s, "") for s in STAND_IN.findall(m[0])]
         heart = faces[0].startswith("<") and (_LOVES.search(before[-60:]) or _LESS.search(before[-60:]) or _UNITS.match(masked, m.end()))
-        if all(map(_FACES.fullmatch, faces)) and not heart and before.count("(") <= before.count(")"):
+        inside = before.count('"') % 2 or before.count("**") % 2 or any(before.count(a) > before.count(b) for a, b in ("()", "[]", "“”", "«»"))
+        if all(f not in words and _FACES.fullmatch(f) for f in faces) and not heart and not inside:
             out.append((before, m[0]))
             start = m.end()
     return [*out, (masked[start:], "")]
+
+
+def before_smiley(out: str, src: str) -> str:
+    """"Thank you <3", not "Thank you. <3", unless the period was typed."""
+    return out[:-1] if out.endswith(".") and not out.endswith("..") and src.rstrip()[-1:] != "." else out
 
 
 def lost(src: str, out: str) -> int:
@@ -158,11 +193,29 @@ def lost(src: str, out: str) -> int:
     return sum(any(a.count(s) != b.count(s) for a, b in (whole, all_)) for s in {*all_[0], *all_[1]})
 
 
+def left_out(src: str, out: str) -> list[str]:
+    """The stand-ins of src that aren't in out."""
+    return [s for s in dict.fromkeys(STAND_IN.findall(src)) if s not in out]
+
+
+def beside_smileys(out: str, src: str, kept: dict[str, str]) -> str:
+    """out without the commas and periods the model put next to a smiley: "Thank you, <3! You are the best."."""
+    for s, face in kept.items():
+        if s[0] == "`" and _FACES.fullmatch(face):
+            if not re.search(rf"[.,;]\s*{s}", src):
+                out = re.sub(rf"(?<![.,;])[.,;](\s*{s})", r"\1", out)
+            if not re.search(rf"{s}\s*[.,;!?]", src):
+                out = re.sub(rf"({s})\s*[.,;!?](?=\s)", r"\1", out)
+    return out
+
+
 def marked(out: str, src: str) -> str:
-    """out with the marks of stand-ins that the model left out: "a letter from a1"."""
+    """out with the marks of stand-ins that the model left out, "a letter from a1", and without the quotes it put around them."""
     for s in dict.fromkeys(STAND_IN.findall(src)):
         if s[0] == "`" and s not in out:
             out = re.sub(rf"(?<![\w`@#/.]){s[1:-1]}(?![\w`@])", s, out, count=1, flags=re.I)
+        if s[0] == "`" and not re.search(rf"[\"'“‘«]\s?{s}", src):
+            out = re.sub(rf"[\"'“‘«]{s}[\"'”’»]", s, out)
     return out
 
 

@@ -163,10 +163,11 @@ DMG the way the updater does and publishes it. The in-app updater needs the
   mistakes and Polished and Formal too, not only correct sentences.
 - Smileys and words in other alphabets are stand-ins (`` `a1` ``) in what the model
   reads. One must cover a whole word ("10月5日", "home网络"): inside a word the model
-  loses it. Smileys at either end are left out and the text is cut at those between
-  sentences (`keep.around_faces`, `between_faces`). Lending them an emoji was tried:
-  the model writes about it ("I'm so sad."), as it still does for a few typed emoji
-  ("😢🥲💔 my life rn"; 1.1.6 too).
+  loses it. Smileys at either end are left out (`keep.around_faces`), and the text is
+  cut at those in between (`between_faces`) only if the model lost one. Always cutting
+  was tried: it broke quotes, "<3" for "less than" and "happy birthday :) to you".
+  So was lending them an emoji: the model writes about it ("I'm so sad."), as it still
+  does for a few typed emoji ("😢🥲💔 my life rn"; 1.1.6 too).
 - Paragraphs are cut at 1,000 letters (`LONG`): 60 with 1,050 to 1,900 letters came back
   with 154 wrong words, uncut with 181 (English alone: 41 and 29).
 - `minimal.as_written` decides what counts as garbled. After changing it, give it

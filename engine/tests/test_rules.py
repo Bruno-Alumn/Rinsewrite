@@ -503,7 +503,8 @@ class Drift(unittest.TestCase):
     def test_smileys(self):
         for text, faces in [("ok <3", ["<3"]), ("te extraño :'(", [":'("]), ("xD que risa <3 <3", ["xD", "<3", "<3"]), ("thanks (: ok :3", ["(:", ":3"]), ("at :30 or 1:3", []),
                             ("if x<3 or 5 <30", []), ("it's 5:'30", []), ("(see you :))", [":)"]), ("idk ¯\\_(ツ)_/¯", ["¯\\_(ツ)_/¯"]), ("( ͡° ͜ʖ ͡°) hi", ["( ͡° ͜ʖ ͡°)"]), ("(ง •̀_•́)ง go", ["(ง •̀_•́)ง"]),
-                            ("omg T_T. why -_-", ["T_T", "-_-"]), ("so mad >:(", [">:("]), ("yes \\(^o^)/ ^_^", ["\\(^o^)/", "^_^"]), ("it is 20° (° C), see (•) and (¿?)", []), ("a - b >> c -- d", [])]:
+                            ("omg T_T. why -_-", ["T_T", "-_-"]), ("so mad >:(", [">:("]), ("love you <3<3<3 bye", ["<3<3<3"]), ("ok :* bye :*", [":*", ":*"]), ("no puedo XD", ["XD"]), ("lol (ツ) ok", ["(ツ)"]),
+                            ("the XD card and Adobe XD", []), ("**Lieu :** salle 3, *Rappel :* 10h", []), ("a regex (:) here", []), ("a haircut (see pic :) and new shoes", []), ("the angle is ( ° ) today", []), ("yes \\(^o^)/ ^_^", ["\\(^o^)/", "^_^"]), ("it is 20° (° C), see (•) and (¿?)", []), ("a - b >> c -- d", [])]:
             masked, back = keep.mask(text)
             self.assertEqual(list(back.values()), faces, text)
             self.assertEqual(keep.unmask(masked, back), text)
@@ -514,21 +515,37 @@ class Drift(unittest.TestCase):
             self.assertEqual(text[start:end].strip(" !"), words, text)
 
     def test_between_smileys(self):
-        for text, parts in [("no puedo :( otro dia", 2), ("i <3 my dog", 1), ("size is <3 mb", 1), ("who doesnt <3 fridays", 1), ("wait <3 minutes", 1), ("te quiero <3 gracias", 2), ("hey (: how are you :) ok", 3), ("see `x_y` there", 1)]:
+        for text, parts in [("no puedo :( otro dia", 2), ("i <3 my dog", 1), ("size is <3 mb", 1), ("who doesnt <3 fridays", 1), ("wait <3 minutes", 1), ("te quiero <3 gracias", 2), ("hey (: how are you :) ok", 3), ("see `x_y` there", 1),
+                            ('he said "sorry :( forgive me" to me', 1), ("**haha :) ok**", 1), ("elle dit « merci :) a demain » ok", 1), ("i need <3 people", 1), ("moins de <3 euros par mois", 1), ("took <3 seconds ok", 1)]:
             masked, back = keep.mask(text)
             cut = keep.between_faces(masked, back)
             self.assertEqual(len(cut), parts, text)
             self.assertEqual("".join(p + gap for p, gap in cut), masked)
 
+        masked, back = keep.mask("ok XD vale")
+        self.assertEqual(len(keep.between_faces(masked, back, ["XD"])), 1)  # on the writer's list
+
+    def test_beside_smileys(self):
+        kept = {"`a1`": "<3", "`a2`": "你好"}
+        for src, out, want in [("thank you `a1` you are the best", "Thank you, `a1`! You are the best.", "Thank you `a1` You are the best."), ("im late `a1` traffic", "I'm late. `a1` traffic.", "I'm late `a1` traffic."),
+                               ("thanks `a1`, bye", "Thanks `a1`, bye.", "Thanks `a1`, bye."), ("how are you `a1` ok", "How are you? `a1` ok.", "How are you? `a1` ok."), ("he said `a2` to me", "He said, `a2`, to me.", "He said, `a2`, to me.")]:
+            self.assertEqual(keep.beside_smileys(out, src, kept), want)
+        for out, src, want in [("Sorry. ", "sorry", "Sorry. "), ("Sorry.", "sorry", "Sorry"), ("Sorry.", "sorry.", "Sorry."), ("Ok...", "ok", "Ok..."), ("In St. Louis. It was nice.", "in st. louis. it was nice", "In St. Louis. It was nice")]:
+            self.assertEqual(keep.before_smiley(out, src), want)
+
     def test_marks_left_out(self):
+        self.assertEqual(keep.marked("I miss you '`a1`' come home", "miss you `a1` come home"), "I miss you `a1` come home")
+        self.assertEqual(keep.marked('He said "`a1`" to me', 'he said "`a1`" to me'), 'He said "`a1`" to me')
         self.assertEqual(keep.marked("A letter from a1.", "a letter from `a1`"), "A letter from `a1`.")
         self.assertEqual(keep.marked("A letter from `a1`, not a1.", "a letter from `a1`"), "A letter from `a1`, not a1.")
         self.assertEqual(list(keep.mask("size a1 or 你好")[1]), ["`a2`"])  # their own "a1"
 
     def test_after_a_smiley(self):
-        self.assertEqual(others.go_on("And tired.", "and tired", False), "and tired.")
-        self.assertEqual(others.go_on("I'm tired.", "i'm tired", True), "I'm tired.")
-        self.assertEqual(others.go_on("But I'm going.", "pero voy", False), "But I'm going.")
+        self.assertEqual(others.go_on("And tired.", "and tired"), "and tired.")
+        self.assertEqual(others.go_on("I'm tired.", "i'm tired"), "I'm tired.")
+        self.assertEqual(others.go_on("To you.", "to you"), "to you.")
+        self.assertEqual(others.go_on("Paris is nice.", "Paris is nice"), "Paris is nice.")
+        self.assertEqual(others.go_on("But I'm going.", "pero voy"), "But I'm going.")
 
     def test_long_paragraphs(self):
         filler = "This is a sentence that goes on for a while. " * 6

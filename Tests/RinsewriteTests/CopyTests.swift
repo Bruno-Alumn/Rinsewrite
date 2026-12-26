@@ -368,6 +368,73 @@ final class CopyTests: XCTestCase {
         XCTAssertEqual(pressed, "cac→") // ⌘A was late too, and would leave it all selected
     }
 
+    /// The text may come a moment after the clipboard is cleared.
+    func testATwoStepAnswerAfterTheEnd() {
+        answer = { _ in
+            if self.pressed == "cac" {
+                self.after(0.8) {
+                    self.pasteboard.clearContents()
+                    self.after(0.06) { self.pasteboard.setString("it all", forType: .string) }
+                }
+            }
+        }
+        XCTAssertEqual(copied(), .nothing)
+        TextReplacer.restoreNow()
+        pause(1.2)
+        XCTAssertEqual(text, "yours")
+        XCTAssertEqual(pressed, "cac→")
+    }
+
+    /// Cleared and never written to: your clipboard comes back all the same, also if you type on.
+    func testAnEmptyAnswerAfterTheEnd() {
+        answer = { _ in
+            self.after(0.4) {
+                self.pasteboard.clearContents()
+                self.after(0.06) { self.touched += 1 }
+            }
+        }
+        XCTAssertEqual(copied(wholeField: false), .nothing)
+        TextReplacer.restoreNow()
+        pause(0.8)
+        XCTAssertEqual(text, "yours")
+        XCTAssertEqual(pressed, "c")
+    }
+
+    /// You copy something between the two steps.
+    func testYourCopyInTheMiddleOfALateAnswerStays() {
+        answer = { _ in
+            self.after(0.4) {
+                self.pasteboard.clearContents()
+                self.after(0.06) {
+                    self.touched += 1
+                    self.write("newer")
+                }
+            }
+        }
+        XCTAssertEqual(copied(wholeField: false), .nothing)
+        TextReplacer.restoreNow()
+        pause(0.8)
+        XCTAssertEqual(text, "newer")
+    }
+
+    /// ⌘A in a list of files or on a canvas: → would move them.
+    func testFilesAfterTheEnd() {
+        answer = { _ in
+            if self.pressed == "cac" {
+                self.after(0.6) {
+                    self.pasteboard.clearContents()
+                    self.pasteboard.writeObjects([URL(fileURLWithPath: "/tmp/notes.txt") as NSURL])
+                    self.pasteboard.setString("notes.txt", forType: .string)
+                }
+            }
+        }
+        XCTAssertEqual(copied(), .nothing)
+        TextReplacer.restoreNow()
+        pause(1)
+        XCTAssertEqual(text, "yours")
+        XCTAssertEqual(pressed, "cac")
+    }
+
     /// One answer in time, and nothing to paste.
     func testTheSecondAnswerAfterTheEnd() {
         useApp("Hello wrld, how are you", selected: "wrld", delay: 0.25)

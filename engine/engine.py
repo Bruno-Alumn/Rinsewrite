@@ -250,7 +250,7 @@ class Engine:
         marker, body = keep.split_marker(line)
         if not keep.has_words(body):
             return {"text": line, "tokens": 0}
-        start, end = keep.around_faces(body)
+        start, end = keep.around_faces(body, words)
         core = body[start:end].strip()
         if not keep.has_words(core):
             return {"text": line, "tokens": 0}
@@ -260,7 +260,7 @@ class Engine:
         if kept and not keep.has_words(masked):  # nothing but words on the list, or in another alphabet
             return {"text": marker + lead + keep.unmask(masked, kept) + trail, "tokens": 0}
         out, r = "", {"tokens": 0}
-        left = [(p, g or gap) for part, gap in keep.between_faces(masked, kept) for p, g in keep.portions(part, LONG)]
+        left = keep.portions(masked, LONG)
         while left:
             part, gap = left.pop(0)
             if not keep.has_words(part):
@@ -275,16 +275,20 @@ class Engine:
             if prompts.skipped(part, one["text"]) and len(smaller := keep.portions(part, len(part) // 2)) > 1:
                 left = [*smaller[:-1], (smaller[-1][0], gap), *left]
                 continue
-            if keep.lost(part, one["text"]):  # never send a broken link; leave this alone
-                one = {"text": part, "fallback": "unchanged"}
+            if keep.lost(part, one["text"]):
+                if len(smaller := keep.between_faces(part, kept, words)) > 1:
+                    left = [*smaller[:-1], (smaller[-1][0], gap), *left]
+                    continue
+                one = {"text": part, "fallback": "unchanged"}  # never send a broken link; leave this alone
+            one["text"] = keep.beside_smileys(one["text"], part, kept)
             if gap.strip():
-                one["text"] = keep.tidy_item(one["text"], part)
-            if out.rstrip().endswith((",", "`")):
-                one["text"] = others.go_on(one["text"], part, after_comma=out.rstrip().endswith(","))
+                one["text"] = keep.before_smiley(one["text"], part)
+            if out.rstrip().endswith("`") and out[-1].isspace():
+                one["text"] = others.go_on(one["text"], part)
             out += one["text"] + gap
             r = {**r, **one, "tokens": r["tokens"]}
-        if trail.strip():  # "Thank you <3", not "Thank you. <3"
-            out = keep.tidy_item(out, masked)
+        if trail.strip():
+            out = keep.before_smiley(out, masked)
         r["text"] = marker + lead + keep.unmask(out, kept) + trail
         return r
 
@@ -387,7 +391,7 @@ class Engine:
                     or bool(prompts.small_dropped(text, r["text"], lang)))
 
         def missing(r: dict) -> list[str]:
-            words = prompts.dropped_words(text, r["text"]) + prompts.small_dropped(text, r["text"], lang) + prompts.lost_numbers(text, r["text"])
+            words = prompts.dropped_words(text, r["text"]) + prompts.small_dropped(text, r["text"], lang) + prompts.lost_numbers(text, r["text"]) + keep.left_out(text, r["text"])
             if prompts.negation_changed(text, r["text"]):
                 words += prompts.negations(text)
             return list(dict.fromkeys(words + (prompts.person_words(text, r["text"]) if person_off(r) else [])))

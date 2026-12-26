@@ -621,7 +621,8 @@ IRREGULAR_EN = [frozenset(forms.split()) for forms in (
     .replace("\n", "|").split("|"))]
 
 
-COMPARATIVES = "better|worse|easier|harder|cheaper|faster|bigger|smaller|taller|older|younger|nicer|stronger"  # not "dinner"
+COMPARATIVES = ("better|worse|easier|harder|cheaper|faster|slower|bigger|smaller|taller|longer|shorter|older|younger|nicer|stronger|hotter|colder|warmer|higher|lower|heavier"
+                "|healthier|happier|sadder|busier|prettier|uglier|funnier|louder|quieter|safer|cleaner|smarter|richer|poorer|closer|simpler|crazier|tastier")  # not "dinner"
 
 
 def regular(w: str) -> set[str]:

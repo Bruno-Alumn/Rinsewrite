@@ -191,10 +191,10 @@ _TURN, _TURN_IN_CLAUSE = 1.5, 3.0  # what it costs to go on in another language,
 _JOINS = set("and but or so because cause cuz if when y o pero porque pq si cuando aunque et ou mais parce quand donc car".split())
 
 
-def go_on(out: str, src: str, after_comma: bool = False) -> str:
-    """out without its new capital, if it goes on with the sentence before it: "and tired"."""
+def go_on(out: str, src: str) -> str:
+    """out without its new capital, as it may go on with the sentence before the smiley: "happy birthday :) to you"."""
     first = re.match(r"[^\W\d_]+", src)
-    if first and first[0] != "i" and (after_comma or first[0] in _JOINS) and out.startswith(first[0].capitalize()):
+    if first and first[0] != "i" and first[0].islower() and out.startswith(first[0].capitalize()):
         return first[0] + out[len(first[0]) :]
     return out
 
