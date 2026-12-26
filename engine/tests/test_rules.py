@@ -528,11 +528,28 @@ class Drift(unittest.TestCase):
             ("hoy no puedo :( lo siento :'( adios", "Hoy no puedo. Lo siento :'( Adiós.", "Hoy no puedo :( Lo siento :'( Adiós.")]:
             self.assertEqual(keep.restore_smileys(out, src), want)
 
+    def test_only_the_smileys_come_back(self):
+        """Not the marks typed beside them that the correction moved or left out."""
+        for src, out, want in [
+            ("this is **so cool** :D right", "This is so cool, right?", "This is so cool :D right?"), ("this is **so cool** :D right", "This is **so cool**, right?", "This is **so cool** :D right?"),
+            ("it cost 20$ :( im broke", "It cost $20. I'm broke.", "It cost $20 :( I'm broke."), ("im broke :( 20$ gone", "I'm broke. $20 gone.", "I'm broke :( $20 gone."),
+            ("me costó 20€ :( no tengo más", "Me costó 20 euros. No tengo más.", "Me costó 20 euros :( No tengo más."), ("me costó 20€ :( no tengo más", "Me costó 20 €. No tengo más.", "Me costó 20€ :( No tengo más."), ("me costó 20 :( no tengo más", "Me costó 20 €. No tengo más.", "Me costó 20 € :( No tengo más."),
+            ("battery at 5% :( gotta go", "Battery at 5 percent. Gotta go.", "Battery at 5 percent :( Gotta go."), ("im goin' :) see u", "I'm going. See you.", "I'm going :) See you."),
+            ("he said 'no' :( and left", "He said no and left.", "He said no :( and left."), ('he said "yes" :) "really"', "He said yes. Really.", "He said yes :) Really."),
+            ('he said yes :) i said no', 'He said "yes." I said no.', 'He said "yes" :) I said no.'), ('he said "yes" :) really', 'He said, "Yes." Really.', 'He said, "Yes" :) Really.'),
+            ("¿como estas? :) que haces hoy", "¿Cómo estás? ¿Qué haces hoy?", "¿Cómo estás? :) ¿Qué haces hoy?"), ("¿como estas :) que haces hoy", "¿Cómo estás? ¿Qué haces hoy?", "¿Cómo estás? :) ¿Qué haces hoy?"),
+            ('did he say "yes?" :) really', 'Did he say "yes?" Really.', 'Did he say "yes?" :) Really.'), ('he said yes! :) really', 'He said "yes!" Really.', 'He said "yes!" :) Really.'), ('he said "yes". :) bye', 'He said yes. Bye.', 'He said yes. :) Bye.'),
+            ("ok ? :( 'no'", "OK? 'No'", "OK ? :( 'No'"), ("he said no :'( bye", "He said 'no'. Bye.", "He said 'no' :'( Bye."), ("she said no :'( and i cried", "She said no: ('.' and I cried.", "She said no :'( and I cried."), ("love you :* see you", "Love you * see you.", "Love you :* see you."), ("he said **no** :* bye", "He said *no*. Bye.", "He said *no* :* Bye."), ("il a dit « oui » :) et voila", "Il a dit « oui ». Et voilà.", "Il a dit « oui » :) Et voilà."),
+            ("vamos a cenar :'( ya es tarde", "Vamos a cenar:'. Ya es tarde.", "Vamos a cenar :'( Ya es tarde."), ("it is *great* ;) :P ok", "It is *great*. Ok.", "It is *great* ;) :P Ok.")]:
+            self.assertEqual(keep.restore_smileys(out, src), want)
+
     def test_smileys_left_alone(self):
         for src, out in [
             ("size is <3 mb so ok", "The size is less than 3 MB, so ok."), ("if x <3 then stop", "If x < 3, then stop."), ("necesito <3 personas", "Necesito tres personas."),
             ("hey ;) are you free", "Are you free?"), ("we <3 you guys", "We like you guys."), ("im sad :( about the news", "I'm sad :( about the news."), ("wait <3 minutes please", "Please wait a few minutes."),
-            ("the XD card is ok", "The XD card is OK."), ("je peux pas :'( une autre fois", "Je ne peux pas :' (une autre fois)"), ("pick :) or :( now", "Pick :( or :) now."), ("no smiley here", "No smiley. Here.")]:
+            ("the XD card is ok", "The XD card is OK."), ("je peux pas :'( une autre fois", "Je ne peux pas :' (une autre fois)"), ("pick :) or :( now", "Pick :( or :) now."), ("no smiley here", "No smiley. Here."),
+            ("needs <3 mins", "It requires at most 3 minutes."), ("needs <3 mins", "It takes no more than 3 minutes."), ("tarda <3 minutos", "Tarda como máximo 3 minutos."), ("ça prend <3 minutes", "Ça prend au plus 3 minutes."),
+            ("the score was 2 :3 for us", "The score was 2:3 for us.")]:
             self.assertEqual(keep.restore_smileys(out, src), out)
 
     def test_marks_left_out(self):

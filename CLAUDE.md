@@ -55,9 +55,9 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
   lost: 1329/1335, 1313/1320, 1229/1260, 996/1050, 629/630, and 825/825 in other
   languages. The rules were written with these, so they say little about new
   messages. `messages_unseen.txt` does (1.1.6 in brackets): Minimal 92/105 (92),
-  99/105 (98), 97/105 (94), 75/90 (39), 45/45 (42). Standard: 52/70 (50), 49/70
+  99/105 (98), 97/105 (94), 72/90 (39), 45/45 (42). Standard: 52/70 (50), 49/70
   (46), 48/70 (47), 27/60 (8), 28/30 (26). Nothing lost: 525/525 (525), 522/525
-  (523), 525/525 (525), 375/450 (237), 210/210 (196), other languages 225/225
+  (523), 525/525 (525), 389/450 (248), 210/210 (196), other languages 225/225
   (40). Look only at its totals, never at `-v`; once it has been read, write
   new messages to replace it.
 - `make engine`: Python venv with MLX in
@@ -166,9 +166,10 @@ DMG the way the updater does and publishes it. The in-app updater needs the
 - Smileys at either end are left out of what the model reads (`keep.around_faces`). It
   reads those in between as typed, loses some (of 133 messages 40 at Standard, 80 at
   Formal), and `keep.restore_smileys` puts them back where that's clear (all but 5 and
-  22, mostly "<3" it took for "less than"). That may only add or remove smileys and the
-  marks beside them. Anything else in their place misleads the model: an emoji ("I'm so
-  sad."), a stand-in ("we lost :( monday will be better" -> "We lost :( on Monday.
+  22, mostly "<3" it took for "less than"). That may only add or remove smileys:
+  the marks beside them ("**", "$", "¿") are the correction's, or "it cost 20$ :(" ends
+  as "It cost $20$ :(". Anything else in their place misleads the model: an emoji ("I'm
+  so sad."), a stand-in ("we lost :( monday will be better" -> "We lost :( on Monday.
   It will be better."), and cutting the text there broke quotes and sentences that go
   on ("happy birthday :) to you"). None of the evals notice, two reviews did. It still
   writes about a few typed emoji ("😢🥲💔 my life rn"; 1.1.6 too).

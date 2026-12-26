@@ -448,6 +448,73 @@ final class CopyTests: XCTestCase {
         XCTAssertEqual(text, "yours")
     }
 
+    /// Or right after a late answer, or its first step, before that was noticed.
+    func testARinseRightAfterALateAnswer() {
+        for isWhole in [false, true] {
+            write("yours")
+            let done = expectation(description: "the next rinse")
+            answer = { _ in
+                self.answer = { _ in }
+                self.after(0.4) {
+                    self.pasteboard.clearContents()
+                    if isWhole { self.pasteboard.setString("the selection", forType: .string) }
+                    self.touched += 1 // the shortcut
+                    TextReplacer.copy(wholeField: false) { _ in
+                        TextReplacer.restoreNow()
+                        done.fulfill()
+                    }
+                }
+            }
+            XCTAssertEqual(copied(wholeField: false), .nothing)
+            TextReplacer.restoreNow()
+            wait(for: [done], timeout: 5)
+            XCTAssertEqual(text, "yours")
+            pause(0.2)
+            TextReplacer.pasteboard = .forTests() // forgets the answers it waits for
+        }
+    }
+
+    /// Quitting between the two steps, or before a late answer was noticed.
+    func testQuittingDuringALateAnswer() {
+        for moment in [0.01, 0.07] {
+            write("yours")
+            let quit = expectation(description: "quit")
+            answer = { _ in
+                self.after(0.4) {
+                    self.pasteboard.clearContents()
+                    self.after(moment) {
+                        TextReplacer.restoreNow()
+                        XCTAssertEqual(self.text, "yours")
+                        quit.fulfill()
+                    }
+                }
+            }
+            XCTAssertEqual(copied(wholeField: false), .nothing)
+            TextReplacer.restoreNow()
+            wait(for: [quit], timeout: 5)
+            TextReplacer.pasteboard = .forTests()
+        }
+    }
+
+    /// You type on, and the app only clears the clipboard. What you copied yourself in two steps stays.
+    func testAnEmptyAnswerWhileYouType() {
+        for copiesToo in [false, true] {
+            write("yours")
+            answer = { _ in
+                self.after(0.2) { self.touched += 1 }
+                self.after(0.5) {
+                    self.pasteboard.clearContents()
+                    if copiesToo { self.after(0.06) { self.pasteboard.setString("newer", forType: .string) } }
+                }
+            }
+            XCTAssertEqual(copied(wholeField: false), .nothing)
+            TextReplacer.restoreNow()
+            pause(0.9)
+            XCTAssertEqual(text, copiesToo ? "newer" : "yours")
+            TextReplacer.pasteboard = .forTests()
+        }
+    }
+
     /// ⌘A in a list of files or on a canvas: → would move them.
     func testFilesAfterTheEnd() {
         answer = { _ in

@@ -405,10 +405,10 @@ can you pick up las tortillas de la tienda de Don Chuy? the corn ones nto the fl
 wey the party was tan aburrida que me fui a las ten
   > Wey, the party was tan aburrida que me fui a las ten.
   ! party ! aburrid ! \bten\b|10
-my tia makes the best tamales pero she never gives anyone teh recipe
-  = my tia makes the best tamales pero she never gives anyone the recipe
-  > My tía makes the best tamales, pero she never gives anyone the recipe.
-  ! t[ií]a ! tamales ! recipe
+my abuela called me three times hoy porque she lost teh remote
+  = my abuela called me three times hoy porque she lost the remote
+  > my abuela called me three times hoy porque she lost the remote
+  ! abuela ! three times|3 times ! lost ! remote
 el deadline es el friday so necesitamos terminar los slides mañana
   > El deadline es el Friday, so necesitamos terminar los slides mañana.
   ! deadline ! friday ! slides ! ma[ñn]ana
@@ -476,9 +476,10 @@ hey team, petit rappel que le bureau est fermé vendredi, please submit your heu
   = hey team, petit rappel que le bureau est fermé vendredi, please submit your heures avant jeudi soir sinon la paye sera processed la semaine d'après
   > Hey team, petit rappel que le bureau est fermé vendredi. Please submit your heures avant jeudi soir, sinon la paye sera processed la semaine d'après.
   ! bureau ! ferm[eé] ! vendredi ! jeudi ! heures
-como dice mi suegra, qui no s'arrisca no pisca, asi que comprate la moto ya
-  > Como dice mi suegra, qui no s'arrisca no pisca, así que cómprate la moto ya.
-  ! suegra ! qui no s['’]arrisca,? no pisca ! moto
+mi vecino catalan siempre me dice bon dia y yo le contesto buenos dias qeu tal
+  = mi vecino catalan siempre me dice bon dia y yo le contesto buenos dias que tal
+  > mi vecino catalán siempre me dice bon dia y yo le contesto buenos días qué tal
+  ! bon dia ! buenos d[ií]as
 el menu del dia lleva pa amb tomaquet y escalivada, te apuntas?
   > El menú del día lleva pa amb tomàquet y escalivada, te apuntas?|El menú del día lleva pa amb tomaquet y escalivada, te apuntas?
   ! pa amb tom[aà]quet ! escalivada
@@ -492,9 +493,10 @@ andiamo que perdemos el trwn, ya estan todos en el anden
   = andiamo que perdemos el tren, ya estan todos en el anden
   > Andiamo, que perdemos el tren, ya están todos en el andén.
   ! andiamo ! and[eé]n
-la profe de brasil nos enseño a decir tudo bem y ahora lo digo a todas horas
-  > La profe de Brasil nos enseñó a decir tudo bem y ahora lo digo a todas horas.
-  ! profe ! brasil ! tudo bem
+on a un deadline demian matin, can we talk after lunch?
+  = on a un deadline demain matin, can we talk after lunch?
+  > on a [un/une] deadline demain matin can we talk after lunch
+  ! deadline ! demain matin ! can we talk ! after lunch
 she said vou chegar atrasada so i guess we start without her, dinner is reddy anyway
   = she said vou chegar atrasada so i guess we start without her, dinner is ready anyway
   > She said vou chegar atrasada, so I guess we start without her, dinner is ready anyway.

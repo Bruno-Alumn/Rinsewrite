@@ -161,7 +161,11 @@ def around_faces(text: str, words: list[str] | tuple = ()) -> tuple[int, int]:
     return start, end
 
 
-_LESS_THAN = re.compile(r"<\s+\d|\b(?:less|under|below|fewer|three|menos|tres|moins|trois)\b", re.I)
+_LESS_THAN = re.compile(r"<\s+\d|\b(?:less|under|below|fewer|three|(?:at|the) most|no more than|up to|within|max(?:imum)?|menos|tres|m[aá]ximo|no m[aá]s de|como mucho|hasta|moins|trois|(?:au|pas) plus|jusqu)\b", re.I)
+_RATIO = re.compile(r"\d:3\b")
+# Marks that belong to a word beside a smiley: "**so cool** :D", "20$ :(", "¿". The correction may move them or leave them out.
+_MONEY = r"$£¥€\u20a0-\u20c0"
+_BESIDE = rf"*_~`\"'“”„‘’‚«»%¿¡{_MONEY}"
 
 
 def restore_smileys(out: str, src: str) -> str:
@@ -179,6 +183,8 @@ def restore_smileys(out: str, src: str) -> str:
             fixed = fixed[:a] + face + fixed[b:]
     if fixed is None or [fixed[a:b] for a, b in _faces(fixed)] != want or sorted(_EMOJI.findall(fixed)) != sorted(_EMOJI.findall(out)):
         return out
+    if sorted(_marks(fixed)) not in (sorted(_marks(out)), sorted(_marks(_without_rests(out, want)))):
+        return out
     return fixed if all(_open(fixed, *pair) == _open(src, *pair) for pair in ("()", "[]", '""', "“”", "«»")) else out
 
 
@@ -192,6 +198,8 @@ def _between_words(out: str, src: str, now: list[tuple[int, int]], typed: list[t
         heart = any(f[0] == "<" for f in faces)
         if heart and len(_LESS_THAN.findall(out)) > len(_LESS_THAN.findall(src)):
             return None  # "size is <3 mb" -> "The size is less than 3 MB."
+        if ":3" in faces and len(_RATIO.findall(out)) > len(_RATIO.findall(src)):
+            return None
         # What's left of a smiley may look like a word: "We won: D, so happy", "Merci bcp 3, t'es un ange".
         rest = set(re.findall(r"[^\W_]+", " ".join(faces).lower()))
         j, k = at.get(i), at.get(i + 1)
@@ -214,10 +222,41 @@ def _between_words(out: str, src: str, now: list[tuple[int, int]], typed: list[t
             start, end = stops[0]
         else:
             return None
-        gap = src[a[i].end() : a[i + 1].start()]
-        asked = re.search(r"\s?[!?]+", out[start:end])
-        out = out[:start] + (asked[0] if asked and not re.search(r"[!?]", gap) else "") + gap + out[end:]
+        gap, there = src[a[i].end() : a[i + 1].start()], out[start:end]
+        asked = re.search(r"\s?[!?]+", there)
+        if sorted(_marks(gap)) != sorted(_marks(there)):
+            there = _without_rests(there, faces)
+        if sorted(_marks(gap)) != sorted(_marks(there)):  # those of the correction
+            before = re.match(rf"(?:[{_BESIDE}.,;:!?…]|\s(?=[»%{_MONEY}]+\W))*", there)[0]
+            after = re.search(rf"(?:[{_BESIDE}]|(?<=«)\s)*$", there[len(before) :])[0]
+            gap = _marks(gap, "")
+            face = _faces(gap)[0][0] if _faces(gap) else 0
+            if not re.search(r"[.,;:!?…]", gap[:face]):
+                before = re.sub(r"[.,;:…]", "", before)
+            elif re.search(r"[.,;:!?…]", before):
+                gap = re.sub(r"[.,;:!?…]", "", gap[:face]) + gap[face:]
+            gap = before + re.sub(r"\s{2,}", " ", gap) + after
+        elif asked and not re.search(r"[!?]", gap):
+            gap = asked[0] + gap
+        out = out[:start] + gap + out[end:]
     return out
+
+
+def _without_rests(text: str, faces: list[str]) -> str:
+    """text without what's left of smileys that have a mark in them: "a cenar:'. Ya es tarde", or marks beside no
+    word: "She said no: ('.' and I cried."."""
+    for rest in sorted({f[:n] for f in faces for n in range(2, len(f)) if _marks(f[:n])}, key=len, reverse=True):
+        text = text.replace(rest, "")
+    return re.sub(rf"(?<=\s)(?=\S*[*_~`\"'“”„‘’‚])[^\w\s«»%{_MONEY}]+(?=\s)", "", text)
+
+
+def _marks(text: str, instead: str | None = None) -> str:
+    """The marks in the text that aren't part of a smiley, or the text with something else for them."""
+    faces = _faces(text)
+    beside = {m.start() for m in re.finditer(rf"[{_BESIDE}]", text) if not any(a <= m.start() < b for a, b in faces)}
+    if instead is None:
+        return "".join(text[n] for n in sorted(beside))
+    return "".join(instead if n in beside else c for n, c in enumerate(text))
 
 
 def _words_apart(text: str, faces: list[tuple[int, int]]) -> list[re.Match]:
