@@ -121,6 +121,7 @@ def _was_wrong(x: str, y: str, i: int, j: int, src: list[str], out: list[str], s
 
 
 _WHOM = {"me", "te", "nos", "os", "le", "les"}
+_WHAT = {"lo", "la", "los", "las"}
 
 
 def whom_as_typed(src: str, out: str, lang: str | None, formal: bool = False) -> str:
@@ -143,11 +144,13 @@ def whom_as_typed(src: str, out: str, lang: str | None, formal: bool = False) ->
             if k is not None and "se" not in ys[max(0, k - 3) : k + 2]:
                 back.append((words[k - 1], f"se {verb}"))
                 used.add(k)
-        elif x in _WHOM and (not i or xs[i - 1] != "se") and infinitives(verb) and (not formal or x not in ("te", "os")):
+        elif x in _WHOM | _WHAT and (not i or xs[i - 1] != "se") and infinitives(verb) and (not formal or x not in ("te", "os")):
             if xs.count(x) <= ys.count(x):
                 continue
             near = sorted(range(1, len(ys)), key=lambda k: abs(k - i - 1))
             k = next((k for k in near if same_verb(k, verb)), None)
+            if x in _WHAT and (k is None or ys[k - 1] not in ("me", "te", "se", "nos")):  # "la llamó" may be "le llamó", not "me llamó"
+                continue
             if k is not None and abs(k - i - 1) <= 4 and (ys[k - 1] in _WHOM | {"se"} and ys[k - 1] not in xs[max(0, i - 2) : i + 3]
                                                           or (x, ys[k - 1]) in (("nos", "no"), ("os", "que"), ("os", "no")) and ys[k - 1] not in xs):
                 back.append((words[k - 1], x))

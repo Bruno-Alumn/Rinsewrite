@@ -264,7 +264,8 @@ class Engine:
             r["text"] = marker + lead + keep.unmask(out, kept) + trail
             return r
         r = self._correct_safe(masked, level, lang)
-        out = r["text"]
+        # A garbled word may come back without its accent: "etsas" -> "estas".
+        out = accents.settle(r["text"], lang) if grammar else r["text"]
         if humanize > 0:
             out = prompts.humanize_post(out, lang, prose)
         out = keep.restore_emoji(out, masked)
@@ -321,7 +322,7 @@ class Engine:
              + 2 * (prompts.turned(src, out) or prompts.person_dropped(src, out))
              + len(prompts.small_dropped(src, out, lang)))
         d += sum(1 for c in "%$€£#@" if c in out and c not in src)  # "100h" -> "100%"
-        d += 2 * len(prompts.novel_numbers(src, out)) + 3 * keep.lost(src, out)
+        d += 2 * len(prompts.novel_numbers(src, out) + prompts.lost_numbers(src, out)) + 3 * keep.lost(src, out)
         n_src, n_out = len(src.split()), len(out.split())
         if n_out > 1.8 * n_src + 3:  # runaway output / commentary
             d += 10
@@ -345,7 +346,7 @@ class Engine:
                     or bool(prompts.small_dropped(text, r["text"], lang)))
 
         def missing(r: dict) -> list[str]:
-            words = prompts.dropped_words(text, r["text"]) + prompts.small_dropped(text, r["text"], lang)
+            words = prompts.dropped_words(text, r["text"]) + prompts.small_dropped(text, r["text"], lang) + prompts.lost_numbers(text, r["text"])
             if prompts.negation_changed(text, r["text"]):
                 words += prompts.negations(text)
             return list(dict.fromkeys(words + (prompts.person_words(text, r["text"]) if person_off(r) else [])))
@@ -387,7 +388,8 @@ class Engine:
             if best_d == 0:
                 break
         flipped = person_off(best)
-        if (best_d > allowed + 3 or flipped) and h:  # still clearly wrong: try without humanizing
+        # Still clearly wrong, or without a word that was there: try without humanizing.
+        if (best_d > allowed + 3 or flipped or prompts.dropped_words(text, best["text"])) and h:
             r3 = self._correct_one(text, g * prompts.H, lang)
             tokens += r3["tokens"]
             d3 = drift(r3)

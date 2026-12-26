@@ -293,6 +293,13 @@ def as_typed(src: str, out: str, lang: str | None, grammar: int, humanize: int, 
                 if _gender(nb[max(0, j + n - 3) : j + n], x, y, code):  # "estoy harta" -> "harto"
                     put(i + n, i + n + 1, j + n, j + n + 1, False)
                     continue
+                follows = na[i + n + 1 : i + n + 2] == nb[j + n + 1 : j + n + 2] != []
+                if code == "fr" and grammar < 4 and (follows and {x, y} <= {"je", "on", "tu", "nous", "vous"} or x in ("j", "t", "m") and typed[-1] in "'’" and y == "en"):
+                    put(i + n, i + n + 1, j + n, j + n + 1, False)  # "on mange" -> "je mange", "t'inquiète" -> "en inquiète"
+                    continue
+                if not _known(typed, code) and not _exists(new, code) and new.islower():  # one made-up word for another
+                    put(i + n, i + n + 1, j + n, j + n + 1)
+                    continue
                 if not _known(typed, code) or new[-1] in "'’" and typed[-1] not in "'’":
                     continue
                 if not _exists(new, code):

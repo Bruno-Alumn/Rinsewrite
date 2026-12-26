@@ -67,8 +67,22 @@ def _is_verb(w: str) -> bool:
     return bool(re.search(r"(?:er|ir|re|oir)$", w)) and len(w) > 3
 
 
+_TURNED = re.compile(r"(?<![\w'’-])[^\W\d_]+-((?:on|tu|ils?|elles?|vous|nous|je) |t['’])([^\W\d_]+)", re.I)
+
+
 def as_typed(src: str, out: str, grammar: int, humanize: int) -> str:
     """out, with what was right in src as it was."""
+    out = _as_typed(src, out, grammar, humanize)
+
+    def put(m: re.Match) -> str:  # "on doit" -> "faut-on doit", "t'as" -> "as-t'as"
+        said = m[1] + m[2]
+        typed = re.search(rf"(?<![\w-]){re.escape(said)}\b", src, re.I)
+        return m[0] if not typed else said[0].upper() + said[1:] if m[0][0].isupper() else said
+
+    return _TURNED.sub(put, out)
+
+
+def _as_typed(src: str, out: str, grammar: int, humanize: int) -> str:
     a, b = list(typed._WORD.finditer(src)), list(typed._WORD.finditer(out))
     na, nb = ([prompts._norm(m[0]).rstrip("'’") for m in ms] for ms in (a, b))
     back: list[tuple[int, int, str]] = []
@@ -172,7 +186,7 @@ def as_typed(src: str, out: str, grammar: int, humanize: int) -> str:
             told = src[a[0].start() : a[end].end()]
             return (told[0].upper() + told[1:] if out[b[0].start()].isupper() else told) + re.sub(r"^ pas\b", "", out[b[verb].end() :])
     if (turned := asked()) != out:
-        return as_typed(src, turned, grammar, humanize)
+        return _as_typed(src, turned, grammar, humanize)
     lost = lambda w: nb.count(w) < na.count(w)  # noqa: E731  not only moved
     for op, i, i2, j, j2 in SequenceMatcher(None, na, nb, autojunk=False).get_opcodes():
         xs, ys = na[i:i2], nb[j:j2]

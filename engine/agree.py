@@ -56,7 +56,9 @@ _SETTLED = [(re.compile(rf"(?<![\w'’-]){a}(?![\w'’-])", re.I), b) for a, b i
     (r"nous somme", "nous sommes"),
     (r"((?:dis|dit|disait|pense|penses|pensait|crois|croit|croyait|esp[eè]re|parce|faut|faudrait|veut|veux|voudrais|trouve|para[iî]t|s[uû]re?|jure|peur|alors|pour|avant) )quelle"
      r"(?= (?:est|[ée]tait|sera|a|va|avait|veut|peut|doit|fait|vient|vienne|soit|ait|aille|fasse|puisse|ne|n['’]\w+|m['’]\w+|t['’]\w+|me|te|se|s['’]\w+|viendrai?t?)\b(?! (?:l['’]|(?:la|le|les|ma|mon|ta|ton|sa|son|votre|notre|cette|cet|ce|tu|vous)\b)))", r"\1qu'elle"),
-    (r"(^|(?<=[,.!?] )|(?:et|pk|pourquoi|quand|mais) )ta(?= (?:pas |bien |d[ée]j[àa] )?(?:manger|dormir?|parler|trouver|acheter|regarder|appeler|oublier|gagner|payer|jouer|essayer|envoyer|demander|passer|commencer|penser|laisser|rater)\b)", r"\1t'as"),
+    (r"(^|(?<=[,.!?] )|(?:et|pk|pourquoi|quand|mais|que|si|comme|vu que|puisque) )ta(?= (?:pas |bien |d[ée]j[àa] )?(?:manger|dormir?|parler|trouver|acheter|regarder|appeler|oublier|gagner|payer|jouer|essayer|envoyer|demander|passer|commencer|penser|laisser|rater)\b)", r"\1t'as"),
+    (r"((?:il|elle|on|qui|[cç]a) )([mt])a(?= (?:pas |bien |d[ée]j[àa] )?(?:manger|dormir?|parler|trouver|acheter|regarder|appeler|oublier|gagner|payer|jouer|essayer|envoyer|demander|passer|commencer|penser|laisser|rater|aider|donner|inviter|montrer|rappeler)\b)", r"\1\2'a"),
+    (r"((?:est|es|suis|sont|sommes|[êe]tes|sera[is]?|serez|seront|[ée]ta(?:is|it|ient)|[êe]tre|soi[st]|soient|pas|plus|encore|toujours|d[ée]j[àa]|tous|toutes|maison|bureau|par|jusque|reste[sr]?) )la(?=\s*(?:$|[.!?]))", r"\1là"),
     (r"(?<!\bun )(?<!\bmon )(?<!\bton )(?<!\bson )(?<!\bl['’])ap+el[ -](moi|nous)", r"appelle-\1"),
     (r"((?:elles|filles|s(?:oe|œ)urs|copines|amies|meufs|femmes) sont (?:pas |d[ée]j[àa] |toutes |bien )?)(part|sort)it", r"\1\2ies"),
     (r"((?:sont|sommes|[êe]tes) (?:pas |d[ée]j[àa] |tous |bien )?)(part|sort)it", r"\1\2is"),
@@ -85,7 +87,10 @@ _SETTLED = [(re.compile(rf"(?<![\w'’-]){a}(?![\w'’-])", re.I), b) for a, b i
 
 def settle(text: str, freq: dict[str, float]) -> str:
     """French text with the verbs that can only be meant one way written that way."""
+    import prompts  # it imports this file
+
     real = lambda w: freq.get(w, 0.0) >= 2.0  # noqa: E731
+    known = lambda w: w in freq or w in prompts._rare("fr") or prompts._norm(w) in prompts._unaccented("fr")  # noqa: E731
 
     def other(who: str, w: str) -> str | None:
         """Verb w as it goes with who, if it doesn't."""
@@ -94,6 +99,8 @@ def settle(text: str, freq: dict[str, float]) -> str:
                 return mine[w]
             if len(w) > 4 and w.endswith("ait") and w not in _I and real(w) and real(w[:-1] + "s"):  # "je voulait"
                 return w[:-1] + "s"
+            if len(w) > 3 and not known(w) and freq.get(w + "s", 0.0) >= 3.0:  # "je rejoin"
+                return w + "s"
             if who == "je" and len(w) > 4 and w.endswith("es") and real(w[:-1]) and real(w[:-2] + "er"):  # "je penses"
                 return w[:-1]
             if who == "tu" and len(w) > 3 and w.endswith("e") and real(w + "s") and (real(w + "r") or w in ("appelle", "rappelle", "jette", "envoie", "essaie", "paie", "achete", "achète")):
@@ -103,6 +110,8 @@ def settle(text: str, freq: dict[str, float]) -> str:
             return None
         if w in _HIS:
             return _HIS[w]
+        if len(w) > 3 and not known(w) and (new := next((w + end for end in "td" if freq.get(w + end, 0.0) >= 3.0), None)):  # "on se rejoin"
+            return new
         if len(w) > 4 and w.endswith("ais") and w not in _ARE and real(w) and real(w[:-1] + "t") and w not in ("jamais", "mauvais", "français", "anglais", "désormais"):  # "il voulais"
             return w[:-1] + "t"
         if len(w) > 4 and w.endswith("es") and w != "sommes" and real(w[:-1]) and real(w[:-2] + "er"):  # "on manges"

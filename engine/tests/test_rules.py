@@ -348,13 +348,19 @@ class Drift(unittest.TestCase):
     def test_settles_more(self):
         for lang, rows in {
             "English": [("bring a umbrella", "bring an umbrella"), ("a used car and a url", None), ("she's more taller than me", "she's taller than me"), ("we need more older people", None),
-                        ("lived here since 5 years", "lived here for 5 years"), ("it began since 5 years ago", None), ("i seen him yesterday", "i saw him yesterday"), ("have i seen him", None)],
+                        ("lived here since 5 years", "lived here for 5 years"), ("it began since 5 years ago", None), ("i seen him yesterday", "i saw him yesterday"), ("have i seen him", None), ("haven't i seen you before", None),
+                        ("since ten years later you'll regret it", None), ("how much does the tickets cost", "how much do the tickets cost"), ("how much does the bus cost", None),
+                        ("who's coat is this", "whose coat is this"), ("who's coming is that ok", None), ("there car broke down", "their car broke down")],
             "Spanish": [("creo que deje la puerta abierta", "creo que dejé la puerta abierta"), ("no creo que deje el trabajo", None), ("quieres que te lleve", None), ("ya llegue a casa", "ya llegué a casa"),
                         ("espero que ya llegue", None), ("parece que este no va", None), ("me falto el agua", "me faltó el agua"), ("no puedo tengo dentista", "no puedo, tengo dentista"),
-                        ("que pena", "qué pena"), ("dice que pena", None), ("oye donde estas", "oye dónde estás")],
+                        ("que pena", "qué pena"), ("dice que pena", None), ("oye donde estas", "oye dónde estás"),
+                        ("ya estas listo", "ya estás listo"), ("estas mal hechas", None), ("esta lloviendo", "está lloviendo"), ("esta cuando", None), ("esta loca", None),
+                        ("a que ora es", "a qué hora es"), ("se me olbido pagar", "se me olvidó pagar"), ("que haces hoy", "qué haces hoy")],
             "French": [("jachete pas", "j'achète pas"), ("jtrouve pas", "je trouve pas"), ("jtappelle", "je t'appelle"), ("jmen occupe", "je m'en occupe"), ("ya plus de lait", "y a plus de lait"),
                        ("jai perdue mon sac", "j'ai perdu mon sac"), ("la bague que j'ai perdue le jour", None), ("ils sont deja coucher", "ils sont déjà couchés"), ("en pane", "en panne"),
-                       ("jaimerai bien partir", "j'aimerais bien partir"), ("mets toi a laise", "mets-toi à l'aise"), ("jai trop hate", "j'ai trop hâte")]}.items():
+                       ("jaimerai bien partir", "j'aimerais bien partir"), ("mets toi a laise", "mets-toi à l'aise"), ("jai trop hate", "j'ai trop hâte"),
+                       ("jespere que ta passer", "j'espère que t'as passé"), ("il ma appeler", "il m'a appelé"), ("elle est pas la", "elle est pas là"), ("donne la", None),
+                       ("on se rejoin devant", "on se rejoint devant"), ("il vien", "il vient")]}.items():
             for typed_, meant in rows:
                 self.assertEqual(accents.settle(typed_, lang), meant or typed_)
 
@@ -366,6 +372,21 @@ class Drift(unittest.TestCase):
             ("es", "que haces el finde", "¿Qué haces el fin de semana?", "¿Qué haces el finde?"), ("fr", "t'as eu mon mail", "Tu as eu mon e-mail ?", "T'as eu mon mail ?")]:
             self.assertEqual(shorthand.as_typed(src, out, code), want)
 
+    def test_written_out_for_the_model(self):
+        for code, text, model, out, want in [
+            ("fr", "ya plus de lait", "il y a plus de lait", "Il y a plus de lait.", "Y a plus de lait."), ("fr", "on y a mis du sel", "on y a mis du sel", "", ""),
+            ("fr", "comme dab", "comme d'habitude", "Comme d'habitude.", "Comme dab."), ("es", "algo pal desayuno", "algo para el desayuno", "Algo para el desayuno.", "Algo pal desayuno."),
+            ("es", "q haces hoy", "qué haces hoy", "Qué haces hoy?", "Q haces hoy?"), ("es", "dile q venga", "dile q venga", "", ""),
+            ("en", "u free sat night", "u free saturday night", "U free Saturday night?", "U free sat night?"), ("en", "i sat down in the sun", "i sat down in the sun", "", "")]:
+            written, used = shorthand.write_out(text, code)
+            self.assertEqual(written, model)
+            self.assertEqual(shorthand.put_back(out, used, 2), want)
+        self.assertEqual(shorthand.put_back("Il y a plus de lait.", shorthand.write_out("ya plus de lait", "fr")[1], 3), "Il y a plus de lait.")
+
+    def test_numbers_that_go_missing(self):
+        self.assertEqual(prompts.lost_numbers("can u 100% confirm by 5", "Can you confirm by five?"), ["100"])
+        self.assertEqual(prompts.lost_numbers("me and 2 friends at 7:30", "Me and two friends at 7:30"), [])
+
     def test_a_day_nobody_mentioned(self):
         self.assertEqual(typed.as_typed("on mange quoi ce soir", "Aujourd'hui, on mange quoi ce soir ?", "French", 2, 1), "On mange quoi ce soir ?")
         self.assertEqual(typed.as_typed("ajd on mange quoi", "Aujourd'hui, on mange quoi ?", "French", 3, 1), "Aujourd'hui, on mange quoi ?")
@@ -376,7 +397,8 @@ class Drift(unittest.TestCase):
         for lang, src, out, want in [
             ("Spanish", "se me quedó en la ofi", "Se me quedó en la de.", "Se me quedó en la ofi."), ("English", "we went to la playa", "We went to the beach.", "We went to la playa."),
             ("Spanish", "el teacher nos dejó tarea", "El profesor nos dejó tarea.", "El teacher nos dejó tarea."), ("Spanish", "q hacemos wey ya es tarde", "Q hacemos ya es tarde.", "Q hacemos wey ya es tarde."),
-            ("Spanish", "estoy harta de esto", "Estoy harto de esto.", "Estoy harta de esto."), ("French", "on part demain", "En part demain.", "On part demain.")]:
+            ("Spanish", "estoy harta de esto", "Estoy harto de esto.", "Estoy harta de esto."), ("French", "on part demain", "En part demain.", "On part demain."),
+            ("French", "on mange quoi", "Je mange quoi ?", "On mange quoi ?"), ("French", "t'inquiète je gère", "En inquiète, je gère.", "T'inquiète, je gère.")]:
             self.assertEqual(typed.as_typed(src, out, lang, 2, 2), want)
 
     def test_english_mix_ups(self):
@@ -552,6 +574,10 @@ class Drift(unittest.TestCase):
         hints = [("rapportes", ["rapportés"])]
         self.assertEqual(typed.as_typed("tu me rapportes du pain", "Tu me rapportés du pain.", "French", 2, 0, hints), "Tu me rapportes du pain.")
 
+    def test_whom_stays(self):
+        self.assertEqual(verbs.whom_as_typed("tu mamá la llamó", "Tu mamá me llamó.", "Spanish"), "Tu mamá la llamó.")
+        self.assertEqual(verbs.whom_as_typed("lo llamé ayer", "Le llamé ayer.", "Spanish"), "Le llamé ayer.")
+
     def test_spanish_pronouns_stay_as_typed(self):
         for src, out, want in [
             ("se me perdió el cargador, me prestas el tuyo", "Me perdió el cargador, te prestas el tuyo.", "Se me perdió el cargador, me prestas el tuyo."),
@@ -662,6 +688,11 @@ class Drift(unittest.TestCase):
             ("vrai ou faux, tu viens ou tu restes", None), ("elle c'est ma sœur", None), ("que veux-tu, que fait-il", None),
         ]:
             self.assertEqual(accents.settle(text, "French"), want or text)
+
+    def test_one_verb_for_one_subject(self):
+        self.assertEqual(french.as_typed("quelle heure on doit partir", "Quelle heure faut-on doit partir ?", 2, 0), "Quelle heure on doit partir ?")
+        self.assertEqual(french.as_typed("wesh t'as fini", "Wesh, as-t'as fini ?", 2, 0), "Wesh, t'as fini ?")
+        self.assertEqual(french.as_typed("tu veux venir", "Veux-tu venir ?", 2, 0), "Veux-tu venir ?")
 
     def test_french_stays_as_typed(self):
         for src, out, want in [

@@ -192,7 +192,8 @@ _NAMES = {"ENGLISH": "English", "SPANISH": "Spanish", "FRENCH": "French"}
 _ONLY = {lang: re.compile(rf"(?<![\w'’.])(?:{pattern})", re.I) for lang, pattern in {
     "French": r"(?:[jlnms]|qu|jusqu|lorsqu|puisqu|quelqu)['’][a-zà-ÿœ]{2}|[dtc]['’](?!you\b|mon\b|was\b|is\b|all\b)[a-zà-ÿœ]{2}|aujourd['’]hui\b"
               r"|tu (?:es|as|vas?|peux?|veux|fais|sais|dois|viens|ne|me|te|le|en|y|[mtnl]['’]\w+)\b|(?:es|as|vas|peux|veux|sais|crois)-tu\b"
-              r"|(?:il|elle|[cç]a|qui) (?:est|a|va|ne|se|me|te)\b|on (?:est|va|ne|se|y)\b|je [a-zà-ÿœ]",
+              r"|(?:il|elle|[cç]a|qui) (?:est|a|va|ne|se|me|te)\b|on (?:est|va|ne|se|y)\b|je [a-zà-ÿœ]"
+              r"|(?:jai|cest|jsuis|jpeux|quon|yavait)\b|tas (?:pas|\w+[ée])\b",
     "Spanish": r"no (?:me|te|se|les?|nos|l[oa]s?|es|hay|est[aá]\w*)\b|(?:voy|vas|va|vamos|van) a \w+[aeií]r(?:[mts]e|l[eoa]s?|nos)?\b"
                r"|(?:me|te|se|nos) (?:los?|las|he|ha|han)\b|(?:el|los|las|del|una) \w",
 }.items()}
@@ -613,6 +614,19 @@ def novel_numbers(src: str, out: str) -> list[str]:
     return [n for n in re.findall(r"\d+", out) if n not in digits and n != "00"]
 
 
+_COUNT = {str(n): words.split("|") for n, words in enumerate(
+    "zero|cero|zéro one|a|an|uno|una|un|une two|dos|deux|couple three|tres|trois four|cuatro|quatre five|cinco|cinq six|seis seven|siete|sept eight|ocho|huit nine|nueve|neuf "
+    "ten|diez|dix eleven|once|onze twelve|doce|douze|noon|midnight|midi|minuit|mediodía|medianoche".split())}
+_COUNT |= {"15": ["fifteen", "quince", "quinze", "quarter"], "20": ["twenty", "veinte", "vingt"], "30": ["thirty", "treinta", "trente", "half", "media", "demie"],
+           "50": ["fifty", "cincuenta", "cinquante"], "100": ["hundred", "cien", "ciento", "cent", "completely", "totally"]}
+
+
+def lost_numbers(src: str, out: str) -> list[str]:
+    """Numbers of src that out neither has nor spells out: "can u 100% confirm" -> "can you confirm"."""
+    digits, said = re.sub(r"\D", "", out), set(re.findall(r"[^\W\d_]+", out.lower()))
+    return [n for n in re.findall(r"\d+", src) if n.lstrip("0") not in digits and not said & set(_COUNT.get(n, ()))]
+
+
 def novel_words(src: str, out: str) -> list[str]:
     """Content words in out that don't resemble any word in src (signals invented meaning)."""
     sw = {_norm(w) for w in re.findall(r"[\wÀ-ÿ']+", src)}
@@ -692,7 +706,7 @@ _MISSPELLED = {code: dict(pair.split(":") for pair in pairs.split()) for code, p
     "es": """cojer:coger escojer:escoger recojer:recoger conciente:consciente concientes:conscientes conosco:conozco quero:quiero llendo:yendo
         desarollo:desarrollo desarollar:desarrollar estubo:estuvo estube:estuve hechar:echar escusa:excusa escusas:excusas mientra:mientras
         entonce:entonces dijieron:dijeron dijiera:dijera exelente:excelente exelentes:excelentes nostros:nosotros empeze:empecé hize:hice hise:hice
-        elije:elige elijen:eligen elijo:elijo exijir:exigir elejir:elegir corrijir:corregir dirijir:dirigir haiga:haya haver:haber
+        olbido:olvido olbide:olvide olbidar:olvidar olbidado:olvidado olbida:olvida elije:elige elijen:eligen elijo:elijo exijir:exigir elejir:elegir corrijir:corregir dirijir:dirigir haiga:haya haver:haber
         nesesito:necesito nesecito:necesito necesitto:necesito travajo:trabajo travajar:trabajar vuelbo:vuelvo buelvo:vuelvo llebar:llevar llebo:llevo
         siguente:siguiente tamvien:también ocacion:ocasión ocación:ocasión desicion:decisión desición:decisión preveer:prever verguensa:vergüenza""",
     "fr": """parmis:parmi encor:encore rapelle:rappelle rapeller:rappeler rappeller:rappeler appeller:appeler appellé:appelé apelle:appelle apeller:appeler
@@ -854,6 +868,7 @@ _ORDERS_ACCENTED = {_norm(w): w for w in ("écoute amène ramène achète arrêt
 _WOULD = ("like|be|rather|never|do|better|love|have|been|prefer|go|really|had|help|say|buy|get|appreciate|want|hoped|just|suggest|advise|see|give|find|stay|take|seen|hate|already|wait|probably|make|ask"
           "|leave|enjoy|definitely|think|feel|come|tell|try|recommend|let|meet|still|only|die|kill|very|lend|put|bring|need|trust|consider|always|also|even|assume|imagine|bet|guess|pay|call|kinda|honestly")
 # Real words for others that sound the same, where the words around them give it away.
+_HOW = r"(?:bien|mal)(?! \w+[ao]s?\b)|ah[ií]|aqu[ií]|all[ií]|all[aá]|ac[aá]|(?!cuando\b|blando\b)\w+(?:[aiy]e?ndo)"  # what follows "estás", and not "estas"
 _NO_AN = re.compile(r"(?:uni(?!n|mp|d|m)|us[aeiu]|util|eu|ewe|once|one|ouija|ubi|uri|ura|ukr|unanim)|(?:and|are|all|any|its|also|even|every|about|after|again|other|our|out|off|into|instead|als|ill|ive|aint|arent|url|usb|ufo"
                     r"|under|over|among|around|above|across|against|along|although|unless|until|anything|everything|everyone|anyone|including|ass|only|others|isnt|onto|upon|inside|outside|ought|okay|ugh|unlike)$", re.I)
 _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for a, b in pairs] for code, pairs in {
@@ -890,6 +905,8 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"(?<!\bsome )(?<!\bno )(?<!\bany )(?<!\bone )(?<!\btwo )(?<!\bthree )(?<!\bfew )(?<!\bmany )more (taller|shorter|bigger|smaller|better|worse|faster|slower|easier|harder|cheaper|older|younger|nicer|prettier|happier"
          r"|stronger|weaker|cooler|hotter|colder|warmer|funnier|smarter|longer|closer|louder|safer|healthier|heavier|lighter|richer|busier|quicker|bigger)(?= (?:than|to|now|for|if|when|and|but|at|this|that)\b|\s*(?:$|[.,!?]))", r"\1"),
         (r"((?<!\bhave )(?<!\bhad )(?<!\bhas )(?<!\bshould )(?<!\bve )(?<!\bmust )(?<!n['’]t )(?-i:i|I)) seen(?= (?:him|her|them|it|this|that|you|u|a|an|the|my|your|ur|some|your)\b)", r"\1 saw"),
+        (r"who['’]?s(?= (?!\w+ing\b|(?:here|there|in|on|at|up|out|with|he|she|it|this|that|the|a|an)\b)\w+ (?:is|are) (?:this|that|these|those|it)\b)", "whose"),
+        (r"does(?= (?:the|these|those|my|your|our) (?!news|series|species|lens|gas|yes)\w+[^\Wsuia]s (?:cost|look|work|have|need|want|come|go|know|like|start|open|close|take|get|make|mean|say|fit|live)\b)", "do"),
         (r"since(?= (?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|a few|many|several) (?:years|months|weeks|days|hours|minutes)\b(?!['’]? (?:ago|before|prior|earlier|later|after|into|old)))", "for"),
         (r"fel of(?= (?:the|my|his|her|your|a|it)\b)", "fell off"),
         (r"fel(?= (?:off|asleep|down|over|apart|on|in|from)\b)", "fell"),
@@ -902,6 +919,10 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"se callo(?= (?:del?|al) (?:la |una |un )?(?:bici\w*|moto|cama|escaleras?|silla|[aá]rbol|caballo|techo|suelo|piso|agua|mar|mesa))",
          "se cayó"),
         (r"ya vistes", "ya viste"),
+        (r"que (?:hora|ora)(?= (?:es|son|sale|salen|llega|llegas|llegan|empieza|abre|abren|cierra|cierran|vienes|viene|quedamos|nos|te|me|puedo|puedes)\b|\s*\?)", "qué hora"),
+        (rf"estas(?= (?:{_HOW}|(?:list|loc|segur|content|sol|enferm|hart|ocupad|cansad|enojad|enfadad|despiert|dormid|perdid|aburrid|emocionad|enamorad|preocupad)[oa])\b)", "estás"),
+        (rf"esta(?= (?:{_HOW}|(?:list|loc|segur|content|sol|enferm|hart|ocupad|cansad|enojad|enfadad|despiert|dormid|perdid|aburrid|emocionad|enamorad|preocupad)o)\b)", "está"),
+        (r"((?:^|(?<=[,.!?¿¡] ))(?:(?:entonces|bueno|oye|pues|y|pero) )?)que(?= (?:hacemos|haces|onda|hora es)\b)", r"\1qué"),
         (r"hiba(s|n|mos)?", r"iba\1"),
         (r"(?<!\bel )iva(s|n|mos)? a(?= \w+r\b)", r"iba\1 a"),
         (r"(que|q|ojal[aá]|qui[sz][aá]s?) valla(s|n|mos)?", r"\1 vaya\2"),
