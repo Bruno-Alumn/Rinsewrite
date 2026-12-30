@@ -533,6 +533,28 @@ final class CopyTests: XCTestCase {
         XCTAssertEqual(pressed, "cac")
     }
 
+    /// Or a picture, or an empty text.
+    func testNoTextAfterTheEnd() {
+        for type in [NSPasteboard.PasteboardType.png, .string, .init("com.example.shapes")] {
+            write("yours")
+            pressed = ""
+            answer = { _ in
+                if self.pressed == "cac" {
+                    self.after(0.6) {
+                        self.pasteboard.clearContents()
+                        self.pasteboard.setData(type == .string ? Data() : Data([1, 2, 3]), forType: type)
+                    }
+                }
+            }
+            XCTAssertEqual(copied(), .nothing)
+            TextReplacer.restoreNow()
+            pause(1)
+            XCTAssertEqual(text, "yours")
+            XCTAssertEqual(pressed, "cac", type.rawValue)
+            TextReplacer.pasteboard = .forTests()
+        }
+    }
+
     /// One answer in time, and nothing to paste.
     func testTheSecondAnswerAfterTheEnd() {
         useApp("Hello wrld, how are you", selected: "wrld", delay: 0.25)

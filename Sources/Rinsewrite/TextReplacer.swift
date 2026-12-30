@@ -704,11 +704,12 @@ enum TextReplacer {
                 if isYours, !isEmpty { return end() }
                 emptied = nil
                 let isFile = pasteboard.types?.contains(.fileURL) == true
+                let hasText = pasteboard.string(forType: .string)?.isEmpty == false
                 snapshot.restore()
                 changeCount = pasteboard.changeCount
                 unanswered = Array(unanswered.dropFirst())
                 if isTouched { return end() }
-                if isAll, !isEmpty, !isFile, frontID() == front {
+                if isAll, hasText, !isFile, frontID() == front {
                     isAll = false
                     press(pressRight)
                 }

@@ -185,6 +185,8 @@ def restore_smileys(out: str, src: str) -> str:
         return out
     if sorted(_marks(fixed)) not in (sorted(_marks(out)), sorted(_marks(_without_rests(out, want)))):
         return out
+    if not any(_same_marks(fixed, t) for t in (out, _without_rests(out, want))):
+        return out
     return fixed if all(_open(fixed, *pair) == _open(src, *pair) for pair in ("()", "[]", '""', "“”", "«»")) else out
 
 
@@ -224,22 +226,35 @@ def _between_words(out: str, src: str, now: list[tuple[int, int]], typed: list[t
             return None
         gap, there = src[a[i].end() : a[i + 1].start()], out[start:end]
         asked = re.search(r"\s?[!?]+", there)
-        if sorted(_marks(gap)) != sorted(_marks(there)):
-            there = _without_rests(there, faces)
-        if sorted(_marks(gap)) != sorted(_marks(there)):  # those of the correction
-            before = re.match(rf"(?:[{_BESIDE}.,;:!?…]|\s(?=[»%{_MONEY}]+\W))*", there)[0]
-            after = re.search(rf"(?:[{_BESIDE}]|(?<=«)\s)*$", there[len(before) :])[0]
-            gap = _marks(gap, "")
-            face = _faces(gap)[0][0] if _faces(gap) else 0
-            if not re.search(r"[.,;:!?…]", gap[:face]):
-                before = re.sub(r"[.,;:…]", "", before)
-            elif re.search(r"[.,;:!?…]", before):
-                gap = re.sub(r"[.,;:!?…]", "", gap[:face]) + gap[face:]
-            gap = before + re.sub(r"\s{2,}", " ", gap) + after
+        if _marks(gap) or _marks(there):  # those of the correction
+            if re.search(r"[^\W_]", there):  # "33%" for "<33%"
+                if sorted(_marks(gap)) != sorted(_marks(there)):
+                    return None
+            else:
+                there = _without_rests(there, faces)
+                before = re.match(rf"(?:[{_BESIDE}.,;:!?…]|\s(?=[!?]|[»%{_MONEY}]+\W))*", there)[0]
+                after = re.search(rf"(?:[{_BESIDE}]|(?<=«)\s)*$", there[len(before) :])[0]
+                gap = _marks(gap, "")
+                face = _faces(gap)[0][0] if _faces(gap) else 0
+                if not re.search(r"[.,;:!?…]", gap[:face]):
+                    before = re.sub(r"[.,;:…]", "", before)
+                elif re.search(r"[.,;:!?…]", before):
+                    gap = re.sub(r"[.,;:!?…]", "", gap[:face]) + gap[face:]
+                gap = before + re.sub(r"\s{2,}", " ", gap) + after
         elif asked and not re.search(r"[!?]", gap):
             gap = asked[0] + gap
         out = out[:start] + gap + out[end:]
     return out
+
+
+def _same_marks(fixed: str, out: str) -> bool:
+    """Whether each word of fixed has the marks it has in out."""
+    def marked(text: str) -> list[tuple[str, str, str]]:
+        for a, b in _faces(text):
+            text = text[:a] + " " * (b - a) + text[b:]
+        return [(re.sub(rf"[^{_BESIDE}]", "", m[1]), m[2], re.sub(rf"[^{_BESIDE}]", "", m[3])) for m in re.finditer(r"([^\w\s]*)([^\W_]+)(?=([^\w\s]*))", text)]
+    there = iter(marked(out))  # which may have what's left of a smiley too
+    return all(word in there for word in marked(fixed))
 
 
 def _without_rests(text: str, faces: list[str]) -> str:
@@ -270,7 +285,8 @@ def _same_words(a: list[re.Match], b: list[re.Match]) -> dict[int, int]:
     """Which word of b each word of a became, by its number."""
     x, y = ([unicodedata.normalize("NFD", m[0].lower()).encode("ascii", "ignore").decode() or m[0] for m in t] for t in (a, b))
     at = {}
-    for op, i, i2, j, j2 in SequenceMatcher(None, x, y, autojunk=False).get_opcodes():
+    repeats = len(set(y)) * 10 < len(y)  # "i <3 u i <3 u ...", 6,000 letters of it, would take two minutes
+    for op, i, i2, j, j2 in SequenceMatcher(None, x, y, autojunk=repeats).get_opcodes():
         if op == "equal":
             at |= zip(range(i, i2), range(j, j2))
         elif op == "replace":  # "tomorow" -> "tomorrow"
