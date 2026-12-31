@@ -137,6 +137,8 @@ enum Snapshot {
         NSApp.terminate(nil)
     }
 
+    private static var openMenu: NSMenu?
+
     /// The menu bar menu, opened for a moment and drawn by its own window: this isn't a
     /// picture of the screen, which is why its glass background is a plain color here.
     @available(macOS 14.4, *)
@@ -158,10 +160,11 @@ enum Snapshot {
                         print(file.path)
                     }
                 }
-                menu.cancelTracking()
+                openMenu?.cancelTracking()
             }
         }
         RunLoop.main.add(draw, forMode: .common)
+        openMenu = menu
         menu.popUp(positioning: nil, at: NSPoint(x: 100, y: 800), in: nil)
     }
 
