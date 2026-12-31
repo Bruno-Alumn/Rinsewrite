@@ -24,7 +24,7 @@ final class AppState: ObservableObject {
     static let shared = AppState()
 
     let engine = EngineClient()
-    private let defaults = UserDefaults.standard
+    private let defaults = UserDefaults.app
 
     @Published var grammar: Double { didSet { defaults.set(grammar, forKey: "grammar"); slidersChanged() } }
     @Published var humanize: Double { didSet { defaults.set(humanize, forKey: "humanize"); slidersChanged() } }
@@ -158,11 +158,12 @@ final class AppState: ObservableObject {
 
     /// For `--snapshot`: shows the windows as they look in this state.
     func showForSnapshot(_ engineState: EngineClient.State, isTrusted: Bool, shortcutTaken: Bool = false,
-                         loginItem: LoginItem = .on, loginItemFailed: Bool = false) {
+                         loginItem: LoginItem = .on, loginItemFailed: Bool = false, words: [String]? = nil) {
         pinnedForSnapshot = true
         self.shortcutTaken = shortcutTaken
         self.loginItem = loginItem
         self.loginItemFailed = loginItemFailed
+        if let words { self.words = words }
         self.engineState = engineState
         accessibilityTrusted = isTrusted
     }
@@ -219,7 +220,8 @@ final class AppState: ObservableObject {
 
     /// Rinse the selection (or the whole field) in the app in front.
     func rinse() {
-        guard !rinsing else { return }
+        // While a shortcut is recorded, Settings is in front, and the menu still has the old one.
+        guard !rinsing, !recordingShortcut else { return }
         // Pressed again: how the early press before ended is old news.
         if let endOfWait {
             endOfWait.cancel()
@@ -455,7 +457,7 @@ final class AppState: ObservableObject {
 
     /// Settings from the app's working name, TextFix, carried over once.
     private static func migrateFromTextFix() {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.app
         guard !defaults.bool(forKey: "migratedFromTextFix"),
               let old = UserDefaults(suiteName: "local.textfix") else { return }
         defaults.set(true, forKey: "migratedFromTextFix")

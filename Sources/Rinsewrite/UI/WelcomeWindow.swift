@@ -11,7 +11,7 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
     private nonisolated static let finishedKey = "hasFinishedWelcome"
     private var window: NSWindow?
 
-    nonisolated static func isNeeded(defaults: UserDefaults = .standard) -> Bool {
+    nonisolated static func isNeeded(defaults: UserDefaults = .app) -> Bool {
         !defaults.bool(forKey: finishedKey)
     }
 
@@ -48,7 +48,7 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        UserDefaults.standard.set(true, forKey: Self.finishedKey)
+        UserDefaults.app.set(true, forKey: Self.finishedKey)
         MainWindow.backToMenuBar(closing: notification.object as? NSWindow)
     }
 }
@@ -157,8 +157,7 @@ struct WelcomeView: View {
                             formFooter(message)
                             // Before access is granted, Settings asks for that instead.
                             if state.accessibilityTrusted { formFooter("If it keeps stopping, reinstall it in Settings.") }
-                        }
-                        if !state.shortcutTaken {
+                        } else if model != .notInstalled, !state.shortcutTaken {
                             formFooter("\(state.wholeField ? "Select text, or click into a text field," : "Select text") and press \(state.shortcut.display). Undo with ⌘Z.")
                         }
                     }
@@ -169,7 +168,7 @@ struct WelcomeView: View {
             .fixedSize(horizontal: false, vertical: true)
 
             HStack {
-                Text("Rinsewrite lives in the menu bar.")
+                Text("You'll find Rinsewrite in the menu bar.")
                     .foregroundStyle(.secondary)
                 Spacer()
                 if state.accessibilityTrusted {

@@ -1,4 +1,4 @@
-import AppKit
+import SwiftUI
 
 /// The key combination that rinses the text you're typing.
 struct Shortcut: Codable, Equatable {
@@ -49,6 +49,34 @@ struct Shortcut: Codable, Equatable {
         let names: [(NSEvent.ModifierFlags, String)] = [(.control, "Control"), (.option, "Option"), (.shift, "Shift"), (.command, "Command")]
         return (names.filter { flags.contains($0.0) }.map(\.1) + [Self.spokenKeys[key] ?? key]).joined(separator: " ")
     }
+
+    /// For the shortcut column of a menu, or nil for keys it has no sign for. Page Up is one:
+    /// menus show it as ↑, which is the arrow key here. Home and End aren't ↖ and ↘ there either.
+    var inMenus: KeyboardShortcut? {
+        guard !["⇞", "⇟", "↖", "↘"].contains(key) else { return nil }
+        var modifiers: EventModifiers = []
+        for (flag, modifier) in [(NSEvent.ModifierFlags.control, EventModifiers.control), (.option, .option),
+                                 (.shift, .shift), (.command, .command)] where flags.contains(flag) {
+            modifiers.insert(modifier)
+        }
+        let equivalent: KeyEquivalent
+        if let known = Self.menuKeys[key] {
+            equivalent = known
+        } else if key.count == 1, let character = key.lowercased().first, key.lowercased().count == 1 {
+            equivalent = KeyEquivalent(character)
+        } else if key.first == "F", let number = Int(key.dropFirst()), let scalar = Unicode.Scalar(NSF1FunctionKey + number - 1) {
+            equivalent = KeyEquivalent(Character(scalar))
+        } else {
+            return nil
+        }
+        // As recorded: macOS would move some keys on other keyboards.
+        return KeyboardShortcut(equivalent, modifiers: modifiers, localization: .custom)
+    }
+
+    private static let menuKeys: [String: KeyEquivalent] = [
+        "Space": .space, "↩": .return, "⌤": KeyEquivalent("\u{3}"), "⇥": .tab, "⌫": .delete, "⌦": .deleteForward,
+        "←": .leftArrow, "→": .rightArrow, "↓": .downArrow, "↑": .upArrow,
+    ]
 
     private static let specialKeys: [UInt16: String] = [
         49: "Space", 36: "↩", 76: "⌤", 48: "⇥", 51: "⌫", 117: "⌦",

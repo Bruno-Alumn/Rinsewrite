@@ -138,7 +138,7 @@ final class Updater: ObservableObject {
         return URL(string: "https://api.github.com/repos/Bruno-Alumn/Rinsewrite/releases/latest")!
     }
 
-    init(defaults: UserDefaults = .standard, session: URLSession = .shared,
+    init(defaults: UserDefaults = .app, session: URLSession = .shared,
          currentVersion: String = AppVersion.current) {
         self.defaults = defaults
         self.session = session
