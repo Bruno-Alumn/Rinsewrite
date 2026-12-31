@@ -27,6 +27,7 @@ on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
   Up and F13 no longer show as an empty box.
 - The daily update check no longer hides an update you were offered while it
   runs, which could also close the menu.
+- The model is ready about 0.3 seconds sooner after Rinsewrite starts.
 - In the menu, the sliders line up with everything else and are longer, and
   the shortcut is at the right, where Mac menus show it.
 
