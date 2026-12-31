@@ -196,7 +196,7 @@ DMG the way the updater does and publishes it. The in-app updater needs the
 - `prompts._misspelled_sound` corrects Spanish spelled by ear ("llege", "vezes", "recojer") only
   when one swap of letters gives a common word and no other: of 1,537,233 lower-case words in Tatoeba
   it changes 28, all typos. "ya apage" becomes "apagué" by the words right before it
-  (`_I_DID`), where they start a clause ("espero q ya llege" is a wish) and if it's a verb in -ar
+  (`_I_DID`), where they start a clause ("espero q ya llege" is a wish, and "no sé si llege mañana" too: a rule for the past after "si" was wrong) and if it's a verb in -ar
   ("ya hacé" was wrong). An accent that was typed stays ("apagé"). No eval has such words.
   Names and words without their accent look like that too ("Jiro", "Gimenez", "jiron"): so do foreign words
   ("Lazio", "zine", "gest"): try /usr/share/dict/propernames, `rare_it.txt` and the like after changing it.

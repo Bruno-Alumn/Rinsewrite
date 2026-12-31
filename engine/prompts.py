@@ -945,15 +945,19 @@ _WRONG_SOUND = {"coje", "cojiendo", "haze"}  # the word list has these, from peo
 
 
 # What comes right before what you did, where a sentence or a part of it starts: "ya apage la luz". Not
-# after a wish or a condition: "espero q ya llege".
-_TO_ME = r"(?: no)?(?: (?:me|te|les?|(?:(?:me|te|se) )?l[oa]s?))? $"
+# after a wish or a condition: "espero q ya llege", "no sé si llege mañana".
 _I_DID = re.compile(r"^(?!.*\b(?:q|k|[qk]u?e|[qck]u?ando|ojal[aá]|aun[qk]\w*|donde|si|quien|quiera|como|hasta|mientras|quiz[aá]s?|tal vez|para|pa)\b[^.!?;\n]*$)"
-                    r"(?:.*[.,;:!?\n]\s*|.*\b(?:y|pero) )?(?:yo|ya|ayer|anoche)" + _TO_ME, re.I | re.S)
-_IF_I_DID = re.compile(r"(?<![\w'])(?<!como )(?<!por )si(?: yo| ya| ayer| anoche)?" + _TO_ME, re.I)  # "si ya te page", "si no llege"
+                    r"(?:.*[.,;:!?\n]\s*|.*\b(?:y|pero) )?(?:yo|ya|ayer|anoche)(?: no)?(?: (?:me|te|les?|(?:(?:me|te|se) )?l[oa]s?))? $", re.I | re.S)
 
 
-def _is_past(before: str) -> bool:
-    return bool(_I_DID.search(before) or _IF_I_DID.search(before))
+def _paid(m: re.Match) -> str:
+    """"que te page" -> pague, "ayer no te page" -> pagué. After "si" it's only clear with "ya" or "ayer"."""
+    before = m.string[: m.end(1)]
+    if condition := re.search(r"(?<![\w'])si\b[^.,;!?\n]*$", before, re.I):
+        if re.match("me |nos ", m[1], re.I) or not re.search(r"\bya\b", condition[0], re.I) and not re.match(r" (?:ayer|anoche)\b", m.string[m.end() :], re.I):
+            return m[0]
+        return m[1] + "pagué"
+    return m[1] + ("pagué" if _I_DID.search(before) else "pague")
 
 
 def _i_did(w: str) -> str | None:
@@ -1106,15 +1110,15 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"ha(?= (?:mis?|tus?|sus?) \w)", "a"),  # "se lo dije ha mi madre"
         (r"(?-i:aga)(s|n|mos)?(?! khan\b)", r"haga\1"),
         (r"((?:teng[oa]s?|tien[eo]n?|tienes|ten[ií]a|tenemos|tener|dan?|mucha|much[ií]sima|de|con|sin|m[aá]s|pas[ao]r?|qu[eé]) )(?-i:ambre)", r"\1hambre"),
-        (rf"((?:a|de) |{_CAN_DO} )aser(l[oae]s?|me|te|se|nos)?", r"\1hacer\2"),
-        (rf"((?!qu?[eé]? |para |pa |sin |gusta){_CAN_DO} )(?-i:acer)(l[oae]s?|me|te|se|nos)?", r"\1hacer\2"),
+        (rf"((?:a|de) |{_CAN_DO} )(?-i:aser)(l[oae]s?|me|te|se|nos)?", r"\1hacer\2"),
+        (rf"((?!qu?[eé]? |para |pa |sin |gusta){_CAN_DO} )(?-i:acer)(l[oae]s?|me|te|se|nos)?(?= \w)", r"\1hacer\2"),
         (r"vateria(s?)", r"batería\1"),
         (r"asique", "así que"),
         (r"(?<!\bel )(?<!\bun )(?<!\bdel )(?<!\bal )(?<!\bmedia )(?<!\bcada )(?<!\bsu )(?<!\bmi )(?<!\btu )(?<!\bla )(?<!\buna )(?<!\besta )(?<!\besa )(?<!\botra )asta(?= (?:ma[ñn]ana|luego|pronto|ahora|hoy|que|la vista|las? \d|el (?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|final)|entonces|siempre|nunca|aqu[ií]|ah[ií]|all[ií])\b)", "hasta"),
         (r"ay que (\w+r)(?=(?:l[oae]s?|me|te|se|nos)?\b)", lambda m: "hay que " + m[1] if m[1].lower() in verbs.infinitives(m[1]) and m[1].lower() not in ("placer", "poder", "amanecer", "atardecer", "anochecer") else m[0]),
         (r"(no |ya no |si no )ay", r"\1hay"),
         # not "ay muchas gracias", "ay algo me picó"
-        (r"ay(?= (?:(?:tan|bas|demasiad|much|poc)\w*[oa]s? (?:que \w+r|gente|personas?|trabajo|tr[aá]fico|cosas?|problemas?|ruido|sitios?|espacio|tiempo|comida|opciones|formas|maneras|diferencias?|dinero)|algo (?:que|en|de|para|m[aá]s|raro|mal)|alguien (?:que|en|m[aá]s|ah[ií]|aqu[ií]|all[ií]))\b)", "hay"),
+        (r"ay(?= (?:(?:bastantes?|(?:tant|demasiad|much|poc)[oa]s?) (?:que \w+r|gente|personas?|trabajo|tr[aá]fico|cosas?|problemas?|ruido|sitios?|espacio|tiempo|comida|opciones|formas|maneras|diferencias?|dinero)|algo (?:que|en|de|para|m[aá]s|raro|mal)|alguien (?:que|en|m[aá]s|ah[ií]|aqu[ií]|all[ií]))\b)", "hay"),
         (r"((?:no|ya|yo|nunca|lo|se) )savia(s|n|mos)?(?! de\b)", r"\1sabía\2"),
         (r"savemos", "sabemos"),
         (r"((?:lo|no|ya|si|t[uú]|que|como) )saves", r"\1sabes"),
@@ -1125,8 +1129,8 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"((?:pued[ea]n?|podr[ií]an?|deben?|deber[ií]an?) )aver", r"\1haber"),
         (r"((?:he|has|ha|hemos|hab[eé]is|han|hab[ií]as?|hab[ií]an|haber(?:l[oae]s?|me|te|se|nos)?) )hechado", r"\1echado"),
         (r"hechar(l[oae]s?|me|te|se|nos)?", r"echar\1"),
-        (r"((?:me|te|l[oae]s?|nos|se|os) )hecha(s|n|mos)?(?= (?:mucho |tanto )?de menos\b)", r"\1echa\2"),
-        (r"((?:me|te|les?|nos|yo|(?:me|te|se) l[oa]s?) )(?-i:page)(?! (?:up|down|rank)\b)", lambda m: m[1] + ("pagué" if _is_past(m.string[: m.end(1)]) else "pague")),
+        (r"((?:me|te|les?|nos|se|os) )hecha(s|n|mos)?(?= (?:mucho |tanto )?de menos\b)", r"\1echa\2"),
+        (r"((?:me|te|les?|nos|yo|(?:me|te|se) l[oa]s?) )(?-i:page)(?! (?:up|down|rank)\b)", _paid),
         (r"(que|q|ojal[aá]|qui[sz][aá]s?) valla(s|n|mos)?", r"\1 vaya\2"),
         (r"(que|q|ojal[aá]|qui[sz][aá]s?|(?:no se|no s[eé]) si) halla(s|n|mos)?", r"\1 haya\2"),
         (r"(he|has|ha|hemos|han|hab[ií]as?|hab[ií]an) echo", r"\1 hecho"),
@@ -1262,7 +1266,7 @@ def settle(text: str, lang: str | None) -> str:
         new = (_contraction(w.lower()) or _spoken(w.lower()) if code == "fr" else None) or _respelled(w.lower(), code)
         if not new and code == "es" and (new := _misspelled_sound(w.lower())) and w[0].isupper() and _freqs(code).get(new, 0.0) < (5.0 if new[0] != w[0].lower() else 3.5):
             return w  # "Jerald" starts the sentence, but it's a name; "Jente" isn't
-        if new and code == "es" and _is_past(text[: m.start()]):
+        if new and code == "es" and _I_DID.search(before := text[: m.start()]) and not ("k" in w.lower() and re.search(r"\bl[oa]s? $", before, re.I)):  # "ya la kalle"
             new = _i_did(new) or new  # "ya apage la luz" -> "ya apagué"
         return like(new, m) if new else w
 
