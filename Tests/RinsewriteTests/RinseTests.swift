@@ -441,6 +441,131 @@ final class RinseTests: XCTestCase {
         XCTAssertEqual(field, "the end")
     }
 
+    /// Presses the shortcut while the model loads, and lets macOS count that press.
+    private func pressEarly() {
+        state.showForSnapshot(.starting, isTrusted: true)
+        state.rinse()
+        XCTAssertTrue(state.isWaitingToRinse)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    }
+
+    /// The text may have changed: another press decides, not this one.
+    func testAPressWhileTheModelLoadsAndThenTyping() {
+        (field, selection) = ("teh end", "teh end")
+        pressEarly()
+        touched += 1
+        state.engineChanged(to: .ready)
+        XCTAssertFalse(state.rinsing || state.isWaitingToRinse)
+        assertUntouched("The model is ready now. Press ⌥Space again", field: "teh end")
+        rinse()
+        XCTAssertEqual(field, "the end")
+        XCTAssertEqual(engine.asked.count, 1)
+    }
+
+    /// What was selected at the press isn't kept: it's copied once the model is there.
+    func testAPressWhileTheModelLoadsRinsesWhatIsThereThen() {
+        (field, selection) = ("teh end", "teh")
+        pressEarly()
+        (field, selection) = ("teh END", "teh END")
+        state.engineChanged(to: .ready)
+        wait(for: "the end of the rinse") { !state.rinsing }
+        XCTAssertEqual(engine.asked.map(\.text), ["teh END"])
+        XCTAssertEqual(field, "the END")
+    }
+
+    func testTwoPressesWhileTheModelLoads() {
+        (field, selection) = ("teh end", "teh end")
+        pressEarly()
+        touched += 1
+        pressEarly() // after typing: this one counts
+        state.engineChanged(to: .ready)
+        wait(for: "the end of the rinse") { !state.rinsing }
+        XCTAssertEqual(field, "the end")
+        XCTAssertEqual(pressed, "cv")
+        XCTAssertEqual(engine.asked.count, 1)
+    }
+
+    /// It starts again by itself, and the press still counts.
+    func testACrashWhileAPressWaits() {
+        (field, selection) = ("teh end", "teh end")
+        pressEarly()
+        state.engineChanged(to: .starting)
+        XCTAssertTrue(state.isWaitingToRinse)
+        state.engineChanged(to: .ready)
+        wait(for: "the end of the rinse") { !state.rinsing }
+        XCTAssertEqual(field, "the end")
+    }
+
+    func testAnEngineThatFailsWhileAPressWaits() {
+        (field, selection) = ("teh end", "teh end")
+        pressEarly()
+        state.engineChanged(to: .failed("Out of memory"))
+        XCTAssertFalse(state.isWaitingToRinse)
+        XCTAssertEqual(beeps, 1)
+        XCTAssertEqual(state.status, .failed("Out of memory"))
+        state.engineChanged(to: .starting) // Try Again
+        state.engineChanged(to: .ready)
+        assertUntouched(nil, field: "teh end")
+        XCTAssertEqual(pressed, "")
+    }
+
+    /// It beeps, unless you've moved on.
+    func testAModelThatTakesTooLong() {
+        (field, selection) = ("teh end", "teh end")
+        state.earlyPress.limit = 0.3
+        for hasMovedOn in [false, true] {
+            beeps = 0
+            pressEarly()
+            if hasMovedOn { touched += 1 }
+            wait(for: "the end of the wait") { !state.isWaitingToRinse }
+            XCTAssertEqual(beeps, hasMovedOn ? 0 : 1)
+            XCTAssertEqual(state.status, .loading())
+            state.engineChanged(to: .ready)
+            assertUntouched(nil, field: "teh end")
+            XCTAssertEqual(pressed, "")
+        }
+    }
+
+    /// Not even once the model is ready.
+    func testAPressWhileTheModelLoadsInATerminal() {
+        (field, selection, id) = ("teh end", "teh end", "com.apple.Terminal")
+        state.showForSnapshot(.starting, isTrusted: true)
+        state.rinse()
+        XCTAssertFalse(state.isWaitingToRinse)
+        state.engineChanged(to: .ready)
+        assertUntouched("Rinsing doesn't work in a terminal", field: "teh end")
+        XCTAssertEqual(pressed, "")
+        XCTAssertEqual(beeps, 1)
+    }
+
+    /// The model gets ready while the menu is open: ⌘C would go to the menu, and a change closes it.
+    func testTheMenuIsOpenWhenTheModelIsReady() {
+        (field, selection) = ("teh end", "teh end")
+        MenuOpening.observe { _ in }
+        let menu = NSMenu()
+        func post(_ name: Notification.Name) { NotificationCenter.default.post(name: name, object: menu) }
+        defer { post(NSMenu.didEndTrackingNotification) }
+        for pressesAgain in [false, true] {
+            pressEarly()
+            post(NSMenu.didBeginTrackingNotification)
+            state.engineChanged(to: .ready)
+            RunLoop.main.run(until: Date().addingTimeInterval(1.2))
+            XCTAssertTrue(state.isWaitingToRinse) // nothing in the menu bar changes
+            assertUntouched(nil, field: "teh end")
+            XCTAssertEqual(pressed, "")
+            post(NSMenu.didEndTrackingNotification)
+            if pressesAgain { rinse() } else {
+                wait(for: "the end of the wait") { !state.isWaitingToRinse }
+                assertUntouched("The model is ready now. Press ⌥Space again", field: "teh end")
+            }
+        }
+        XCTAssertFalse(state.isWaitingToRinse)
+        XCTAssertEqual(field, "the end")
+        RunLoop.main.run(until: Date().addingTimeInterval(1.2)) // the wait that press ended stays ended
+        XCTAssertEqual(state.note?.hasPrefix("Rinsed in "), true)
+        XCTAssertEqual(engine.asked.count, 1)
+    }
+
     func testAPressWhileTheModelLoadsAndThenAnotherApp() {
         (field, selection) = ("teh end", "teh end")
         state.showForSnapshot(.starting, isTrusted: true)
