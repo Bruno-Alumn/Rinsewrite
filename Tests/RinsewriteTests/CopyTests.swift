@@ -108,10 +108,14 @@ final class CopyTests: XCTestCase {
         return copied
     }
 
-    /// The tests below give a slow Mac more time, so they wouldn't notice these getting shorter.
-    func testHowLongAnAppMayTakeToWrite() {
+    /// The tests below don't depend on how slow a Mac is, so they wouldn't notice these getting shorter.
+    func testHowLongAnAppMayTake() {
+        XCTAssertEqual(TextReplacer.answerLimit, 0.15)
+        XCTAssertEqual(TextReplacer.selectTime, 0.03)
         XCTAssertEqual(Self.writeTime, 0.1)
-        XCTAssertEqual(TextReplacer.ownWriteTime, 0.5)
+        for (time, isYours, mayWrite) in [(0.09, false, true), (0.11, false, false), (0.49, true, true), (0.51, true, false)] {
+            XCTAssertEqual(TextReplacer.mayStillWrite(clearedFor: time, isYours: isYours), mayWrite, "\(time)")
+        }
     }
 
     func testSelection() {
