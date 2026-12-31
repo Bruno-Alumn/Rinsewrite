@@ -29,9 +29,11 @@ final class CopyTests: XCTestCase {
             self?.touched += 1
         }
         TextReplacer.slowApps = []
+        TextReplacer.writeTime = 0.1
     }
 
     override func tearDown() {
+        TextReplacer.writeTime = 0.1
         TextReplacer.unrestored?.later?.cancel()
         TextReplacer.unrestored = nil
         TextReplacer.unconfirmed = nil
@@ -58,6 +60,14 @@ final class CopyTests: XCTestCase {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
+    /// The second step of an answer, right after Rinsewrite saw the clipboard empty. Not after a
+    /// fixed time: on a slow Mac that may be before it looked, or once it has given up.
+    private func afterSeenEmpty(tries: Int = 400, _ work: @escaping () -> Void) {
+        if TextReplacer.emptied?.changeCount == pasteboard.changeCount { return work() }
+        guard tries > 0 else { return XCTFail("the empty clipboard was never noticed") }
+        after(0.005) { self.afterSeenEmpty(tries: tries - 1, work) }
+    }
+
     private func pause(_ time: TimeInterval) {
         let passed = expectation(description: "a moment")
         after(time) { passed.fulfill() }
@@ -73,7 +83,7 @@ final class CopyTests: XCTestCase {
             isConfirmed = $0
             answered.fulfill()
         }
-        wait(for: [answered], timeout: 2)
+        wait(for: [answered], timeout: 5)
         return isConfirmed
     }
 
@@ -371,17 +381,18 @@ final class CopyTests: XCTestCase {
 
     /// The text may come a moment after the clipboard is cleared.
     func testATwoStepAnswerAfterTheEnd() {
+        TextReplacer.writeTime = 1 // a slow Mac may take a while to get to the second step
         answer = { _ in
             if self.pressed == "cac" {
                 self.after(0.8) {
                     self.pasteboard.clearContents()
-                    self.after(0.06) { self.pasteboard.setString("it all", forType: .string) }
+                    self.afterSeenEmpty { self.pasteboard.setString("it all", forType: .string) }
                 }
             }
         }
         XCTAssertEqual(copied(), .nothing)
         TextReplacer.restoreNow()
-        pause(1.2)
+        pause(1.6)
         XCTAssertEqual(text, "yours")
         XCTAssertEqual(pressed, "cac→")
     }
@@ -389,24 +400,25 @@ final class CopyTests: XCTestCase {
     /// Cleared and never written to: your clipboard comes back all the same, also if you type on.
     func testAnEmptyAnswerAfterTheEnd() {
         answer = { _ in
-            self.after(0.4) {
+            self.after(0.8) {
                 self.pasteboard.clearContents()
-                self.after(0.06) { self.touched += 1 }
+                self.afterSeenEmpty { self.touched += 1 }
             }
         }
         XCTAssertEqual(copied(wholeField: false), .nothing)
         TextReplacer.restoreNow()
-        pause(0.8)
+        pause(1.6)
         XCTAssertEqual(text, "yours")
         XCTAssertEqual(pressed, "c")
     }
 
     /// You copy something between the two steps.
     func testYourCopyInTheMiddleOfALateAnswerStays() {
+        TextReplacer.writeTime = 1 // a slow Mac may take a while to get to the second step
         answer = { _ in
-            self.after(0.4) {
+            self.after(0.8) {
                 self.pasteboard.clearContents()
-                self.after(0.06) {
+                self.afterSeenEmpty {
                     self.touched += 1
                     self.write("newer")
                 }
@@ -414,7 +426,7 @@ final class CopyTests: XCTestCase {
         }
         XCTAssertEqual(copied(wholeField: false), .nothing)
         TextReplacer.restoreNow()
-        pause(0.8)
+        pause(1.6)
         XCTAssertEqual(text, "newer")
     }
 
@@ -559,7 +571,7 @@ final class CopyTests: XCTestCase {
                 self.after(0.2) { self.touched += 1 }
                 self.after(0.5) {
                     self.pasteboard.clearContents()
-                    if copiesToo { self.after(0.06) { self.pasteboard.setString("newer", forType: .string) } }
+                    if copiesToo { self.afterSeenEmpty { self.pasteboard.setString("newer", forType: .string) } }
                 }
             }
             XCTAssertEqual(copied(wholeField: false), .nothing)

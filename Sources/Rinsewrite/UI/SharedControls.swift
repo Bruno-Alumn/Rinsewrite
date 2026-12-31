@@ -75,15 +75,11 @@ final class TryIt: ObservableObject {
     @Published var text = "" { didSet { if text != oldValue { changed() } } }
     @Published private(set) var outcome: Outcome?
     @Published private(set) var busy = false
-    /// After an edit during a rinse, this long without another one before it rinses again.
-    var quietTime: TimeInterval = 0.7
 
     private let canRinse: () -> Bool
     private let rinse: (String, @escaping (Result<String, Error>) -> Void) -> Void
-    private var again: DispatchWorkItem?
     /// Counts the edits: an answer to an earlier text isn't shown.
     private var edits = 0
-    private var isShown = true
 
     init(outcome: Outcome? = nil, canRinse: @escaping () -> Bool,
          rinse: @escaping (String, @escaping (Result<String, Error>) -> Void) -> Void) {
@@ -100,42 +96,18 @@ final class TryIt: ObservableObject {
         outcome = nil
         let typed = text, edit = edits
         rinse(typed) { [weak self] result in
-            guard let self else { return }
-            guard edit != self.edits else {
-                self.busy = false
-                self.outcome = Outcome(result, of: typed)
-                return
-            }
-            if self.isShown { self.runWhenQuiet() } else { self.busy = false }
+            guard let self, edit == self.edits else { return }
+            self.busy = false
+            self.outcome = Outcome(result, of: typed)
         }
     }
 
-    /// The text or a slider changed: the result was for what was there before.
+    /// The text or a slider changed: the result, or the one still to come, was for
+    /// what was there before.
     func changed() {
         edits += 1
         if outcome != nil { outcome = nil }
-        if again != nil { runWhenQuiet() }
-    }
-
-    private func runWhenQuiet() {
-        again?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            self?.again = nil
-            self?.busy = false
-            self?.run()
-        }
-        again = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + quietTime, execute: work)
-    }
-
-    func appeared() { isShown = true }
-
-    func disappeared() {
-        isShown = false
-        guard let again else { return }
-        again.cancel()
-        self.again = nil
-        busy = false
+        if busy { busy = false }
     }
 }
 
@@ -162,8 +134,6 @@ struct TryItField: View {
             Button("Rinse", action: tryIt.run)
                 .disabled(!tryIt.canRun)
         }
-        .onAppear(perform: tryIt.appeared)
-        .onDisappear(perform: tryIt.disappeared)
         .onChange(of: state.grammar) { _ in tryIt.changed() }
         .onChange(of: state.humanize) { _ in tryIt.changed() }
         switch tryIt.outcome {

@@ -7,62 +7,43 @@ final class TryItTests: XCTestCase {
     private var asked: [(text: String, answer: (Result<String, Error>) -> Void)] = []
 
     private func tryIt() -> TryIt {
-        let tryIt = TryIt(canRinse: { true }, rinse: { [unowned self] in asked.append(($0, $1)) })
-        tryIt.quietTime = 1 // GitHub's Macs may take a while between two steps
-        return tryIt
+        TryIt(canRinse: { true }, rinse: { [unowned self] in asked.append(($0, $1)) })
     }
 
-    private func pause(_ time: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(time)) }
-
-    func testAnEditRinsesAgainOnceYouStopTyping() {
+    func testARinse() {
         let tryIt = tryIt()
-        tryIt.text = "a"
         tryIt.run()
-        tryIt.text = "ab"
-        asked[0].answer(.success("A"))
-        XCTAssertNil(tryIt.outcome)
-        for letter in "cdef" {
-            pause(0.03)
-            tryIt.text.append(letter)
-        }
-        XCTAssertEqual(asked.count, 1)
+        tryIt.text = "  "
+        tryIt.run()
+        XCTAssertEqual(asked.count, 0)
+        tryIt.text = "helo"
+        tryIt.run()
+        tryIt.run() // one at a time
+        XCTAssertEqual(asked.map(\.text), ["helo"])
         XCTAssertTrue(tryIt.busy)
-        pause(1.5)
-        XCTAssertEqual(asked.map(\.text), ["a", "abcdef"])
-        asked[1].answer(.success("Abcdef."))
-        XCTAssertEqual(tryIt.outcome, .rinsed("Abcdef."))
+        asked[0].answer(.success("Hello."))
         XCTAssertFalse(tryIt.busy)
-        tryIt.text = "g" // the result goes, and nothing is rinsed until you ask
+        XCTAssertEqual(tryIt.outcome, .rinsed("Hello."))
+        tryIt.changed() // a slider
         XCTAssertNil(tryIt.outcome)
-        pause(1.5)
-        XCTAssertEqual(asked.count, 2)
+        XCTAssertEqual(asked.count, 1)
     }
 
-    func testNotForAnEmptyFieldOrAClosedWindow() {
-        for isClosed in [false, true] {
-            asked = []
-            let tryIt = tryIt()
-            tryIt.text = "closing"
-            tryIt.run()
-            tryIt.text = isClosed ? "x" : ""
-            if isClosed { tryIt.disappeared() }
-            asked[0].answer(.success("Closing"))
-            pause(1.5)
-            XCTAssertEqual(asked.count, 1)
-            XCTAssertFalse(tryIt.busy)
-            XCTAssertNil(tryIt.outcome)
-        }
-    }
-
-    func testClosingTheWindowWhileYouType() {
+    /// It ends the rinse, and nothing half typed is sent: you press Return when you're done.
+    func testAnEditEndsTheRinse() {
         let tryIt = tryIt()
         tryIt.text = "a"
         tryIt.run()
         tryIt.text = "ab"
-        asked[0].answer(.success("A"))
-        tryIt.disappeared()
-        pause(1.5)
-        XCTAssertEqual(asked.count, 1)
         XCTAssertFalse(tryIt.busy)
+        XCTAssertTrue(tryIt.canRun)
+        tryIt.text = "abc"
+        tryIt.run()
+        asked[0].answer(.success("A")) // for a text that's gone
+        XCTAssertNil(tryIt.outcome)
+        XCTAssertTrue(tryIt.busy)
+        XCTAssertEqual(asked.map(\.text), ["a", "abc"])
+        asked[1].answer(.success("Abc."))
+        XCTAssertEqual(tryIt.outcome, .rinsed("Abc."))
     }
 }
