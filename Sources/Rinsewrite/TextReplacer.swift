@@ -286,6 +286,9 @@ enum TextReplacer {
 
     /// How long the app took to answer the last ⌘C.
     private static var answerTime: TimeInterval = 0
+    /// How long an app gets to answer a ⌘C before nothing counts as selected and ⌘A follows,
+    /// and how long to select everything after that.
+    static let answerLimit: TimeInterval = 0.15, selectTime: TimeInterval = 0.03
     /// When each ⌘C without an answer was pressed. With nothing selected it
     /// never gets one, so an answer may be to any of them.
     private static var unanswered: [Date] = []
@@ -376,7 +379,7 @@ enum TextReplacer {
             selectedAll = (cursor, false)
             // ⌘C too soon after ⌘A copies nothing, so give the app a moment,
             // or less if it says the text is selected.
-            wait(upTo: 0.03, until: { cursor != nil && selection() == .text }) { isSelected in
+            wait(upTo: selectTime, until: { cursor != nil && selection() == .text }) { isSelected in
                 // The first ⌘C was answered after all: something was selected,
                 // and ⌘A has taken the selection away.
                 guard pasteboard.changeCount == before else {
@@ -418,7 +421,7 @@ enum TextReplacer {
             // selected. An app that has answered late before gets longer.
             let isSlow = app.map(slowApps.contains) ?? false
             let mayTakeAll = wholeField && selected == .unknown && !frontIsNoPlaceForSelectAll
-            copyOnce(timeout: mayTakeAll && !isSlow ? 0.15 : 0.35) { text, isOther in
+            copyOnce(timeout: mayTakeAll && !isSlow ? answerLimit : 0.35) { text, isOther in
                 if let text { return completion(unselectedLine(text) ?? .text(text)) }
                 // A selected picture is a selection too: ⌘A would rinse over it.
                 if isOther { return completion(.nothing) }
@@ -671,6 +674,9 @@ enum TextReplacer {
     static var writeTime: TimeInterval = 0.1
     /// The same if it may be you who copies: undoing that too soon would lose it.
     static let ownWriteTime: TimeInterval = 0.5
+    static func mayStillWrite(clearedFor time: TimeInterval, isYours: Bool) -> Bool {
+        time < (isYours ? max(ownWriteTime, writeTime) : writeTime)
+    }
     /// When an app has cleared the clipboard, before it writes to it, and
     /// whether it may be you who copies.
     private(set) static var emptied: (changeCount: Int, at: Date, isYours: Bool)?
@@ -720,7 +726,7 @@ enum TextReplacer {
             if pasteboard.changeCount != changeCount {
                 let isYours = isYours(), isEmpty = isEmpty()
                 let since = cleared?.at ?? Date()
-                if isEmpty, Date().timeIntervalSince(since) < (isYours ? max(ownWriteTime, writeTime) : writeTime) {
+                if isEmpty, mayStillWrite(clearedFor: Date().timeIntervalSince(since), isYours: isYours) {
                     emptied = (pasteboard.changeCount, since, isYours)
                     return lookLater()
                 }
