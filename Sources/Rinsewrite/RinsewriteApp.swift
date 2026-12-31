@@ -100,7 +100,7 @@ enum Snapshot {
             for each in isEverything ? SettingsPage.allCases : [.rinse, .words] { render(page(each), each.rawValue) }
             guard isEverything else { continue }
             render(WelcomeView(state: state) {}, "welcome")
-            for (name, outcome) in [("rinsed", TryItField.Outcome.rinsed("I don't think so tbh.")), ("problem", .init(.failure(EngineClient.EngineError(message: AppState.cantCorrect("Catalan"))), of: ""))] {
+            for (name, outcome) in [("rinsed", TryIt.Outcome.rinsed("I don't think so tbh.")), ("problem", .init(.failure(EngineClient.EngineError(message: AppState.cantCorrect("Catalan"))), of: ""))] {
                 render(Form { Section("Try It") { TryItField(state: state, outcome: outcome) } }.formStyle(.grouped).frame(width: 560, height: 200), "try-\(name)")
             }
             for (status, engine, isTrusted) in [("access", EngineClient.State.ready, false), ("install", .notInstalled, true), ("failed", .failed("The engine ran out of memory."), true)] {

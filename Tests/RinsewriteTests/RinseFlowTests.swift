@@ -198,6 +198,9 @@ final class RinseFlowTests: XCTestCase {
         copied("the whole field")
         write("the whole field") // a clipboard tool wrote it again
         XCTAssertTrue(isConfirmed())
+        copied("the whole field\n")
+        write("the whole field") // and trimmed it
+        XCTAssertTrue(isConfirmed())
     }
 }
 
