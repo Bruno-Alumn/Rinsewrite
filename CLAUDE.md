@@ -197,6 +197,7 @@ DMG the way the updater does and publishes it. The in-app updater needs the
   when one swap of letters gives a common word and no other: of 1,537,233 lower-case words in Tatoeba
   it changes 28, nearly all typos. "ya apage" becomes "apagué" by the words right before it
   (`_I_DID`). "te page" stays: "page" is in the word list. No eval has such words.
+  Names look like that too ("Jiro", "Jerald"): try /usr/share/dict/propernames after changing it.
   It only settles text and gives no typo hints: "llege" is in one of the prompt's examples, and its
   hint losing one word cost 1 to 3 points in several evals, English too. After changing
   `typo_hints`, compare `prompts.prefix` for all 15 modes with the last release's.

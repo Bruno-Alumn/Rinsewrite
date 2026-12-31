@@ -935,7 +935,7 @@ _WITH_K = re.compile(r"(?:okup\w+|pekes?|komodo|kana|kanto|bbk|kite\w*|hike|hake
 # Spanish writes one sound in two ways, depending on the vowel after it: "llego", but "llegue".
 _SAME_SOUND = [(re.compile(a), b) for a, b in (("g(?=[eiéí])", "gu"), ("g(?=[eé])", "gü"), ("q(?=[eiéí])", "qu"), ("(?<=..)c(?=[eé])", "qu"), ("z(?=[eiéí])", "c"), ("j(?=[eiéí])", "g"), ("g(?=[ei])", "j"))]
 
-_RIGHT_SOUND = {"coce", "grazie"}  # a kick, and Italian
+_RIGHT_SOUND = {"coce", "grazie", "jime", "jiro", "marce"}  # a kick, Italian, and names
 _WRONG_SOUND = {"coje", "cojiendo", "haze"}  # the word list has these, from people who misspelled them
 
 
@@ -1194,6 +1194,8 @@ def settle(text: str, lang: str | None) -> str:
         if w.lower() in ("jetais", "jetait") and re.search(r"\b(?:tu|je|il|elle|on|qui) $", text[: m.start()], re.I):  # "tu jetais un œil"
             return w
         new = (_contraction(w.lower()) or _spoken(w.lower()) if code == "fr" else _misspelled_sound(w.lower()) if code == "es" else None) or _respelled(w.lower(), code)
+        if new and code == "es" and w[0].isupper() and new[0] != w[0].lower() in "jz" and _freqs(code).get(new, 0.0) < 5.0:
+            return w  # "Jerald" starts the sentence, but it's a name; "Jente" isn't
         if new and code == "es" and new.endswith("e") and (new[:-1] + "é" in _freqs(code) or new[:-1] + "é" in _rare(code)) and _I_DID.search(text[: m.start()]):
             new = new[:-1] + "é"  # "ya apage la luz" -> "ya apagué"
         return like(new, m) if new else w
