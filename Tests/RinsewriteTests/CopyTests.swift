@@ -275,10 +275,10 @@ final class CopyTests: XCTestCase {
         _ = copied()
         XCTAssertEqual(TextReplacer.pasteTime, 1)
         // One that has answered late gets 0.35 s from then on.
-        answer = { letter in if letter == "c", self.pressed == "c" { self.after(0.16) { self.write("slow") } } }
+        answer = { if $0 == "a" { self.write("slow") } } // the answer to the ⌘C before
         pressed = ""
         XCTAssertEqual(copied(), .late)
-        answer = { _ in self.after(0.28) { self.write("slow") } }
+        answer = { _ in self.after(0.2) { self.write("slow") } }
         pressed = ""
         XCTAssertEqual(copied(), .text("slow"))
         XCTAssertGreaterThan(TextReplacer.pasteTime, 1)
@@ -641,7 +641,7 @@ final class CopyTests: XCTestCase {
 
     /// Nothing more is on its way, so a new clipboard isn't an answer, though no key was pressed.
     func testACopyFromYourPhoneStays() {
-        answer = { if $0 == "c", self.pressed == "c" { self.after(0.165) { self.write("slow") } } }
+        answer = { if $0 == "a" { self.write("slow") } } // the answer to the ⌘C before
         XCTAssertEqual(copied(), .late)
         TextReplacer.restoreNow()
         write("from your phone")
