@@ -66,6 +66,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @MainActor
 enum Snapshot {
     static var isRequested: Bool { CommandLine.arguments.contains("--snapshot") }
+    /// With `--all`: every page, the welcome window and what they show when something is wrong, to look over.
+    private static var isEverything: Bool { CommandLine.arguments.contains("--all") }
 
     /// What the pages show, so the pictures don't depend on this Mac's
     /// settings or show its owner's words.
@@ -85,32 +87,48 @@ enum Snapshot {
         // No Dock icon for the moment this takes.
         NSApp.setActivationPolicy(.accessory)
         let state = AppState.shared
-        state.showReadyForSnapshot()
+        state.showForSnapshot(.ready, isTrusted: true)
         let url = URL(fileURLWithPath: directory)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            for page in [SettingsPage.rinse, .words] {
-                let host = NSHostingController(rootView: SettingsPageView(page: page, state: state)
-                    .frame(width: 560, height: 430))
-                let window = NSWindow(contentViewController: host)
-                window.isReleasedWhenClosed = false
-                window.styleMask = [.titled, .closable, .fullSizeContentView]
-                window.titlebarAppearsTransparent = true
-                window.appearance = NSAppearance(named: appearance)
-                window.setContentSize(NSSize(width: 560, height: 430))
-                window.setFrameOrigin(NSPoint(x: -4000, y: -4000))
-                window.orderFrontRegardless()
-                window.makeKey()
-                RunLoop.main.run(until: Date().addingTimeInterval(1.0))
-                guard let view = window.contentView,
-                      let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
-                view.cacheDisplay(in: view.bounds, to: rep)
-                let file = url.appendingPathComponent("\(page.rawValue)-\(name).png")
-                try? rep.representation(using: .png, properties: [:])?.write(to: file)
-                print(file.path)
-                window.close()
+            func render(_ view: some View, _ file: String) {
+                Self.render(view, appearance: appearance, to: url.appendingPathComponent("\(file)-\(name).png"))
             }
+            func page(_ page: SettingsPage) -> some View {
+                SettingsPageView(page: page, state: state).frame(width: 560, height: 430)
+            }
+            for each in isEverything ? SettingsPage.allCases : [.rinse, .words] { render(page(each), each.rawValue) }
+            guard isEverything else { continue }
+            render(WelcomeView(state: state) {}, "welcome")
+            for (name, outcome) in [("rinsed", TryItField.Outcome.rinsed("I don't think so tbh.")), ("problem", .problem(AppState.cantCorrect("Catalan")))] {
+                render(Form { Section("Try It") { TryItField(state: state, outcome: outcome) } }.formStyle(.grouped).frame(width: 560, height: 200), "try-\(name)")
+            }
+            for (status, engine, isTrusted) in [("access", EngineClient.State.ready, false), ("install", .notInstalled, true), ("failed", .failed("The engine ran out of memory."), true)] {
+                state.showForSnapshot(engine, isTrusted: isTrusted)
+                render(page(.rinse), "rinse-\(status)")
+                render(WelcomeView(state: state) {}, "welcome-\(status)")
+            }
+            state.showForSnapshot(.ready, isTrusted: true)
         }
         NSApp.terminate(nil)
+    }
+
+    private static func render(_ view: some View, appearance: NSAppearance.Name, to file: URL) {
+        let window = NSWindow(contentViewController: NSHostingController(rootView: view.background(Color(nsColor: .windowBackgroundColor))))
+        window.isReleasedWhenClosed = false
+        window.styleMask = [.titled, .closable, .fullSizeContentView]
+        window.titlebarAppearsTransparent = true
+        window.appearance = NSAppearance(named: appearance)
+        if let size = window.contentViewController?.view.fittingSize { window.setContentSize(size) }
+        window.setFrameOrigin(NSPoint(x: -4000, y: -4000))
+        window.orderFrontRegardless()
+        window.makeKey()
+        RunLoop.main.run(until: Date().addingTimeInterval(1.0))
+        guard let view = window.contentView,
+              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: file)
+        print(file.path)
+        window.close()
     }
 }

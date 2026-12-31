@@ -125,11 +125,11 @@ final class AppState: ObservableObject {
         engine.start(grammar: grammar, humanize: humanize)
     }
 
-    /// For `--snapshot`: shows the window as it looks once everything is set up.
-    func showReadyForSnapshot() {
+    /// For `--snapshot`: shows the windows as they look in this state.
+    func showForSnapshot(_ engineState: EngineClient.State, isTrusted: Bool) {
         pinnedForSnapshot = true
-        engineState = .ready
-        accessibilityTrusted = true
+        self.engineState = engineState
+        accessibilityTrusted = isTrusted
     }
 
     func refreshTrust() {
@@ -215,12 +215,11 @@ final class AppState: ObservableObject {
             self.engine.rinse(text, grammar: self.grammar, humanize: self.humanize, words: self.words) { result in
                 switch result {
                 case .success(let answer):
-                    let ms = Int(Date().timeIntervalSince(started) * 1000)
                     let rinsed = answer.text
                     guard rinsed != text else {
                         putBack(text)
                         if let language = answer.otherLanguage { return self.fail(Self.cantCorrect(language)) }
-                        return self.finish(note: "nothing to change (\(ms) ms)")
+                        return self.finish(note: "Nothing to change")
                     }
                     TextReplacer.confirmCopy { isConfirmed in
                         if TextReplacer.frontApp != target {
@@ -238,7 +237,7 @@ final class AppState: ObservableObject {
                             self.fail(copiedLate)
                         } else {
                             TextReplacer.paste(rinsed)
-                            self.finish(note: "rinsed in \(ms) ms")
+                            self.finish(note: Status.rinsed(in: Date().timeIntervalSince(started)))
                         }
                     }
                 case .failure(let error):
@@ -250,11 +249,12 @@ final class AppState: ObservableObject {
     }
 
     /// Rinses text typed into the settings window's Try It field.
-    func rinsePreview(_ text: String, completion: @escaping (String) -> Void) {
+    func rinsePreview(_ text: String, completion: @escaping (Result<String, Error>) -> Void) {
         engine.rinse(text, grammar: grammar, humanize: humanize, words: words) { result in
             switch result {
-            case .success(let rinsed): completion(rinsed.otherLanguage.map { "(\(Self.cantCorrect($0)))" } ?? rinsed.text)
-            case .failure(let error): completion("(\(error.localizedDescription))")
+            case .success(let rinsed):
+                completion(rinsed.otherLanguage.map { .failure(EngineClient.EngineError(message: Self.cantCorrect($0))) } ?? .success(rinsed.text))
+            case .failure(let error): completion(.failure(error))
             }
         }
     }

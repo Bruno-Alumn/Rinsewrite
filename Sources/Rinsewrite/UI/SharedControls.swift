@@ -14,8 +14,8 @@ func formFooter(_ text: String) -> some View {
         .frame(maxWidth: .infinity, alignment: .leading)
 }
 
-/// A stepped slider with the current step's name beside its title, and
-/// what each end means under it.
+/// A stepped slider with the current step's name beside its title. What each
+/// end means goes under it, so that sliders above each other line up.
 struct LevelSlider: View {
     let title: String
     @Binding var value: Double
@@ -30,7 +30,6 @@ struct LevelSlider: View {
                 Spacer()
                 Text(Levels.name(value, in: names))
                     .foregroundStyle(.secondary)
-                    .monospacedDigit()
             }
             Slider(value: Binding(
                 get: { value },
@@ -40,13 +39,17 @@ struct LevelSlider: View {
                 }
             ), in: 0...1, step: 1 / Double(names.count - 1)) {
                 Text(title)
-            } minimumValueLabel: {
-                Text(low).font(.caption).foregroundStyle(.secondary)
-            } maximumValueLabel: {
-                Text(high).font(.caption).foregroundStyle(.secondary)
             }
             .labelsHidden()
             .accessibilityValue(Levels.name(value, in: names))
+            HStack {
+                Text(low)
+                Spacer()
+                Text(high)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
         }
     }
 }
@@ -56,33 +59,64 @@ struct LevelSlider: View {
 struct TryItField: View {
     @ObservedObject var state: AppState
     @State private var text = ""
-    @State private var result: String?
+    @State var outcome: Outcome?
     @State private var busy = false
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                TextField("Try it", text: $text, prompt: Text("Type something messy, like “i dont thinl so tbh”"))
-                    .labelsHidden()
-                    .onSubmit(run)
-                Button("Rinse", action: run)
-                    .disabled(text.isEmpty || busy || !state.status.canRinse)
-            }
-            if let result {
-                Text(result)
-                    .textSelection(.enabled)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+    enum Outcome: Equatable {
+        case rinsed(String), unchanged, problem(String)
+
+        init(_ result: Result<String, Error>, of typed: String) {
+            switch result {
+            case .success(typed): self = .unchanged
+            case .success(let rinsed): self = .rinsed(rinsed)
+            case .failure(let error): self = .problem(error.localizedDescription)
             }
         }
     }
 
+    var body: some View {
+        HStack {
+            TextField("Try it", text: $text, prompt: Text("Type something messy, like “i dont thinl so tbh”"))
+                .labelsHidden()
+                .onSubmit(run)
+            if busy {
+                ProgressView().controlSize(.small)
+            }
+            Button("Rinse", action: run)
+                .disabled(!canRun)
+        }
+        // It was for other text, or for other slider steps.
+        .onChange(of: text) { _ in outcome = nil }
+        .onChange(of: state.grammar) { _ in outcome = nil }
+        .onChange(of: state.humanize) { _ in outcome = nil }
+        switch outcome {
+        case .rinsed(let rinsed):
+            Text(rinsed)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        case .unchanged:
+            Text("Nothing to change")
+                .foregroundStyle(.secondary)
+        case .problem(let message):
+            Label(message, systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        case nil:
+            EmptyView()
+        }
+    }
+
+    private var canRun: Bool { !busy && state.status.canRinse && !text.allSatisfy(\.isWhitespace) }
+
     private func run() {
-        guard !text.isEmpty, !busy else { return }
+        guard canRun else { return }
         busy = true
-        state.rinsePreview(text) { rinsed in
-            result = rinsed
+        outcome = nil
+        let typed = text, steps = [state.grammar, state.humanize]
+        state.rinsePreview(typed) { result in
             busy = false
+            guard typed == text, steps == [state.grammar, state.humanize] else { return }
+            outcome = Outcome(result, of: typed)
         }
     }
 }

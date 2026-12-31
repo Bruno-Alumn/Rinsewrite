@@ -12,6 +12,7 @@ enum TextReplacer {
             lateAnswer?.cancel()
             settle = nil
             emptied = nil
+            answered = nil
             unanswered = []
         }
     }
@@ -315,6 +316,7 @@ enum TextReplacer {
         settle?()
         settle = nil
         emptied = nil
+        answered = nil
         quiet = nil
         isTouched = false
         // The answers to the last rinse may still come.
@@ -331,6 +333,7 @@ enum TextReplacer {
                 noticeCopies(after: max(1, answersEnd.timeIntervalSinceNow))
                 guard case .text(let text) = copied else { return completion(copied) }
                 if mayBeOld, unconfirmed == nil { unconfirmed = (text, pasteboard.changeCount, Date(), app) }
+                if unconfirmed == nil, unanswered.isEmpty { answered = (text, pasteboard.changeCount) }
                 if let field = focusedField(), let place = place(field), place.length > 0 {
                     copiedFrom = (field, place, written(field, NSRange(location: place.location, length: place.length)) ?? text)
                 }
@@ -571,7 +574,10 @@ enum TextReplacer {
     /// A long rinse leaves you time to copy something else. Before that, a
     /// new clipboard is a clipboard tool's work, or a ⌘C answered late.
     static func noticeCopies(after delay: TimeInterval = 1) {
-        let work = DispatchWorkItem { unrestored?.changeCount = pasteboard.changeCount }
+        let work = DispatchWorkItem {
+            let count = hasNewCopy ? answered?.changeCount : pasteboard.changeCount
+            unrestored?.changeCount = count
+        }
         unrestored?.later = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
@@ -579,9 +585,16 @@ enum TextReplacer {
     /// You copied something else during the rinse, so what's selected now
     /// may not be the text that was rinsed.
     static var hasNewCopy: Bool {
-        guard let changeCount = unrestored?.changeCount else { return false }
-        return pasteboard.changeCount != changeCount
+        if let changeCount = unrestored?.changeCount { return pasteboard.changeCount != changeCount }
+        // Too soon to tell from the count alone. But a clipboard tool writes the
+        // same text again, and doesn't press a key or click.
+        guard unrestored != nil, let answered, pasteboard.changeCount != answered.changeCount else { return false }
+        noticeTouch()
+        return isTouched && pasteboard.string(forType: .string) != answered.text
     }
+
+    /// The answer to the last ⌘C, when no other can still come.
+    private static var answered: (text: String, changeCount: Int)?
 
     /// The text to paste, handed over when an app asks for it.
     private final class Offer: NSObject, NSPasteboardItemDataProvider {
@@ -637,8 +650,9 @@ enum TextReplacer {
     static func restoreNow() {
         guard let pending = unrestored else { settle?(); return }
         pending.later?.cancel()
+        let isNew = hasNewCopy
         unrestored = nil
-        guard pending.changeCount == nil || pasteboard.changeCount == pending.changeCount else { return }
+        guard !isNew else { return }
         pending.snapshot.restore()
         undoLateAnswers(pending.snapshot)
     }

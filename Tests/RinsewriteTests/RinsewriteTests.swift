@@ -59,9 +59,31 @@ final class StatusTests: XCTestCase {
     }
 
     func testReadyNoteJoinsTitle() {
-        XCTAssertEqual(Status.ready(note: "rinsed in 210 ms").title, "Ready — rinsed in 210 ms")
+        XCTAssertEqual(Status.ready(note: "Nothing to change").title, "Nothing to change")
         XCTAssertEqual(Status.ready(note: nil).title, "Ready")
         XCTAssertEqual(Status.ready(note: "Nothing selected", isProblem: true).title, "Nothing selected")
+    }
+
+    func testTheTimeInTheNote() {
+        let point = Locale.current.decimalSeparator ?? "."
+        XCTAssertEqual(Status.rinsed(in: 0.38), "Rinsed in 0\(point)4 s")
+        XCTAssertEqual(Status.rinsed(in: 0.01), "Rinsed in 0\(point)1 s")
+        XCTAssertEqual(MemoryPage.inWords(1382), "1\(point)3 GB")
+        XCTAssertEqual(MemoryPage.inWords(312), "312 MB")
+    }
+
+    func testEveryStepIsExplained() {
+        XCTAssertEqual(Levels.grammarDetails.count, Levels.grammar.count)
+        XCTAssertEqual(Levels.humanizeDetails.count, Levels.humanize.count)
+        for (name, detail) in zip(Levels.grammar + Levels.humanize, Levels.grammarDetails + Levels.humanizeDetails) {
+            XCTAssertTrue(detail.hasPrefix(name), detail)
+        }
+    }
+
+    func testTryIt() {
+        XCTAssertEqual(TryItField.Outcome(.success("Hello."), of: "helo"), .rinsed("Hello."))
+        XCTAssertEqual(TryItField.Outcome(.success("Hello."), of: "Hello."), .unchanged)
+        XCTAssertEqual(TryItField.Outcome(.failure(EngineClient.EngineError(message: "Too bad")), of: "x"), .problem("Too bad"))
     }
 
     func testCantCorrect() {

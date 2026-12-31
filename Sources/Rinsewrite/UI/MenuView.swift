@@ -53,6 +53,7 @@ struct MenuView: View {
         let alert = NSAlert()
         alert.messageText = status.title
         alert.informativeText = status.detail ?? ""
+        if case .failed = status { alert.informativeText += " You'll find that button in Settings." }
         NSApp.activate(ignoringOtherApps: true)
         alert.runModal()
     }

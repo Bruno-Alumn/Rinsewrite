@@ -67,7 +67,7 @@ struct WelcomeView: View {
                 VStack(spacing: 4) {
                     Text("Welcome to Rinsewrite")
                         .font(.title2.bold())
-                    Text("Clean up anything you type with one shortcut.")
+                    Text("Fixes what you type, in any app, with one shortcut.")
                         .foregroundStyle(.secondary)
                 }
                 .multilineTextAlignment(.center)
@@ -117,6 +117,12 @@ struct WelcomeView: View {
                                 ProgressView().controlSize(.small)
                                 Text("Loading…")
                                     .foregroundStyle(.secondary)
+                            }
+                        } else if case .failed = model {
+                            HStack {
+                                Text("Stopped")
+                                    .foregroundStyle(.secondary)
+                                Button("Try Again") { state.engine.restart() }
                             }
                         } else {
                             Text(model.title)

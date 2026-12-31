@@ -435,6 +435,39 @@ final class CopyTests: XCTestCase {
         }
     }
 
+    /// You copy something while the model works, within a second of the answer.
+    func testWhatYouCopyInTheFirstSecondStays() {
+        for isPasted in [false, true] {
+            write("yours")
+            answer = { if $0 == "c" { self.after(0.02) { self.write("teh message") } } }
+            XCTAssertEqual(copied(wholeField: false), .text("teh message"))
+            pause(0.2)
+            touched += 1
+            write("newer")
+            pause(isPasted ? 1.2 : 0.1) // also once that second is over
+            XCTAssertTrue(TextReplacer.hasNewCopy)
+            if isPasted { TextReplacer.paste("the message"); TextReplacer.readTime = 0.3; pause(2); TextReplacer.readTime = 5 } else { TextReplacer.restoreNow() }
+            XCTAssertEqual(text, "newer")
+            TextReplacer.pasteboard = .forTests()
+        }
+    }
+
+    /// A clipboard tool writes the copied text again, and you type or click meanwhile.
+    func testAClipboardToolsCopyIsNotYours() {
+        for isTouched in [false, true] {
+            write("yours")
+            answer = { if $0 == "c" { self.after(0.02) { self.write("teh message") } } }
+            XCTAssertEqual(copied(wholeField: false), .text("teh message"))
+            pause(0.2)
+            if isTouched { touched += 1 }
+            write(isTouched ? "teh message" : "TEH MESSAGE")
+            XCTAssertFalse(TextReplacer.hasNewCopy)
+            TextReplacer.restoreNow()
+            XCTAssertEqual(text, "yours")
+            TextReplacer.pasteboard = .forTests()
+        }
+    }
+
     /// The next rinse starts between the two steps of an answer to this one.
     func testARinseWhileTheClipboardIsEmpty() {
         answer = { _ in self.after(0.4) { self.pasteboard.clearContents() } }
