@@ -342,6 +342,8 @@ class Drift(unittest.TestCase):
         self.assertEqual(prompts.typo_hints("j'ai oublié de t'envoyer l'adresse, c'est bon", "French"), [])
         self.assertEqual(prompts.typo_hints("tu me rapportes du pain", "French"), [])
         self.assertEqual(prompts.typo_hints("oat milk in a wok", "English"), [])
+        # One of the prompt's examples has this word: other hints for it change what the model writes in every language.
+        self.assertIn("Likely typos: llege → llegue or llegó or luego\n", prompts.prefix(0))
         self.assertEqual(accents.settle("Bonne courage !", "French"), "Bon courage !")
         self.assertEqual(prompts.typo_hints("j'ai un apel", "French")[0], ("apel", ["appel", "avec", "avez"]))
         # a missing accent first, and the accented spelling before the bare one
@@ -395,6 +397,27 @@ class Drift(unittest.TestCase):
             ("French", "letat, lecole et lhotel, jattend", "l'etat, l'école et l'hôtel, j'attend"),
             ("Spanish", "el alfabeto kana, una okupa, mis pekes, el komodo", None),
             ("Spanish", "te keremos mucho wapa", "te queremos mucho guapa"),
+            ("Spanish", "cuando llege, que me pagen y que empieze ya", "cuando llegue, que me paguen y que empiece ya"),
+            ("Spanish", "Vezes, luzes, hize, cojer, recojer, jente, elejir, elije", "Veces, luces, hice, coger, recoger, gente, elegir, elige"),
+            ("Spanish", "busce y saqe, vergenza, averige, le dige", "busque y saque, vergüenza, averigüe, le dije"),
+            ("Spanish", "yo saqe la basura. ya la apage. ayer no te page", "yo saqué la basura. ya la apagué. ayer no te page"),
+            ("Spanish", "quiere que yo saqe la basura, si ya apage da igual", "quiere que yo saque la basura, si ya apague da igual"),
+            ("Spanish", "cerrá la caja, un coce, mil grazie, el garage, zebra, un page, Llege", None),
+            ("Spanish", "Jiro quiere agua, y jime y marce también", None),
+            ("Spanish", "Jerald no viene", None),
+            ("Spanish", "Jente que no llega", "Gente que no llega"),
+            ("Spanish", "Gimenez y Geronimo, hablé con gimenez y jeronimo", None),
+            ("Spanish", "un jiron de tela", None),
+            ("Spanish", "el método gets devuelve una línea", None),
+            ("Spanish", "ya haze mucho calor, yo porqe no sabía nada", "ya hace mucho calor, yo porque no sabía nada"),
+            ("Spanish", "ya se apage la luz sola", "ya se apague la luz sola"),
+            ("Spanish", "ya se lo entrege, ya le page y ayer averige todo", "ya se lo entregué, ya le page y ayer averigüé todo"),
+            ("Spanish", "prozesó los datos, marqé el número y apagé la luz, paraplégico", "procesó los datos, marqué el número y apagué la luz, parapléjico"),
+            ("Spanish", "espero q ya llege, quizás ya llege, aunqe ya llege tarde", "espero q ya llegue, quizás ya llegue, aunque ya llegue tarde"),
+            ("Spanish", "quiere q yo saqe la basura", "quiere q yo saque la basura"),
+            ("Spanish", "Fabrizio ganó, el lazio y maurizio, un zine de jive", None),
+            ("Spanish", "Maurizio vino", None),
+            ("Spanish", "Kedamos mañana", "Quedamos mañana"),
             ("Spanish", "Haber si vienes para aya, se me callo", "A ver si vienes para allá, se me cayó"),
             ("Spanish", "va a haber que esperar, se callo un rato", None),
             ("Spanish", "se callo por miedo, podría haber quien no venga, puede haber si quieres", None),

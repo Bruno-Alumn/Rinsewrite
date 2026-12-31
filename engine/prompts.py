@@ -932,6 +932,55 @@ _BY_SOUND = {"aki", "weno", "wena", "wenas", "kon", "koi", "kel", "kelle", "kels
 _WITH_K = re.compile(r"(?:okup\w+|pekes?|komodo|kana|kanto|bbk|kite\w*|hike|hake|kayo|kap|koma|kobra|khat|klara)$")
 
 
+# Spanish writes one sound in two ways, depending on the vowel after it: "llego", but "llegue".
+_SAME_SOUND = [(re.compile(a), b) for a, b in (("g(?=[eiéí])", "gu"), ("g(?=[eé])", "gü"), ("q(?=[eiéí])", "qu"), ("(?<=..)c(?=[eé])", "qu"), ("z(?=[eiéí])", "c"), ("j(?=[eiéí])", "g"), ("g(?=[ei])", "j"))]
+
+_RIGHT_SOUND = {"coce", "grazie", "jime", "jiro", "marce"}  # a kick, Italian, and names
+_FOREIGN_SOUND = re.compile(r"zi[oa]s?$")  # "Fabrizio", "Lazio", "Venezia"
+_WRONG_SOUND = {"coje", "cojiendo", "haze"}  # the word list has these, from people who misspelled them
+
+
+# What comes right before what you did, where a sentence or a part of it starts: "ya apage la luz". Not
+# after a wish or a condition: "espero q ya llege", "si yo page".
+_I_DID = re.compile(r"^(?!.*\b(?:q|k|[qk]u?e|[qck]u?ando|ojal[aá]|aun[qk]\w*|donde|si|quien|quiera|como|hasta|mientras|quiz[aá]s?|tal vez|para|pa)\b[^.!?;\n]*$)(?:.*[.,;:!?\n]\s*|.*\b(?:y|pero) )?(?:yo|ya|ayer|anoche)(?: no)?(?: (?:me|te|les?|(?:(?:me|te|se) )?l[oa]s?))? $", re.I | re.S)
+
+
+def _i_did(w: str) -> str | None:
+    """"apague" -> apagué, if it's a verb in -ar; not "porque" or "hace"."""
+    stem = w[:-1]
+    stem = next((stem[: -len(a)] + b for a, b in (("gü", "gu"), ("gu", "g"), ("qu", "c"), ("c", "z")) if stem.endswith(a)), stem)
+    known = _freqs("es").get(stem + "ar", 0.0) >= 3.0 and (w[:-1] + "é" in _freqs("es") or w[:-1] + "é" in _rare("es"))
+    return w[:-1] + "é" if w.endswith("e") and known else None
+
+
+@lru_cache(maxsize=None)
+def _accent_missing() -> frozenset[str]:
+    """Every Spanish word with an accent, without it: "jiron", "gimenez"."""
+    return frozenset(_norm(w) for w in (*_freqs("es"), *_rare("es"), *_word_file("accents_es.txt")) if not w.isascii())
+
+
+def _misspelled_sound(w: str) -> str | None:
+    """"llege" -> llegue, "saqe" -> saque, "vezes" -> veces, "recojer" -> recoger, "dige" -> dije.
+    Only for settle: as a typo hint it would also change the prompt's own examples, and with them every language."""
+    freq = _freqs("es")
+    if len(w) < 4 or w in _RIGHT_SOUND or (w in freq or w in _rare("es")) and w not in _WRONG_SOUND or w in _accent_missing() or _FOREIGN_SOUND.search(w):
+        return None
+    english = _freqs("en")
+    if (english.get(w, 0.0) >= 2.5 or w in _rare("en")) and w not in _WRONG_SOUND:  # "el método gets", "un zine"
+        return None
+    forms = {w[: m.start()] + by + w[m.end() :] for sound, by in _SAME_SOUND for m in sound.finditer(w)}
+    if _norm(w) != w:  # an accent that was typed stays: "apagé" -> apagué, not apague
+        found = {f for f in forms if f in freq or f in _rare("es")}
+        return found.pop() if len(found) == 1 else None
+    found = {f for f in forms if freq.get(f, 0.0) >= 2.7}
+    if not found:  # "consegi": its accent is missing too
+        found = {a for f in forms for a in _edits1(f, _ALPHA["es"]) if _norm(a) == _norm(f) and freq.get(a, 0.0) >= 3.0}
+    best = max(found, key=lambda f: (freq.get(f, 0.0), f), default=None)
+    if any(_norm(f) != _norm(best) and freq.get(f, 0.0) > freq.get(best, 0.0) - 2.0 for f in found):  # it could be either
+        return None
+    return None if best and english.get(best, 0.0) > freq.get(best, 0.0) + 0.5 else best  # "gest" isn't "guest"
+
+
 def _respelled(w: str, code: str) -> str | None:
     """Texting spellings, by sound: "keremos" -> queremos, "wapa" -> guapa, "koi" -> quoi."""
     freq = _freqs(code)
@@ -1167,6 +1216,10 @@ def settle(text: str, lang: str | None) -> str:
         if w.lower() in ("jetais", "jetait") and re.search(r"\b(?:tu|je|il|elle|on|qui) $", text[: m.start()], re.I):  # "tu jetais un œil"
             return w
         new = (_contraction(w.lower()) or _spoken(w.lower()) if code == "fr" else None) or _respelled(w.lower(), code)
+        if not new and code == "es" and (new := _misspelled_sound(w.lower())) and w[0].isupper() and _freqs(code).get(new, 0.0) < (5.0 if new[0] != w[0].lower() else 3.5):
+            return w  # "Jerald" starts the sentence, but it's a name; "Jente" isn't
+        if new and code == "es" and _I_DID.search(text[: m.start()]):
+            new = _i_did(new) or new  # "ya apage la luz" -> "ya apagué"
         return like(new, m) if new else w
 
     text = re.sub(r"(?<!['’\w@#/.`-])[^\W\d_]{3,}(?!['’\w@/`-]|\.\w)", word, text)

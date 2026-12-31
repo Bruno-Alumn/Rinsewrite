@@ -31,26 +31,30 @@ struct Release: Decodable, Equatable {
         tagName.hasPrefix("v") ? String(tagName.dropFirst()) : tagName
     }
 
-    /// The notes as a few plain lines for Settings, one per change. Release
-    /// notes are the version's CHANGELOG.md section: "- " bullets that wrap
-    /// onto indented lines, with **bold** lead-ins.
-    var notesPreview: String? {
+    /// What changed, one plain text per change, for Settings. Release notes
+    /// are the version's CHANGELOG.md section: "- " bullets that wrap onto
+    /// indented lines, with **bold** lead-ins, under headings.
+    var changes: [String] {
         var items: [String] = []
-        for raw in (notes ?? "").components(separatedBy: .newlines) {
+        var wraps = false
+        for raw in (notes ?? "").split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) { // GitHub's own editor saves "\r\n"
             var line = raw.trimmingCharacters(in: .whitespaces)
-            guard !line.isEmpty, !line.hasPrefix("#"), !line.hasPrefix("**Full Changelog**") else { continue }
+            guard !["", "-", "*", "---"].contains(line), !line.hasPrefix("#"), !line.hasPrefix("**Full Changelog**") else {
+                wraps = false
+                continue
+            }
             if let by = line.range(of: " by @", options: .backwards) { line = String(line[..<by.lowerBound]) }
             line = line.replacingOccurrences(of: "**", with: "")
             if line.hasPrefix("* ") || line.hasPrefix("- ") {
-                items.append("• " + line.dropFirst(2))
-            } else if let last = items.popLast() {
-                // A bullet that wraps onto the next lines.
+                items.append(line.dropFirst(2).trimmingCharacters(in: .whitespaces))
+            } else if wraps, let last = items.popLast() {
                 items.append(last + " " + line)
             } else {
                 items.append(line)
             }
+            wraps = true
         }
-        return items.isEmpty ? nil : items.joined(separator: "\n")
+        return items.filter { !$0.isEmpty }
     }
 
     /// The app's download: the disk image `make release` publishes

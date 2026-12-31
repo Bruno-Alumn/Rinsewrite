@@ -317,6 +317,23 @@ final class UpdaterTests: XCTestCase {
         let release = try JSONDecoder().decode(Release.self, from: Data(json.utf8))
         XCTAssertEqual(release.version, "1.1.0")
         XCTAssertEqual(release.appArchive?.name, "Rinsewrite-1.1.0.dmg")
-        XCTAssertEqual(release.notesPreview, "• Faster. Rinses start sooner on long messages.\n• Fixed a crash.")
+        XCTAssertEqual(release.changes, ["Faster. Rinses start sooner on long messages.", "Fixed a crash."])
+    }
+
+    private func release(_ notes: String?) -> Release {
+        Release(tagName: "v9.0.0", pageURL: URL(string: "https://example.com")!, notes: notes, assets: [])
+    }
+
+    func testChangesLeaveOutHeadingsAndKeepParagraphsApart() {
+        XCTAssertEqual(release("### Menu\n\n- One\n  goes on.\n\n### Settings\n\nA paragraph\nof two lines.\n\nAnother.\n- Two by @someone in #3\n\n**Full Changelog**: a...b").changes,
+                       ["One goes on.", "A paragraph of two lines.", "Another.", "Two"])
+        XCTAssertEqual(release("### Spanish\r\n\r\n- One\r\n  goes on.\r\n- \r\n- Two").changes, ["One goes on.", "Two"])
+        XCTAssertEqual(release(nil).changes, [])
+        XCTAssertEqual(release("").changes, [])
+    }
+
+    func testLongNotesStartWithAFewWholeChanges() {
+        func shown(_ count: Int) -> Int { UpdateChangesView.first(of: (0..<count).map(String.init)).count }
+        XCTAssertEqual([0, 1, 3, 4, 5, 13].map(shown), [0, 1, 3, 4, 3, 3])
     }
 }

@@ -3,6 +3,19 @@
 What changed for people using Rinsewrite. The full list of pull requests is
 on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
+## 1.3.1
+
+### Spanish
+
+- Words spelled by ear are corrected from Light on: "cuando llege a casa", "espero
+  que me pagen", "vezes", "recojer", "jente". Before, many stayed as typed,
+  and some became another word: "yo saqe la basura" ended as "yo sé la basura".
+
+### Settings
+
+- The notes of an update show whole changes, and a button shows the rest.
+  Before, they stopped after eight lines, in the middle of a sentence.
+
 ## 1.3.0
 
 ### Press the shortcut while the model loads

@@ -270,3 +270,33 @@ struct UpdateStatusView: View {
         }
     }
 }
+
+/// What an update changes: the first few changes, and the rest on request.
+struct UpdateChangesView: View {
+    let changes: [String]
+    @State var showsAll = false
+
+    /// The changes to show before "Show All": whole ones, and never all but one.
+    static func first(of changes: [String]) -> [String] {
+        changes.count > 4 ? Array(changes.prefix(3)) : changes
+    }
+
+    var body: some View {
+        let first = Self.first(of: changes)
+        let shown = showsAll ? changes : first
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(shown.enumerated()), id: \.offset) { _, change in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("•").accessibilityHidden(true)
+                    Text(change).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .foregroundStyle(.secondary)
+            if first.count < changes.count {
+                Button(showsAll ? "Show Fewer" : "Show All \(changes.count) Changes") { showsAll.toggle() }
+                    .buttonStyle(.link)
+            }
+        }
+        .font(.callout)
+    }
+}

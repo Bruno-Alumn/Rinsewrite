@@ -334,11 +334,8 @@ private struct GeneralPage: View {
             Section {
                 Toggle("Check automatically", isOn: $updater.checksAutomatically)
                 UpdateStatusView(updater: updater)
-                if let notes = updater.availableRelease?.notesPreview {
-                    Text(notes)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(8)
+                if let release = updater.availableRelease, case let changes = release.changes, !changes.isEmpty {
+                    UpdateChangesView(changes: changes).id(release.tagName)
                 }
             } header: {
                 Text("Updates")
