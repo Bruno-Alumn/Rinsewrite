@@ -669,6 +669,8 @@ enum TextReplacer {
     private static var settle: (() -> Void)?
     /// How long an app may take to write to the clipboard after clearing it.
     static var writeTime: TimeInterval = 0.1
+    /// The same if it may be you who copies: undoing that too soon would lose it.
+    static let ownWriteTime: TimeInterval = 0.5
     /// When an app has cleared the clipboard, before it writes to it, and
     /// whether it may be you who copies.
     private(set) static var emptied: (changeCount: Int, at: Date, isYours: Bool)?
@@ -718,8 +720,7 @@ enum TextReplacer {
             if pasteboard.changeCount != changeCount {
                 let isYours = isYours(), isEmpty = isEmpty()
                 let since = cleared?.at ?? Date()
-                // If it's you who copies, undoing it too soon would lose that.
-                if isEmpty, Date().timeIntervalSince(since) < (isYours ? max(0.5, writeTime) : writeTime) {
+                if isEmpty, Date().timeIntervalSince(since) < (isYours ? max(ownWriteTime, writeTime) : writeTime) {
                     emptied = (pasteboard.changeCount, since, isYours)
                     return lookLater()
                 }
