@@ -38,4 +38,23 @@ final class InterfaceTests: XCTestCase {
             XCTAssertNil(Shortcut(keyCode: 10, flags: [.control], key: key).inMenus, key)
         }
     }
+
+    /// Drawing the menu opens it for real: a click in it must not change your settings.
+    func testPicturesCannotChangeSettings() {
+        let key = "testPicturesCannotChangeSettings"
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        UserDefaults.standard.set("yours", forKey: key)
+        let settings = UnchangingDefaults()
+        XCTAssertEqual(settings.string(forKey: key), "yours")
+        settings.set("other", forKey: key)
+        settings.set(["other"], forKey: key)
+        settings.set(1, forKey: key)
+        settings.set(0.5, forKey: key)
+        settings.set(Float(0.5), forKey: key)
+        settings.set(true, forKey: key)
+        settings.set(URL(fileURLWithPath: "/"), forKey: key)
+        settings.set(nil as Any?, forKey: key)
+        settings.removeObject(forKey: key)
+        XCTAssertEqual(UserDefaults.standard.string(forKey: key), "yours")
+    }
 }

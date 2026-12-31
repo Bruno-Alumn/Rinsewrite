@@ -11,28 +11,28 @@ struct MenuView: View {
         let status = state.status
         Text(status.title)
         if status == .needsAccess {
-            Button("Open System Settings") { Permissions.openSystemSettings() }
+            button("Open System Settings") { Permissions.openSystemSettings() }
         }
         if status == .notInstalled {
-            Button("Install Engine…") { EngineClient.openInstaller() }
+            button("Install Engine…") { EngineClient.openInstaller() }
         }
         if case .failed = status {
-            Button("Try Again") { state.engine.restart() }
+            button("Try Again") { state.engine.restart() }
         }
         if status.needsAttention, status != .needsAccess, status != .notInstalled {
-            Button("What's Wrong?") { explain(status) }
+            button("What's Wrong?") { explain(status) }
         }
         if state.shortcutTaken {
             Text("Another app uses \(state.shortcut.display)")
-            Button("Change Shortcut…") { MainWindow.shared.show(.shortcut) }
+            button("Change Shortcut…") { MainWindow.shared.show(.shortcut) }
         }
         Divider()
 
         // A key that menus can't show goes in the title.
         let keys = state.shortcutTaken ? nil : state.shortcut.inMenus
-        Button(state.shortcutTaken || keys != nil ? "Rinse Text" : "Rinse Text  (\(state.shortcut.display))") {
+        button(state.shortcutTaken || keys != nil ? "Rinse Text" : "Rinse Text  (\(state.shortcut.display))") {
             // The menu closes first and the app in front gets its focus back.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { if !Snapshot.isRequested { state.rinse() } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { state.rinse() }
         }
         .keyboardShortcut(keys)
         .disabled(!status.canRinse)
@@ -46,13 +46,18 @@ struct MenuView: View {
         Divider()
 
         if let release = updater.availableRelease {
-            Button("Update to \(release.version)…") { MainWindow.shared.show(.general) }
+            button("Update to \(release.version)…") { MainWindow.shared.show(.general) }
         }
-        Button("Settings…") { MainWindow.shared.show() }
+        button("Settings…") { MainWindow.shared.show() }
             .keyboardShortcut(",")
         Divider()
-        Button("Quit Rinsewrite") { NSApp.terminate(nil) }
+        button("Quit Rinsewrite") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
+    }
+
+    /// Does nothing while the menu is only opened to be drawn.
+    private func button(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title) { if !Snapshot.isRequested { action() } }
     }
 
     /// The full explanation in a standard alert; a menu item can't hold it.

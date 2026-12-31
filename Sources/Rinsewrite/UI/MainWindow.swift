@@ -80,7 +80,7 @@ final class SettingsNavigation: ObservableObject {
         didSet { defaults.set(page.rawValue, forKey: Self.lastPageKey) }
     }
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .app) {
         self.defaults = defaults
         // Saved by name. Up to 1.0.1 it was a number, counting these four pages.
         let numbered: [SettingsPage] = [.rinse, .shortcut, .memory, .general]

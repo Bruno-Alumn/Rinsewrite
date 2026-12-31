@@ -273,20 +273,20 @@ struct MemoryPage: View {
             AttentionSection(state: state)
             Section {
                 LabeledContent("Language model", value: "LFM3 1.7B, 4-bit, on this Mac")
-                LabeledContent("Memory in use", value: memoryMB.map(Self.inWords) ?? "Not running")
-            }
-            Section {
+                LabeledContent("Memory in use") {
+                    HStack {
+                        Text(memoryMB.map(Self.inWords) ?? "Not running")
+                        Button("Free Now") { state.freeMemory() }
+                            .disabled(state.engineState != .ready)
+                            .accessibilityLabel("Free memory now")
+                    }
+                }
                 Picker("Free memory when idle", selection: $state.idleUnloadMinutes) {
                     Text("Never").tag(0)
                     Text("After 5 Minutes").tag(5)
                     Text("After 10 Minutes").tag(10)
                     Text("After 30 Minutes").tag(30)
                     Text("After 1 Hour").tag(60)
-                }
-                HStack {
-                    Spacer()
-                    Button("Free Memory Now") { state.freeMemory() }
-                        .disabled(state.engineState != .ready)
                 }
             } footer: {
                 formFooter("With its memory freed, Rinsewrite uses about 0.3 GB instead of 1.4 GB, and the next rinse takes a moment longer.")

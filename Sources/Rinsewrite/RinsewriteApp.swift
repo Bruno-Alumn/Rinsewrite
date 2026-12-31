@@ -59,13 +59,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+extension UserDefaults {
+    /// Rinsewrite's settings. While it draws pictures they can't be changed.
+    static let app: UserDefaults = Snapshot.isRequested ? UnchangingDefaults() : .standard
+}
+
+/// The app's own settings, to read only: the menu opens for real to be drawn, and a stray click in
+/// it must not change them.
+final class UnchangingDefaults: UserDefaults {
+    override func set(_ value: Any?, forKey key: String) {}
+    override func set(_ value: Int, forKey key: String) {}
+    override func set(_ value: Float, forKey key: String) {}
+    override func set(_ value: Double, forKey key: String) {}
+    override func set(_ value: Bool, forKey key: String) {}
+    override func set(_ value: URL?, forKey key: String) {}
+    override func removeObject(forKey key: String) {}
+}
+
 /// Renders settings pages to PNGs, in light and dark, for the README:
 /// `Rinsewrite --snapshot docs/screenshots`. Only the page itself: the Liquid
 /// Glass sidebar is composited by the window server and doesn't appear in an
 /// off-screen render.
 @MainActor
 enum Snapshot {
-    static var isRequested: Bool { CommandLine.arguments.contains("--snapshot") }
+    nonisolated static var isRequested: Bool { CommandLine.arguments.contains("--snapshot") }
     /// With `--all`: every page, the welcome window and what they show when something is wrong, to look over.
     private static var isEverything: Bool { CommandLine.arguments.contains("--all") }
 
@@ -80,7 +97,7 @@ enum Snapshot {
     /// Before AppState reads its settings. Like `-key value` arguments, these
     /// are read ahead of the saved settings and never saved.
     static func useSampleSettings() {
-        UserDefaults.standard.setVolatileDomain(settings, forName: UserDefaults.argumentDomain)
+        UserDefaults.app.setVolatileDomain(settings, forName: UserDefaults.argumentDomain)
     }
 
     static func run(into directory: String) {
@@ -107,6 +124,19 @@ enum Snapshot {
             guard isEverything else { continue }
             render(WelcomeView(state: state) {}, "welcome")
             menu("ready")
+            state.show(Status.rinsed(in: 0.4))
+            menu("rinsed")
+            state.show("Rinsing doesn't work in a terminal", isProblem: true)
+            menu("problem")
+            render(page(.rinse), "rinse-problem")
+            state.show(nil)
+            let words = state.words
+            state.showForSnapshot(.starting, isTrusted: true, words: [])
+            menu("loading")
+            render(page(.rinse), "rinse-loading")
+            render(page(.words), "words-empty")
+            render(WelcomeView(state: state) {}, "welcome-loading")
+            state.showForSnapshot(.ready, isTrusted: true, words: words)
             for (name, outcome) in [("rinsed", TryIt.Outcome.rinsed("I don't think so tbh.")), ("problem", .init(.failure(EngineClient.EngineError(message: AppState.cantCorrect("Catalan"))), of: ""))] {
                 render(Form { Section("Try It") { TryItField(state: state, outcome: outcome) } }.formStyle(.grouped).frame(width: 560, height: 200), "try-\(name)")
             }
