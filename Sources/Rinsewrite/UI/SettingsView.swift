@@ -69,20 +69,6 @@ private struct AttentionSection: View {
 
     var body: some View {
         let status = state.status
-        if state.shortcutTaken, !isShortcutPage {
-            Section {
-                LabeledContent {
-                    Button("Change Shortcut…") { MainWindow.shared.show(.shortcut) }
-                } label: {
-                    Label {
-                        Text("Another app uses \(state.shortcut.display)")
-                    } icon: {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                    }
-                }
-            }
-        }
         if status.needsAttention {
             Section {
                 Label {
@@ -109,6 +95,21 @@ private struct AttentionSection: View {
                         Button("Open System Settings") { Permissions.openSystemSettings() }
                     }
                     .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            }
+        }
+        if state.shortcutTaken, !isShortcutPage {
+            Section {
+                LabeledContent {
+                    Button("Change Shortcut…") { MainWindow.shared.show(.shortcut) }
+                } label: {
+                    Label {
+                        Text("Another app uses \(state.shortcut.display)")
+                            .accessibilityLabel("Another app uses \(state.shortcut.spoken)")
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                    }
                 }
             }
         }
@@ -148,7 +149,8 @@ private struct RinsePage: View {
             Section {
                 Toggle("Rinse the whole field when nothing is selected", isOn: $state.wholeField)
             } footer: {
-                formFooter(state.wholeField ? "Press \(state.shortcut.display) in any text field. If you select text, only that is rinsed." : "Select text in any app, then press \(state.shortcut.display).")
+                formFooter(state.shortcutTaken ? (state.wholeField ? "If you select text, only that is rinsed." : "Only text you select is rinsed.")
+                    : state.wholeField ? "Press \(state.shortcut.display) in any text field. If you select text, only that is rinsed." : "Select text in any app, then press \(state.shortcut.display).")
             }
 
             Section {
@@ -244,7 +246,8 @@ private struct ShortcutPage: View {
                             .font(.footnote)
                             .foregroundStyle(.orange)
                             .accessibilityHidden(true)
-                        formFooter("Another app already uses \(state.shortcut.display). Choose different keys.")
+                        formFooter("Another app uses \(state.shortcut.display). Choose different keys.")
+                            .accessibilityLabel("Another app uses \(state.shortcut.spoken). Choose different keys.")
                     }
                 } else {
                     formFooter("Works in any app, \(state.wholeField ? "with text selected or not" : "on the text you select"). Undo with ⌘Z in that app.")
@@ -310,15 +313,15 @@ private struct GeneralPage: View {
             AttentionSection(state: state)
             Section {
                 Toggle("Open Rinsewrite at login", isOn: $state.opensAtLogin)
-                if state.loginItem == .blocked {
+                if state.loginItem == .blocked || state.loginItemFailed {
                     Button("Open System Settings") { SMAppService.openSystemSettingsLoginItems() }
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             } footer: {
-                switch state.loginItem {
-                case .blocked: formFooter("Rinsewrite is switched off in System Settings › General › Login Items. Switch it on there.")
-                case .failed(let reason): formFooter("macOS couldn't change this. \(reason.endingInPeriod)")
-                default: EmptyView()
+                if state.loginItem == .blocked {
+                    formFooter("To open Rinsewrite at login, allow it in System Settings.")
+                } else if state.loginItemFailed {
+                    formFooter("macOS couldn't change this. Try it in System Settings.")
                 }
             }
             Section {

@@ -23,7 +23,8 @@ struct MenuView: View {
             Button("What's Wrong?") { explain(status) }
         }
         if state.shortcutTaken {
-            Button("Another App Uses \(state.shortcut.display). Change Shortcut…") { MainWindow.shared.show(.shortcut) }
+            Text("Another app uses \(state.shortcut.display)")
+            Button("Change Shortcut…") { MainWindow.shared.show(.shortcut) }
         }
         Divider()
 

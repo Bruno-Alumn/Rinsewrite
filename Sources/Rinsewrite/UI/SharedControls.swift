@@ -188,6 +188,7 @@ struct ShortcutRecorder: View {
         guard let monitor else { return }
         NSEvent.removeMonitor(monitor)
         self.monitor = nil
+        refusal = nil
         state.pauseHotKey(false)
     }
 }

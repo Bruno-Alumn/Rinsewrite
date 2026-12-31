@@ -179,6 +179,8 @@ final class Updater: ObservableObject {
         return since >= 86_400 || since < 0
     }
 
+    private var isCheckingDaily = false
+
     private var isBusy: Bool {
         switch status {
         case .checking, .downloading, .installing: true
@@ -189,16 +191,18 @@ final class Updater: ObservableObject {
     /// The daily check shows only what it finds. "Checking…" would take away
     /// an update found earlier for a moment, and close an open menu.
     func check(userInitiated: Bool) async {
-        guard !isBusy else { return }
-        if userInitiated { status = .checking }
+        guard !isBusy, userInitiated || !isCheckingDaily else { return }
+        if userInitiated { status = .checking } else { isCheckingDaily = true }
+        defer { if !userInitiated { isCheckingDaily = false } }
         do {
             let release = try await fetchLatest()
-            defaults.set(Date(), forKey: "lastUpdateCheck")
             // You asked for a check or an update meanwhile: that one is shown.
+            // If it fails, this one is tried again within the hour.
             if !userInitiated, isBusy { return }
+            defaults.set(Date(), forKey: "lastUpdateCheck")
             if let release, AppVersion.isNewer(release.version, than: currentVersion) {
                 if release != availableRelease { status = .available(release) }
-            } else {
+            } else if status != .upToDate {
                 status = .upToDate
             }
         } catch {

@@ -102,13 +102,25 @@ struct WelcomeView: View {
 
                 Section {
                     LabeledContent {
-                        Text(state.shortcut.display)
-                            .font(.body.monospaced())
                         if state.shortcutTaken {
-                            Button("Change…") { MainWindow.shared.show(.shortcut) }
+                            HStack {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(.orange)
+                                    .accessibilityHidden(true)
+                                Button("Change Shortcut…") { MainWindow.shared.show(.shortcut) }
+                            }
+                        } else {
+                            Text(state.shortcut.display)
+                                .font(.body.monospaced())
                         }
                     } label: {
-                        Label { Text("Rinse text") } icon: {
+                        Label {
+                            Text("Rinse text")
+                            if state.shortcutTaken {
+                                Text("Another app uses \(state.shortcut.display)")
+                                    .accessibilityLabel("Another app uses \(state.shortcut.spoken)")
+                            }
+                        } icon: {
                             SettingsIcon(symbol: SettingsPage.shortcut.sidebarSymbol, color: SettingsPage.shortcut.color)
                         }
                     }
@@ -145,9 +157,7 @@ struct WelcomeView: View {
                             formFooter(message)
                             formFooter("If it keeps stopping, choose Reinstall Engine… in Settings.")
                         }
-                        if state.shortcutTaken {
-                            formFooter("Another app already uses \(state.shortcut.display). Choose different keys.")
-                        } else {
+                        if !state.shortcutTaken {
                             formFooter("\(state.wholeField ? "Select text, or click into a text field," : "Select text") and press \(state.shortcut.display). Undo with ⌘Z.")
                         }
                     }

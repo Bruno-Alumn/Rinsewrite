@@ -22,7 +22,7 @@ struct Shortcut: Codable, Equatable {
     init?(event: NSEvent) {
         let flags = event.modifierFlags.intersection(Self.relevant)
         guard Self.isAllowed(flags, keyCode: event.keyCode) else { return nil }
-        self.init(keyCode: event.keyCode, flags: flags, key: Self.name(for: event))
+        self.init(keyCode: event.keyCode, flags: flags, key: Self.name(for: event.keyCode))
     }
 
     /// The shortcut is owned system-wide, so it needs ⌃, or ⌘ with ⌥: plain
@@ -65,12 +65,30 @@ struct Shortcut: Codable, Equatable {
         "←": "Left Arrow", "→": "Right Arrow", "↓": "Down Arrow", "↑": "Up Arrow",
     ]
 
-    private static func name(for event: NSEvent) -> String {
-        if let special = specialKeys[event.keyCode] { return special }
-        // charactersIgnoringModifiers doesn't ignore Shift: ⌃⇧1 would show as ⌃⇧!.
-        let characters = event.characters(byApplyingModifiers: [])?.uppercased() ?? ""
+    /// The digit row: a French keyboard types them only with Shift.
+    private static let digits: [UInt16: String] = [
+        18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8", 25: "9", 29: "0",
+    ]
+
+    /// The key as the keyboard in use has it, without Shift.
+    private static func name(for keyCode: UInt16) -> String {
+        if let known = specialKeys[keyCode] ?? digits[keyCode] { return known }
+        let press = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+                                     context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: keyCode)
+        let characters = press?.characters(byApplyingModifiers: []) ?? ""
         // Keys that type nothing have a private code, which shows as an empty box.
-        let isShown = characters.unicodeScalars.allSatisfy { $0.properties.generalCategory != .privateUse && $0.properties.generalCategory != .control }
-        return characters.isEmpty || !isShown ? "Key \(event.keyCode)" : characters
+        let isShown = !characters.isEmpty && characters.unicodeScalars.allSatisfy {
+            $0.properties.generalCategory != .privateUse && $0.properties.generalCategory != .control
+        }
+        return isShown ? capital(characters) : "Key \(keyCode)"
     }
+
+    /// "ß" has no capital of one letter.
+    static func capital(_ key: String) -> String {
+        let capital = key.uppercased()
+        return capital.count == key.count ? capital : key
+    }
+
+    /// With the key's name as it is now: up to 1.2.0, ⌃⇧1 was saved as ⌃⇧!.
+    var renamed: Shortcut { Shortcut(keyCode: keyCode, flags: flags, key: Self.name(for: keyCode)) }
 }

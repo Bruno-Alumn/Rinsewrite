@@ -115,9 +115,9 @@ enum Snapshot {
             let update = Release(tagName: "v9.0.0", pageURL: URL(string: "https://github.com")!,
                                  notes: "- Something new that takes more than one line to describe in full, as most changes do.\n- A fix.", assets: [])
             for (status, login, updating) in [("blocked", LoginItem.blocked, Updater.Status.available(update)),
-                                              ("unchanged", .failed("Operation not permitted"), .installFailed(update, "The update couldn't be installed.")),
+                                              ("unchanged", .on, .installFailed(update, "The update couldn't be installed.")),
                                               ("downloading", .on, .downloading)] {
-                state.showForSnapshot(.ready, isTrusted: true, loginItem: login)
+                state.showForSnapshot(.ready, isTrusted: true, loginItem: login, loginItemFailed: status == "unchanged")
                 Updater.shared.showForSnapshot(updating)
                 render(page(.general), "general-\(status)")
             }

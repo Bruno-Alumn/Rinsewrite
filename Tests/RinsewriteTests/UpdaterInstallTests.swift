@@ -6,11 +6,13 @@ import XCTest
 private final class StubProtocol: URLProtocol {
     /// One entry per request: GitHub's JSON, or nil for a Mac that's offline.
     static var answers: [Data?] = []
+    static var requests = 0
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
+        Self.requests += 1
         guard !Self.answers.isEmpty, let body = Self.answers.removeFirst(), let url = request.url,
               let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) else {
             client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
@@ -54,6 +56,32 @@ final class UpdaterInstallTests: XCTestCase {
         XCTAssertEqual(seen.count, 1)
     }
 
+    /// Switching the daily check off and on asks GitHub once, and finding
+    /// nothing new again isn't news: it would redraw an open menu.
+    @MainActor
+    func testTheDailyCheckRunsOnce() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        let suite = "RinsewriteUpdaterOnceTests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let updater = Updater(defaults: defaults, session: URLSession(configuration: configuration), currentVersion: "9.0.0")
+        let current = Data(#"{"tag_name": "v9.0.0", "html_url": "https://github.com", "body": null, "assets": []}"#.utf8)
+        StubProtocol.answers = [current, current, current]
+        StubProtocol.requests = 0
+        var published = 0
+        let updates = updater.$status.dropFirst().sink { _ in published += 1 }
+        defer { updates.cancel() }
+        async let first: Void = updater.check(userInitiated: false)
+        async let second: Void = updater.check(userInitiated: false)
+        _ = await (first, second)
+        XCTAssertEqual(StubProtocol.requests, 1)
+        await updater.check(userInitiated: false)
+        XCTAssertEqual(updater.status, .upToDate)
+        XCTAssertEqual(published, 1)
+    }
+
     /// Check Now while the daily check runs: its failure isn't what's shown.
     @MainActor
     func testCheckNowDuringTheDailyCheck() async throws {
@@ -69,6 +97,26 @@ final class UpdaterInstallTests: XCTestCase {
         await updater.check(userInitiated: true)
         await daily.value
         XCTAssertEqual(updater.status, .failed("Your Mac isn't connected to the internet."))
+    }
+
+    /// What the daily check found while an update installs isn't shown, so it doesn't
+    /// count as today's check: the next one is in an hour, not in a day.
+    @MainActor
+    func testADroppedAnswerIsAskedForAgain() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        let suite = "RinsewriteUpdaterDroppedTests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let updater = Updater(defaults: defaults, session: URLSession(configuration: configuration), currentVersion: "1.0.0")
+        StubProtocol.answers = [Data(#"{"tag_name": "v9.0.0", "html_url": "https://github.com", "body": null, "assets": []}"#.utf8)]
+        let daily = Task { await updater.check(userInitiated: false) }
+        await Task.yield()
+        updater.showForSnapshot(.downloading)
+        await daily.value
+        XCTAssertEqual(updater.status, .downloading)
+        XCTAssertNil(defaults.object(forKey: "lastUpdateCheck"))
     }
 
     /// A Mac whose clock was set back has a last check in the future, and

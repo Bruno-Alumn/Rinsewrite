@@ -16,10 +16,11 @@ on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 - If the engine stopped, the welcome window says why and has a Try Again button.
 - If another app has taken your shortcut, the menu, Settings and the welcome
   window say so. Before, only the Shortcut page did.
-- If Rinsewrite is switched off in macOS's login items, "Open Rinsewrite at
-  login" says so and takes you there. Before, the switch only flipped back.
-- Shortcuts with ⇧ show the key itself, ⌃⇧1 and not ⌃⇧!, and Home, End, Page
-  Up, Page Down and F13 to F20 show their names.
+- If macOS wants your approval before it opens Rinsewrite at login, or refuses
+  the change, Settings says so and takes you there. Before, the switch only
+  flipped back.
+- Shortcuts with ⇧ show the key itself, ⌃⇧1 and not ⌃⇧!. Keys like Home, Page
+  Up and F13 no longer show as an empty box.
 - The daily update check no longer hides an update you were offered while it
   runs, which could also close the menu.
 

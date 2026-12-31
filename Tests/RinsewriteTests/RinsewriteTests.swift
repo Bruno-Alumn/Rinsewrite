@@ -22,23 +22,22 @@ final class ShortcutTests: XCTestCase {
     }
 
     /// Shift is part of the shortcut's name, so the key keeps its own: ⌃⇧1, not ⌃⇧!.
-    func testKeyNames() throws {
-        func press(_ code: UInt16, _ characters: String) throws -> Shortcut {
-            let event = try XCTUnwrap(NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: [.control, .shift], timestamp: 0, windowNumber: 0,
-                context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
-            return try XCTUnwrap(Shortcut(event: event))
+    /// Also for one an older version saved.
+    func testKeyNames() {
+        func saved(_ code: UInt16, _ key: String) -> Shortcut {
+            Shortcut(keyCode: code, flags: [.control, .shift], key: key).renamed
         }
-        let one = try XCTUnwrap(NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
-            context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 18)?.characters(byApplyingModifiers: []))
-        XCTAssertEqual(try press(18, "!").key, one) // "1" on most keyboards
-        XCTAssertEqual(try press(115, "\u{F729}").display, "⌃⇧↖")
-        XCTAssertEqual(try press(115, "\u{F729}").spoken, "Control Shift Home")
-        XCTAssertEqual(try press(105, "\u{F710}").display, "⌃⇧F13")
-        XCTAssertEqual(try press(36, "\r").spoken, "Control Shift Return")
+        XCTAssertEqual(saved(18, "!").display, "⌃⇧1") // "&" without Shift in French
+        XCTAssertEqual(saved(29, ")").display, "⌃⇧0")
+        XCTAssertEqual(saved(115, "\u{F729}").display, "⌃⇧↖")
+        XCTAssertEqual(saved(115, "\u{F729}").spoken, "Control Shift Home")
+        XCTAssertEqual(saved(105, "\u{F710}").display, "⌃⇧F13")
+        XCTAssertEqual(saved(36, "\r").spoken, "Control Shift Return")
         // A key without a name isn't shown as an empty box.
-        XCTAssertEqual(try press(200, "\u{F747}").key, "Key 200")
+        XCTAssertEqual(saved(200, "\u{F747}").key, "Key 200")
+        XCTAssertEqual(Shortcut.standard.renamed, .standard)
+        XCTAssertEqual(Shortcut.capital("ß"), "ß") // not "SS"
+        XCTAssertEqual(Shortcut.capital("ñ"), "Ñ")
     }
 
     func testCodableRoundTrip() throws {
