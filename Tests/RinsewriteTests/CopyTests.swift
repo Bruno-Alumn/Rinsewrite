@@ -118,6 +118,41 @@ final class CopyTests: XCTestCase {
         }
     }
 
+    /// The same where they are used. A freeze only makes these longer.
+    func testAnAppGetsThatTime() {
+        var asked = Date(), selected = Date()
+        func time(_ expected: TextReplacer.Copied, since start: () -> Date, line: UInt = #line) -> TimeInterval {
+            var end = Date()
+            let answered = expectation(description: "copied")
+            TextReplacer.copy(wholeField: false) {
+                end = Date()
+                XCTAssertEqual($0, expected, line: line)
+                answered.fulfill()
+            }
+            wait(for: [answered], timeout: 5)
+            return end.timeIntervalSince(start())
+        }
+        // No answer.
+        answer = { _ in asked = Date() }
+        XCTAssertGreaterThanOrEqual(time(.nothing, since: { asked }), 0.35)
+        TextReplacer.forgetCopy()
+        // It clears the clipboard, and the text never comes.
+        answer = { _ in
+            self.pasteboard.clearContents()
+            asked = Date()
+        }
+        XCTAssertGreaterThanOrEqual(time(.nothing, since: { asked }), 0.1)
+        TextReplacer.forgetCopy()
+        // From ⌘A to ⌘C.
+        var gap: TimeInterval = 0
+        answer = { key in
+            if key == "a" { selected = Date() } else { gap = Date().timeIntervalSince(selected) }
+        }
+        XCTAssertEqual(copied(), .nothing)
+        XCTAssertEqual(pressed.suffix(3), "cac")
+        XCTAssertGreaterThanOrEqual(gap, 0.03)
+    }
+
     func testSelection() {
         answer = { _ in self.write("the selection") }
         XCTAssertEqual(copied(), .text("the selection"))
@@ -448,6 +483,19 @@ final class CopyTests: XCTestCase {
         TextReplacer.restoreNow()
         pause(1.6)
         XCTAssertEqual(text, "newer")
+    }
+
+    /// The app you copy in gets longer between the two steps than one that answers Rinsewrite.
+    /// A freeze only makes it longer still.
+    func testYourSlowCopyIsLeftAlone() {
+        XCTAssertEqual(copied(wholeField: false), .nothing)
+        TextReplacer.restoreNow()
+        touched += 1
+        pasteboard.clearContents()
+        let cleared = Date()
+        while text == nil, Date().timeIntervalSince(cleared) < 5 { pause(0.01) }
+        XCTAssertEqual(text, "yours")
+        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(cleared), 0.5)
     }
 
     /// With nothing selected our ⌘C gets no answer, so the one that comes is to yours.

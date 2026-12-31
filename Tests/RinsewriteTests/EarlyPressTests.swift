@@ -130,16 +130,30 @@ final class EarlyPressTests: XCTestCase {
             state.show(nil)
             state.showForSnapshot(.ready, isTrusted: true)
         }
-        for isProblem in [false, true] {
-            state.showForSnapshot(.ready, isTrusted: true)
-            state.show("before", isProblem: isProblem)
-            XCTAssertEqual(state.status, .ready(note: "before", isProblem: isProblem))
+        state.showForSnapshot(.ready, isTrusted: true)
+        state.show("Rinsed")
+        state.showForSnapshot(.starting, isTrusted: true)
+        XCTAssertEqual(state.status, .loading())
+        state.showForSnapshot(.ready, isTrusted: true)
+        XCTAssertEqual(state.status, .ready(note: nil))
+        // Why the rinse failed stays after a crash, for as long as any note.
+        for before in [EngineClient.State.ready, .unloaded] {
+            state.showForSnapshot(before, isTrusted: true)
+            state.show("The engine stopped", isProblem: true)
             state.showForSnapshot(.starting, isTrusted: true)
-            XCTAssertEqual(state.status, .loading())
-            XCTAssertFalse(state.noteIsProblem) // the "!" in the menu bar
+            XCTAssertEqual(state.status, .loading(note: "The engine stopped"))
             state.showForSnapshot(.ready, isTrusted: true)
-            XCTAssertEqual(state.status, .ready(note: nil))
+            XCTAssertEqual(state.status, .ready(note: "The engine stopped", isProblem: true))
         }
+        // Not after Try Again.
+        state.showForSnapshot(.failed("The engine keeps stopping."), isTrusted: true)
+        state.show("The engine stopped", isProblem: true)
+        state.showForSnapshot(.starting, isTrusted: true)
+        XCTAssertEqual(state.status, .loading())
+        XCTAssertFalse(state.noteIsProblem) // the "!" in the menu bar
+        // "The model is ready now" would be wrong while it loads.
+        state.show("ready now")
+        XCTAssertEqual(state.status, .loading())
         // Why an early press can't wait stays, also once the model is ready.
         state.showForSnapshot(.starting, isTrusted: true)
         state.show("early", isProblem: true)
