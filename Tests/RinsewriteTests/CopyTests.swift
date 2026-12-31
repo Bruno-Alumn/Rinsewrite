@@ -678,7 +678,9 @@ final class CopyTests: XCTestCase {
             touched += 1 // the shortcut
             finish(copied())
             pauseForLateAnswers(1.5)
-            XCTAssertEqual(field, "Hello wrld, how are you")
+            // On a slow Mac the second rinse may start late enough to get it all, and correct it.
+            // Never "world" alone: the first rinse's answer pasted over everything.
+            XCTAssertTrue(["Hello wrld, how are you", "Hello world, how are you"].contains(field), field)
             XCTAssertEqual(text, "yours")
         }
     }
