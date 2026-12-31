@@ -131,24 +131,22 @@ private struct RinsePage: View {
             Section {
                 Toggle("Rinse the whole field when nothing is selected", isOn: $state.wholeField)
             } footer: {
-                formFooter("Press \(state.shortcut.display) anywhere you type. With this on, you don't need to select first: Rinsewrite selects the field for you.")
+                formFooter(state.wholeField ? "Press \(state.shortcut.display) in any text field. If you select text, only that is rinsed." : "Select text in any app, then press \(state.shortcut.display).")
             }
 
-            Section("Try It") {
+            Section {
                 TryItField(state: state)
+            } header: {
+                Text("Try It")
+            } footer: {
+                formFooter("Works in English, Spanish and French, and never translates.")
             }
         }
     }
 
     private var footer: String {
-        let grammar: String = switch Levels.index(state.grammar, count: Levels.grammar.count) {
-        case 0: "Minimal fixes only garbled words and leaves small, natural mistakes."
-        case 1: "Light fixes spelling, apostrophes and wrong words, and keeps your lowercase style and slang."
-        case 2: "Standard fixes spelling, grammar, punctuation and capitals, and keeps slang like u and lol."
-        case 3: "Polished also writes out abbreviations and smooths awkward phrasing."
-        default: "Formal turns it into complete, correct sentences without slang."
-        }
-        return grammar + " English, Spanish and French; your language never changes."
+        Levels.grammarDetails[Levels.index(state.grammar, count: Levels.grammar.count)] + " "
+            + Levels.humanizeDetails[Levels.index(state.humanize, count: Levels.humanize.count)]
     }
 }
 
@@ -174,7 +172,7 @@ private struct WordsPage: View {
                         .disabled(typed.allSatisfy(\.isWhitespace))
                 }
             } footer: {
-                formFooter("Rinsewrite leaves these alone. Type one in any capitals and it comes out as written here. Only this exact spelling is recognized, so a mistyped name is still corrected like any other word.")
+                formFooter("Rinsewrite never corrects these, and writes them with the capitals you give them here.")
             }
             if !state.words.isEmpty {
                 Section(state.words.count == 1 ? "1 Word" : "\(state.words.count) Words") {
@@ -235,17 +233,21 @@ private struct ShortcutPage: View {
 
 // MARK: - Memory
 
-private struct MemoryPage: View {
+struct MemoryPage: View {
     @ObservedObject var state: AppState
     @State private var memoryMB: Int?
+
+    /// "1.4 GB", "312 MB"
+    static func inWords(_ megabytes: Int) -> String {
+        megabytes < 1000 ? "\(megabytes) MB" : "\((Double(megabytes) / 1024).formatted(.number.precision(.fractionLength(1)))) GB"
+    }
 
     var body: some View {
         Form {
             AttentionSection(state: state)
             Section {
                 LabeledContent("Language model", value: "LFM3 1.7B, 4-bit, on this Mac")
-                LabeledContent("Memory in use", value: memoryMB.map { "\($0) MB" } ?? "Not running")
-                LabeledContent("Status", value: state.status.title)
+                LabeledContent("Memory in use", value: memoryMB.map(Self.inWords) ?? "Not running")
             }
             Section {
                 Picker("Free memory when idle", selection: $state.idleUnloadMinutes) {
@@ -261,7 +263,7 @@ private struct MemoryPage: View {
                         .disabled(state.engineState != .ready)
                 }
             } footer: {
-                formFooter("While loaded the model uses about 1.5 GB. Freed, Rinsewrite uses about 0.3 GB, and the next rinse takes a moment longer while the model loads again.")
+                formFooter("With its memory freed, Rinsewrite uses about 0.3 GB instead of 1.4 GB, and the next rinse takes a moment longer.")
             }
         }
         .task {

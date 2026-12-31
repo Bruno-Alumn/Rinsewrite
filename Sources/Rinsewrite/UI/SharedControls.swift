@@ -14,8 +14,8 @@ func formFooter(_ text: String) -> some View {
         .frame(maxWidth: .infinity, alignment: .leading)
 }
 
-/// A stepped slider with the current step's name beside its title, and
-/// what each end means under it.
+/// A stepped slider with the current step's name beside its title. What each
+/// end means goes under it, so that sliders above each other line up.
 struct LevelSlider: View {
     let title: String
     @Binding var value: Double
@@ -30,7 +30,6 @@ struct LevelSlider: View {
                 Spacer()
                 Text(Levels.name(value, in: names))
                     .foregroundStyle(.secondary)
-                    .monospacedDigit()
             }
             Slider(value: Binding(
                 get: { value },
@@ -40,14 +39,75 @@ struct LevelSlider: View {
                 }
             ), in: 0...1, step: 1 / Double(names.count - 1)) {
                 Text(title)
-            } minimumValueLabel: {
-                Text(low).font(.caption).foregroundStyle(.secondary)
-            } maximumValueLabel: {
-                Text(high).font(.caption).foregroundStyle(.secondary)
             }
             .labelsHidden()
             .accessibilityValue(Levels.name(value, in: names))
+            HStack {
+                Text(low)
+                Spacer()
+                Text(high)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
         }
+    }
+}
+
+/// What Try It does with the text typed in it.
+@MainActor
+final class TryIt: ObservableObject {
+    enum Outcome: Equatable {
+        case rinsed(String), unchanged, problem(String)
+
+        init(_ result: Result<String, Error>, of typed: String) {
+            switch result {
+            case .success(typed): self = .unchanged
+            case .success(let rinsed): self = .rinsed(rinsed)
+            case .failure(let error):
+                // The menu's notes end without a period.
+                let message = error.localizedDescription
+                self = .problem(message.last?.isLetter == true ? message + "." : message)
+            }
+        }
+    }
+
+    @Published var text = "" { didSet { if text != oldValue { changed() } } }
+    @Published private(set) var outcome: Outcome?
+    @Published private(set) var busy = false
+
+    private let canRinse: () -> Bool
+    private let rinse: (String, @escaping (Result<String, Error>) -> Void) -> Void
+    /// Counts the edits: an answer to an earlier text isn't shown.
+    private var edits = 0
+
+    init(outcome: Outcome? = nil, canRinse: @escaping () -> Bool,
+         rinse: @escaping (String, @escaping (Result<String, Error>) -> Void) -> Void) {
+        self.outcome = outcome
+        self.canRinse = canRinse
+        self.rinse = rinse
+    }
+
+    var canRun: Bool { !busy && canRinse() && !text.allSatisfy(\.isWhitespace) }
+
+    func run() {
+        guard canRun else { return }
+        busy = true
+        outcome = nil
+        let typed = text, edit = edits
+        rinse(typed) { [weak self] result in
+            guard let self, edit == self.edits else { return }
+            self.busy = false
+            self.outcome = Outcome(result, of: typed)
+        }
+    }
+
+    /// The text or a slider changed: the result, or the one still to come, was for
+    /// what was there before.
+    func changed() {
+        edits += 1
+        if outcome != nil { outcome = nil }
+        if busy { busy = false }
     }
 }
 
@@ -55,34 +115,41 @@ struct LevelSlider: View {
 /// typed isn't kept.
 struct TryItField: View {
     @ObservedObject var state: AppState
-    @State private var text = ""
-    @State private var result: String?
-    @State private var busy = false
+    @StateObject private var tryIt: TryIt
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                TextField("Try it", text: $text, prompt: Text("Type something messy, like “i dont thinl so tbh”"))
-                    .labelsHidden()
-                    .onSubmit(run)
-                Button("Rinse", action: run)
-                    .disabled(text.isEmpty || busy || !state.status.canRinse)
-            }
-            if let result {
-                Text(result)
-                    .textSelection(.enabled)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
+    init(state: AppState, outcome: TryIt.Outcome? = nil) {
+        self.state = state
+        _tryIt = StateObject(wrappedValue: TryIt(outcome: outcome, canRinse: { state.status.canRinse },
+                                                 rinse: { state.rinsePreview($0, completion: $1) }))
     }
 
-    private func run() {
-        guard !text.isEmpty, !busy else { return }
-        busy = true
-        state.rinsePreview(text) { rinsed in
-            result = rinsed
-            busy = false
+    var body: some View {
+        HStack {
+            TextField("Try it", text: $tryIt.text, prompt: Text("Type something messy, like “i dont thinl so tbh”"))
+                .labelsHidden()
+                .onSubmit(tryIt.run)
+            if tryIt.busy {
+                ProgressView().controlSize(.small)
+            }
+            Button("Rinse", action: tryIt.run)
+                .disabled(!tryIt.canRun)
+        }
+        .onChange(of: state.grammar) { _ in tryIt.changed() }
+        .onChange(of: state.humanize) { _ in tryIt.changed() }
+        switch tryIt.outcome {
+        case .rinsed(let rinsed):
+            Text(rinsed)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        case .unchanged:
+            Text("Nothing to change")
+                .foregroundStyle(.secondary)
+        case .problem(let message):
+            Label(message, systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        case nil:
+            EmptyView()
         }
     }
 }

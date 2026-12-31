@@ -18,11 +18,16 @@ enum Status: Equatable {
         case .notInstalled: EngineClient.isOutdated ? "Engine needs an update" : "Engine not installed"
         case .loading: "Loading the language model…"
         case .ready(let note?, isProblem: true): note
-        case .ready(let note, _): note.map { "Ready — \($0)" } ?? "Ready"
+        case .ready(let note, _): note ?? "Ready"
         case .rinsing: "Rinsing…"
-        case .unloaded: "Ready — model unloaded to save memory"
+        case .unloaded: "Ready, memory freed"
         case .failed: "The engine stopped"
         }
+    }
+
+    /// "Rinsed in 0.4 s"
+    static func rinsed(in time: TimeInterval) -> String {
+        "Rinsed in \(max(time, 0.1).formatted(.number.precision(.fractionLength(1)))) s"
     }
 
     var detail: String? {
@@ -36,7 +41,7 @@ enum Status: Equatable {
         case .unloaded:
             "The next rinse takes a moment longer while the model loads again."
         case .failed(let message):
-            "\(message)\n\nTry Again starts the engine again. If it keeps stopping, Reinstall Engine… in Settings sets up its Python packages again and keeps the model."
+            "\(message)\n\nTry Again starts the engine again. If it keeps stopping, Reinstall Engine… sets up its Python packages again and keeps the model."
         default: nil
         }
     }
@@ -71,6 +76,20 @@ enum Status: Equatable {
 enum Levels {
     static let grammar = ["Minimal", "Light", "Standard", "Polished", "Formal"]
     static let humanize = ["Off", "Natural", "Casual"]
+
+    /// What each step does, under the sliders.
+    static let grammarDetails = [
+        "Minimal fixes only garbled words and leaves small, natural mistakes.",
+        "Light fixes spelling, apostrophes and wrong words, and keeps your lowercase and slang.",
+        "Standard fixes spelling, grammar, punctuation and capitals, and keeps slang like u and lol.",
+        "Polished also writes out abbreviations and smooths awkward phrasing.",
+        "Formal turns it into complete, correct sentences without slang.",
+    ]
+    static let humanizeDetails = [
+        "Off keeps your wording.",
+        "Natural makes AI-sounding text read like you wrote it.",
+        "Casual makes AI-sounding text short and chatty, the way people text.",
+    ]
 
     static func name(_ value: Double, in names: [String]) -> String {
         names[index(value, count: names.count)]

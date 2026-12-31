@@ -67,7 +67,7 @@ struct WelcomeView: View {
                 VStack(spacing: 4) {
                     Text("Welcome to Rinsewrite")
                         .font(.title2.bold())
-                    Text("Clean up anything you type with one shortcut.")
+                    Text("Fixes what you type, in any app, with one shortcut.")
                         .foregroundStyle(.secondary)
                 }
                 .multilineTextAlignment(.center)
@@ -118,6 +118,12 @@ struct WelcomeView: View {
                                 Text("Loading…")
                                     .foregroundStyle(.secondary)
                             }
+                        } else if case .failed = model {
+                            HStack {
+                                Text("Stopped")
+                                    .foregroundStyle(.secondary)
+                                Button("Try Again") { state.engine.restart() }
+                            }
                         } else {
                             Text(model.title)
                                 .foregroundStyle(.secondary)
@@ -131,6 +137,11 @@ struct WelcomeView: View {
                     VStack(spacing: 6) {
                         if model == .notInstalled {
                             formFooter("Install Engine… sets up Python with MLX and downloads the model, about 1 GB, once. It runs in Terminal so you can follow along.")
+                        }
+                        if case .failed(let message) = model {
+                            formFooter(message)
+                            // Before access is granted, Settings asks for that instead.
+                            if state.accessibilityTrusted { formFooter("If it keeps stopping, choose Reinstall Engine… in Settings.") }
                         }
                         formFooter("\(state.wholeField ? "Select text, or click into a text field," : "Select text") and press \(state.shortcut.display). Undo with ⌘Z.")
                     }
