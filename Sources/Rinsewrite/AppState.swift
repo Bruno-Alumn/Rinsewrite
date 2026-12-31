@@ -45,6 +45,8 @@ final class AppState: ObservableObject {
     @Published private(set) var accessibilityTrusted = Permissions.isTrusted
     @Published private(set) var engineState: EngineClient.State = .starting
     @Published private(set) var rinsing = false
+    /// The shortcut was pressed while the model loads; see EarlyPress.
+    @Published private(set) var isWaitingToRinse = false
     @Published private(set) var note: String?
     /// The note says why a rinse failed; the menu bar icon shows a "!" with it.
     @Published private(set) var noteIsProblem = false
@@ -53,6 +55,7 @@ final class AppState: ObservableObject {
     /// macOS refused the last change to it.
     @Published private(set) var loginItemFailed = false
 
+    private let earlyPress = EarlyPress()
     private var hotKey: GlobalHotKey?
     private var idleTimer: Timer?
     private var setupTimer: Timer?
@@ -86,7 +89,7 @@ final class AppState: ObservableObject {
         if rinsing { return .rinsing }
         switch engineState {
         case .notInstalled: return .notInstalled
-        case .starting: return .loading
+        case .starting: return isWaitingToRinse ? .waiting : .loading
         case .unloaded: return noteIsProblem && note != nil ? .ready(note: note, isProblem: true) : .unloaded
         case .failed(let message): return .failed(message)
         case .ready: return .ready(note: note, isProblem: noteIsProblem)
@@ -104,6 +107,7 @@ final class AppState: ObservableObject {
                 if self.warmWhenReady { self.slidersChanged() }
             }
             if state == .notInstalled { self.checkSetup() }
+            self.earlyPress.engineChanged(to: state)
         }
         if Self.isHealthCheck {
             engineState = .notInstalled
@@ -179,6 +183,19 @@ final class AppState: ObservableObject {
 
     // MARK: Rinsing
 
+    private func rinseWhenLoaded() {
+        isWaitingToRinse = true
+        earlyPress.wait { [weak self] outcome in
+            guard let self else { return }
+            self.isWaitingToRinse = false
+            switch outcome {
+            case .rinse: self.rinse()
+            case .movedOn: self.show("The model is ready now. Press \(self.shortcut.display) again")
+            case .gaveUp: self.fail(nil) // the status line says why
+            }
+        }
+    }
+
     /// Rinse the selection (or the whole field) in the app in front.
     func rinse() {
         guard !rinsing else { return }
@@ -187,6 +204,7 @@ final class AppState: ObservableObject {
             Permissions.requestIfNeeded()
             return
         }
+        if engineState == .starting { return rinseWhenLoaded() }
         guard status.canRinse else { return fail(nil) } // the status line already says why
         guard TextReplacer.mayReadClipboard else {
             return fail("Allow Rinsewrite in Privacy & Security, under Paste from Other Apps")

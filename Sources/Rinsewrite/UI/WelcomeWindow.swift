@@ -151,11 +151,11 @@ struct WelcomeView: View {
                 } footer: {
                     VStack(spacing: 6) {
                         if model == .notInstalled {
-                            formFooter("Install Engine… sets up Python with MLX and downloads the model, about 1 GB, once. It runs in Terminal so you can follow along.")
+                            formFooter("Installing sets up Python and downloads the language model, about 1 GB. It runs in Terminal.")
                         }
                         if case .failed(let message) = model {
                             formFooter(message)
-                            formFooter("If it keeps stopping, choose Reinstall Engine… in Settings.")
+                            formFooter("If it keeps stopping, reinstall it in Settings.")
                         }
                         if !state.shortcutTaken {
                             formFooter("\(state.wholeField ? "Select text, or click into a text field," : "Select text") and press \(state.shortcut.display). Undo with ⌘Z.")

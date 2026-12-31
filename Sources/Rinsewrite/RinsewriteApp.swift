@@ -19,7 +19,7 @@ struct RinsewriteApp: App {
     }
 
     private var icon: NSImage {
-        if state.status == .rinsing { return MenuBarIcon.rinsing }
+        if state.status == .rinsing || state.status == .waiting { return MenuBarIcon.rinsing }
         if state.noteIsProblem { return MenuBarIcon.problem }
         return state.status.canRinse ? MenuBarIcon.ready : MenuBarIcon.waiting
     }

@@ -57,7 +57,7 @@ struct MenuView: View {
         let alert = NSAlert()
         alert.messageText = status.title
         alert.informativeText = status.detail ?? ""
-        if case .failed = status { alert.informativeText += " You'll find that button in Settings." }
+        if case .failed = status { alert.informativeText += " You'll find Reinstall Engine… in Settings." }
         NSApp.activate(ignoringOtherApps: true)
         alert.runModal()
     }

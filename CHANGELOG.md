@@ -14,6 +14,9 @@ on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 - Try It shows that it's working, and no longer shows a problem as if it were
   the corrected text. A result goes away when you change the text or a slider.
 - If the engine stopped, the welcome window says why and has a Try Again button.
+- Press the shortcut while the model is still loading, and the rinse starts
+  once it's ready. If you've typed or changed apps by then, nothing is rinsed.
+  Before, it only beeped.
 - If another app has taken your shortcut, the menu, Settings and the welcome
   window say so. Before, only the Shortcut page did.
 - If macOS wants your approval before it opens Rinsewrite at login, or refuses
