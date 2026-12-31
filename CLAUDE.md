@@ -42,8 +42,9 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
 - `make install`: build, sign, replace /Applications/Rinsewrite.app, open it.
 - `make test`: Swift unit tests, the engine's rule tests and a launch check.
 - To look over the windows: `dist/Rinsewrite.app/Contents/MacOS/Rinsewrite --snapshot <dir> --all`
-  renders every page, the welcome window and their error states, light and dark,
-  without capturing the screen (`make screenshots` does the README's four).
+  renders every page, the welcome window, the menu and their error states, light and
+  dark, without capturing the screen (`make screenshots` does the README's four). The
+  menu opens on screen for a moment, 12 times in all, so leave the mouse alone.
 - `make eval`: typo, language, drift, keep, meaning, rare word, accent, mistake
   and message evals (needs the engine installed). Baselines: typo word accuracy 0.952, Spanish drift 1/75,
   English 0/20, French 0/10, language problems 0/330, keep 0/285 lost.

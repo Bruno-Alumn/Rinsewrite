@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import Rinsewrite
 
@@ -14,5 +15,25 @@ final class InterfaceTests: XCTestCase {
     @MainActor func testSnapshotWordsAreInTheAppsOrder() throws {
         let words = try XCTUnwrap(Snapshot.settings["words"] as? [String])
         XCTAssertEqual(words, words.sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+    }
+
+    /// The menu shows the shortcut the way it was recorded, in its own column.
+    @available(macOS 14.4, *)
+    @MainActor func testTheMenuShowsTheShortcut() throws {
+        let cases: [(Shortcut, String, NSEvent.ModifierFlags)] = [
+            (.standard, " ", [.option]),
+            (Shortcut(keyCode: 15, flags: [.control, .shift], key: "R"), "r", [.control, .shift]),
+            (Shortcut(keyCode: 18, flags: [.control, .shift], key: "1"), "1", [.control, .shift]),
+            (Shortcut(keyCode: 105, flags: [.command, .option], key: "F13"), "\u{F710}", [.command, .option]),
+            (Shortcut(keyCode: 126, flags: [.control], key: "↑"), "\u{F700}", [.control]),
+        ]
+        for (shortcut, key, flags) in cases {
+            let menu = NSHostingMenu(rootView: Button("Rinse Text") {}.keyboardShortcut(shortcut.inMenus))
+            menu.update()
+            let item = try XCTUnwrap(menu.items.first, shortcut.display)
+            XCTAssertEqual(item.keyEquivalent, key, shortcut.display)
+            XCTAssertEqual(item.keyEquivalentModifierMask.intersection([.control, .option, .shift, .command]), flags, shortcut.display)
+        }
+        XCTAssertNil(Shortcut(keyCode: 10, flags: [.control], key: "Key 10").inMenus)
     }
 }

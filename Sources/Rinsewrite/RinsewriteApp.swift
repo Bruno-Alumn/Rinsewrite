@@ -87,6 +87,8 @@ enum Snapshot {
         // No Dock icon for the moment this takes.
         NSApp.setActivationPolicy(.accessory)
         let state = AppState.shared
+        MenuSliderItem.grammar.install()
+        MenuSliderItem.humanize.install()
         state.showForSnapshot(.ready, isTrusted: true)
         let url = URL(fileURLWithPath: directory)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -97,9 +99,14 @@ enum Snapshot {
             func page(_ page: SettingsPage) -> some View {
                 SettingsPageView(page: page, state: state).frame(width: 560, height: 430)
             }
+            func menu(_ state: String) {
+                guard #available(macOS 14.4, *) else { return }
+                renderMenu(AppState.shared, appearance: appearance, to: url.appendingPathComponent("menu-\(state)-\(name).png"))
+            }
             for each in isEverything ? SettingsPage.allCases : [.rinse, .words] { render(page(each), each.rawValue) }
             guard isEverything else { continue }
             render(WelcomeView(state: state) {}, "welcome")
+            menu("ready")
             for (name, outcome) in [("rinsed", TryIt.Outcome.rinsed("I don't think so tbh.")), ("problem", .init(.failure(EngineClient.EngineError(message: AppState.cantCorrect("Catalan"))), of: ""))] {
                 render(Form { Section("Try It") { TryItField(state: state, outcome: outcome) } }.formStyle(.grouped).frame(width: 560, height: 200), "try-\(name)")
             }
@@ -107,11 +114,13 @@ enum Snapshot {
                 state.showForSnapshot(engine, isTrusted: isTrusted)
                 render(page(.rinse), "rinse-\(status)")
                 render(WelcomeView(state: state) {}, "welcome-\(status)")
+                menu(status)
             }
             state.showForSnapshot(.ready, isTrusted: true, shortcutTaken: true)
             render(page(.rinse), "rinse-taken")
             render(page(.shortcut), "shortcut-taken")
             render(WelcomeView(state: state) {}, "welcome-taken")
+            menu("taken")
             let update = Release(tagName: "v9.0.0", pageURL: URL(string: "https://github.com")!,
                                  notes: "- Something new that takes more than one line to describe in full, as most changes do.\n- A fix.", assets: [])
             for (status, login, updating) in [("blocked", LoginItem.blocked, Updater.Status.available(update)),
@@ -120,11 +129,40 @@ enum Snapshot {
                 state.showForSnapshot(.ready, isTrusted: true, loginItem: login, loginItemFailed: status == "unchanged")
                 Updater.shared.showForSnapshot(updating)
                 render(page(.general), "general-\(status)")
+                if updating == .available(update) { menu("update") }
             }
             Updater.shared.showForSnapshot(.idle)
             state.showForSnapshot(.ready, isTrusted: true)
         }
         NSApp.terminate(nil)
+    }
+
+    /// The menu bar menu, opened for a moment and drawn by its own window: this isn't a
+    /// picture of the screen, which is why its glass background is a plain color here.
+    @available(macOS 14.4, *)
+    private static func renderMenu(_ state: AppState, appearance: NSAppearance.Name, to file: URL) {
+        let menu = NSHostingMenu(rootView: MenuView(state: state))
+        menu.appearance = NSAppearance(named: appearance)
+        let draw = Timer(timeInterval: 0.6, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                let window = NSApp.windows.first { $0.isVisible && NSStringFromClass(type(of: $0)).contains("PopupMenu") }
+                if let view = window?.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                    view.cacheDisplay(in: view.bounds, to: rep)
+                    let image = NSImage(size: view.bounds.size, flipped: false) { all in
+                        NSAppearance(named: appearance)?.performAsCurrentDrawingAppearance { NSColor.windowBackgroundColor.setFill() }
+                        all.fill()
+                        return rep.draw(in: all, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+                    }
+                    if let data = image.tiffRepresentation, let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) {
+                        try? png.write(to: file)
+                        print(file.path)
+                    }
+                }
+                menu.cancelTracking()
+            }
+        }
+        RunLoop.main.add(draw, forMode: .common)
+        menu.popUp(positioning: nil, at: NSPoint(x: 100, y: 800), in: nil)
     }
 
     private static func render(_ view: some View, appearance: NSAppearance.Name, to file: URL) {

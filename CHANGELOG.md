@@ -26,6 +26,8 @@ on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
   Up and F13 no longer show as an empty box.
 - The daily update check no longer hides an update you were offered while it
   runs, which could also close the menu.
+- In the menu, the sliders line up with everything else and are longer, and
+  the shortcut is at the right, where Mac menus show it.
 
 ## 1.2.0
 

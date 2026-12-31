@@ -28,10 +28,13 @@ struct MenuView: View {
         }
         Divider()
 
-        Button(state.shortcutTaken ? "Rinse Text" : "Rinse Text  (\(state.shortcut.display))") {
+        // A key that menus can't show goes in the title.
+        let keys = state.shortcutTaken ? nil : state.shortcut.inMenus
+        Button(state.shortcutTaken || keys != nil ? "Rinse Text" : "Rinse Text  (\(state.shortcut.display))") {
             // The menu closes first and the app in front gets its focus back.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { state.rinse() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { if !Snapshot.isRequested { state.rinse() } }
         }
+        .keyboardShortcut(keys)
         .disabled(!status.canRinse)
         Toggle("Rinse Whole Field When Nothing Is Selected", isOn: $state.wholeField)
         Divider()

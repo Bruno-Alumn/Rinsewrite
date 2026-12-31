@@ -79,10 +79,16 @@ final class MenuSliderItem: NSObject {
         label.font = .menuFont(ofSize: NSFont.smallSystemFontSize)
         label.textColor = .secondaryLabelColor
         label.alignment = .right
-        // The usual menu inset, so the slider lines up with the item titles.
+        // From where the item titles start to where their shortcuts end. The
+        // menu widens the view to its own width.
+        var start: CGFloat = 18
+        if #available(macOS 26, *) { start = 30 }
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 250, height: 28))
-        slider.frame = NSRect(x: 18, y: 2, width: 150, height: 24)
-        label.frame = NSRect(x: 172, y: 7, width: 64, height: 16)
+        view.autoresizingMask = .width
+        label.frame = NSRect(x: 171, y: 7, width: 64, height: 16)
+        label.autoresizingMask = .minXMargin
+        slider.frame = NSRect(x: start, y: 2, width: 163 - start, height: 24)
+        slider.autoresizingMask = .width
         view.addSubview(slider)
         view.addSubview(label)
         item = NSMenuItem()

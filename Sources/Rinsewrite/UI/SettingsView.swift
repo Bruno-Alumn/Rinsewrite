@@ -314,14 +314,12 @@ private struct GeneralPage: View {
             Section {
                 Toggle("Open Rinsewrite at login", isOn: $state.opensAtLogin)
                 if state.loginItem == .blocked || state.loginItemFailed {
-                    Button("Open System Settings") { SMAppService.openSystemSettingsLoginItems() }
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                }
-            } footer: {
-                if state.loginItem == .blocked {
-                    formFooter("To open Rinsewrite at login, allow it in System Settings.")
-                } else if state.loginItemFailed {
-                    formFooter("macOS couldn't change this. Try it in System Settings.")
+                    LabeledContent {
+                        Button("Open System Settings") { SMAppService.openSystemSettingsLoginItems() }
+                    } label: {
+                        Text(state.loginItem == .blocked ? "macOS needs your approval" : "macOS couldn't change this")
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             Section {
