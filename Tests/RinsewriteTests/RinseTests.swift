@@ -446,7 +446,7 @@ final class RinseTests: XCTestCase {
         state.showForSnapshot(.starting, isTrusted: true)
         state.rinse()
         XCTAssertTrue(state.isWaitingToRinse)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        wait(for: "the shortcut to be counted") { state.earlyPress.isSettled || !state.isWaitingToRinse }
     }
 
     /// The text may have changed: another press decides, not this one.
@@ -512,8 +512,8 @@ final class RinseTests: XCTestCase {
     /// It beeps, unless you've moved on.
     func testAModelThatTakesTooLong() {
         (field, selection) = ("teh end", "teh end")
-        state.earlyPress.limit = 0.3
         for hasMovedOn in [false, true] {
+            state.earlyPress.limit = hasMovedOn ? 2 : 0.3 // time to move on, also after a freeze
             beeps = 0
             pressEarly()
             if hasMovedOn { touched += 1 }

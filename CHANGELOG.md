@@ -5,21 +5,23 @@ on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
 ## 1.3.0
 
-Press the shortcut while the model loads
+### Press the shortcut while the model loads
 
-- Press it while the model is still loading, and the rinse starts by itself if
-  it's ready within 15 seconds. If you've typed, clicked or changed apps by
-  then, nothing is rinsed. Before, it only beeped.
+- Press the shortcut while the model is still loading, and the rinse starts by
+  itself if it's ready within 15 seconds. If you've typed, clicked or changed
+  apps by then, nothing is rinsed. Before, it only beeped.
 - The model is ready about 0.3 seconds sooner after Rinsewrite starts.
 
-Your clipboard
+### Your clipboard
 
 - Something you copy in the first second after pressing the shortcut stays on
   your clipboard when you rinse selected text. Before, the old clipboard
   replaced it. That can still happen when the whole field is rinsed in an app
   that doesn't tell Rinsewrite what's selected.
+- A clipboard tool that trims what you copy no longer keeps a whole field from
+  being rinsed, with "This app didn't copy in time".
 
-Clearer problems
+### Clearer problems
 
 - If the engine stops during a rinse, the menu says so for a few seconds, also
   while the engine starts again.
@@ -27,10 +29,10 @@ Clearer problems
 - If another app has taken your shortcut, the menu, Settings and the welcome
   window say so. Before, only the Shortcut page did.
 - If macOS wants your approval before it opens Rinsewrite at login, or refuses
-  the change, Settings says so and takes you there. Before, the switch only
-  flipped back.
+  the change, Settings says so and has a button for System Settings. Before,
+  the switch only flipped back.
 
-Menu and Settings
+### Menu and Settings
 
 - In the menu, the sliders line up with everything else and are longer, and
   the shortcut is at the right, where Mac menus show it.

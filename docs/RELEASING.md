@@ -11,7 +11,9 @@ the next.
 
 1. Bump `CFBundleShortVersionString` and `CFBundleVersion` in
    `Resources/Info.plist`, and rename `## Unreleased` in `CHANGELOG.md` to
-   `## <version>`. That section becomes the release notes.
+   `## <version>`. That section becomes the release notes. Write headings in
+   it with `###`: the app leaves those out, and adds any other line to the
+   bullet above it.
 2. Get that commit onto GitHub's `main` and wait for its Test run to pass.
 3. `make release`, from a clean checkout of that commit: builds, signs,
    notarizes and staples the app and the disk image, then publishes

@@ -25,6 +25,8 @@ final class EarlyPress {
     private var deadline: DispatchWorkItem?
 
     var isWaiting: Bool { waiting != nil }
+    /// The shortcut itself has been counted.
+    var isSettled: Bool { waiting?.presses != nil }
 
     /// Pressed again, it starts over.
     func wait(then: @escaping (Outcome) -> Void) {
