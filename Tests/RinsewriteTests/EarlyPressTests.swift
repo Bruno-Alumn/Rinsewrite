@@ -123,7 +123,7 @@ final class EarlyPressTests: XCTestCase {
         XCTAssertEqual(outcomes, [.gaveUp])
     }
 
-    /// After a crash the engine starts again: "The engine stopped" is over then.
+    /// After a crash the engine starts again, and only what says so stays.
     func testANoteEndsWhenTheEngineStartsAgain() {
         let state = AppState.shared
         defer {
@@ -136,18 +136,28 @@ final class EarlyPressTests: XCTestCase {
         XCTAssertEqual(state.status, .loading())
         state.showForSnapshot(.ready, isTrusted: true)
         XCTAssertEqual(state.status, .ready(note: nil))
+        // Another problem is old news, and would hide that the model loads.
+        state.show("Nothing selected", isProblem: true)
+        state.showForSnapshot(.starting, isTrusted: true)
+        XCTAssertEqual(state.status, .loading())
+        XCTAssertFalse(state.noteIsProblem)
         // Why the rinse failed stays after a crash, for as long as any note.
         for before in [EngineClient.State.ready, .unloaded] {
             state.showForSnapshot(before, isTrusted: true)
-            state.show("The engine stopped", isProblem: true)
+            state.show("The engine stopped", isProblem: true, isAboutEngine: true)
             state.showForSnapshot(.starting, isTrusted: true)
             XCTAssertEqual(state.status, .loading(note: "The engine stopped"))
             state.showForSnapshot(.ready, isTrusted: true)
             XCTAssertEqual(state.status, .ready(note: "The engine stopped", isProblem: true))
         }
+        // Nor does another problem stay that came after that one.
+        state.show("The engine stopped", isProblem: true, isAboutEngine: true)
+        state.show("Nothing selected", isProblem: true)
+        state.showForSnapshot(.starting, isTrusted: true)
+        XCTAssertEqual(state.status, .loading())
         // Not after Try Again.
         state.showForSnapshot(.failed("The engine keeps stopping."), isTrusted: true)
-        state.show("The engine stopped", isProblem: true)
+        state.show("The engine stopped", isProblem: true, isAboutEngine: true)
         state.showForSnapshot(.starting, isTrusted: true)
         XCTAssertEqual(state.status, .loading())
         XCTAssertFalse(state.noteIsProblem) // the "!" in the menu bar

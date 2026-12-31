@@ -234,7 +234,11 @@ enum TextReplacer {
         return isField && (characters ?? 0) > 0 ? .nothing : .unknown
     }
 
-    private static func attribute(_ name: String, of element: AXUIElement) -> CFTypeRef? {
+    private static func attribute(_ name: String, of element: AXUIElement) -> CFTypeRef? { readAttribute(name, element) }
+
+    /// Tests ask made-up fields.
+    static var readAttribute = systemAttribute
+    static func systemAttribute(_ name: String, of element: AXUIElement) -> CFTypeRef? {
         var value: CFTypeRef?
         return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
     }
@@ -263,7 +267,7 @@ enum TextReplacer {
     }
 
     /// False once you've told macOS not to let Rinsewrite read what other apps copy.
-    static var mayReadClipboard: Bool {
+    static var mayReadClipboard = {
         if #available(macOS 15.4, *) { return pasteboard.accessBehavior != .alwaysDeny }
         return true
     }

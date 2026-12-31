@@ -20,6 +20,8 @@ class EngineClient {
     struct EngineError: LocalizedError {
         let message: String
         var errorDescription: String? { message }
+        /// May be read once it runs again, so it doesn't say that it's stopped now.
+        static let stopped = EngineError(message: "The engine stopped, so nothing was changed. Try again")
     }
 
     struct Rinsed: Equatable {
@@ -164,7 +166,7 @@ class EngineClient {
         process?.terminate()
         process = nil
         stdin = nil
-        for (_, callback) in pending { callback(.failure(EngineError(message: "The engine stopped"))) }
+        for (_, callback) in pending { callback(.failure(EngineError.stopped)) }
         pending.removeAll()
     }
 
@@ -317,20 +319,20 @@ class EngineClient {
         queue.async {
             let done: (Result<Rinsed, Error>) -> Void = { result in DispatchQueue.main.async { completion(result) } }
             guard self.state == .ready || self.state == .unloaded else {
-                done(.failure(EngineError(message: "The engine is still loading")))
+                done(.failure(EngineError(message: "The engine was still loading, so nothing was changed. Try again")))
                 return
             }
             let id = self.nextID
             self.nextID += 1
             self.pending[id] = done
             self.send(["id": id, "text": text, "grammar": grammar, "humanize": humanize, "words": words]) {
-                self.pending.removeValue(forKey: id)?(.failure(EngineError(message: "The engine isn't running")))
+                self.pending.removeValue(forKey: id)?(.failure(EngineError.stopped))
             }
             let asked = self.process
             self.queue.asyncAfter(deadline: .now() + self.timeout(text.count)) {
                 guard let callback = self.pending.removeValue(forKey: id) else { return }
                 rlog.error("no answer to a rinse in time, restarting the engine")
-                callback(.failure(EngineError(message: "The engine got stuck and is restarting")))
+                callback(.failure(EngineError(message: "The engine got stuck, so nothing was changed. Try again")))
                 asked?.terminate() // handleExit starts a new one
             }
         }

@@ -181,6 +181,7 @@ enum Snapshot {
     /// picture of the screen, which is why its glass background is a plain color here.
     @available(macOS 14.4, *)
     private static func renderMenu(_ state: AppState, appearance: NSAppearance.Name, to file: URL) {
+        try? FileManager.default.removeItem(at: file) // or an old picture would pass for this one
         let menu = NSHostingMenu(rootView: MenuView(state: state))
         menu.appearance = NSAppearance(named: appearance)
         let draw = Timer(timeInterval: 0.6, repeats: false) { _ in
@@ -205,7 +206,8 @@ enum Snapshot {
         }
         RunLoop.main.add(draw, forMode: .common)
         openMenu = menu
-        menu.popUp(positioning: nil, at: NSPoint(x: 100, y: 800), in: nil)
+        // Not under the mouse, which would highlight a row.
+        menu.popUp(positioning: nil, at: NSPoint(x: NSEvent.mouseLocation.x < 600 ? 700 : 100, y: 800), in: nil)
         // Closed early: the timer would draw the next menu into this one's file.
         if draw.isValid {
             draw.invalidate()
@@ -214,6 +216,7 @@ enum Snapshot {
     }
 
     private static func render(_ view: some View, appearance: NSAppearance.Name, to file: URL) {
+        try? FileManager.default.removeItem(at: file)
         let window = NSWindow(contentViewController: NSHostingController(rootView: view.background(Color(nsColor: .windowBackgroundColor))))
         window.isReleasedWhenClosed = false
         window.ignoresMouseEvents = true // macOS may move it onto the screen

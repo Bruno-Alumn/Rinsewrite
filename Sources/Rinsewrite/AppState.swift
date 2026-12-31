@@ -47,9 +47,9 @@ final class AppState: ObservableObject {
     @Published private(set) var engineState: EngineClient.State = .starting {
         didSet {
             guard engineState == .starting, oldValue != .starting else { return }
-            // It starts again a second after a crash: why the rinse failed stays, or nobody would see it.
+            // It starts again a second after a crash: that the rinse failed with it stays, or nobody would see it.
             let hasCrashed = oldValue == .ready || oldValue == .unloaded
-            if !(hasCrashed && noteIsProblem) { show(nil) }
+            if !(hasCrashed && noteIsAboutEngine) { show(nil) }
         }
     }
     @Published private(set) var rinsing = false
@@ -58,6 +58,7 @@ final class AppState: ObservableObject {
     @Published private(set) var note: String?
     /// The note says why a rinse failed; the menu bar icon shows a "!" with it.
     @Published private(set) var noteIsProblem = false
+    private var noteIsAboutEngine = false
     @Published private(set) var shortcutTaken = false
     @Published private(set) var loginItem = LoginItem.current
     /// macOS refused the last change to it.
@@ -240,7 +241,7 @@ final class AppState: ObservableObject {
             return
         }
         guard status.canRinse || engineState == .starting else { return fail(nil) } // the status line already says why
-        guard TextReplacer.mayReadClipboard else {
+        guard TextReplacer.mayReadClipboard() else {
             return fail("Allow Rinsewrite in Privacy & Security, under Paste from Other Apps")
         }
         let inTerminal = "Rinsing doesn't work in a terminal"
@@ -317,7 +318,7 @@ final class AppState: ObservableObject {
                     }
                 case .failure(let error):
                     putBack(text)
-                    self.fail(error.localizedDescription)
+                    self.fail(error.localizedDescription, isAboutEngine: true)
                 }
             }
         }
@@ -365,16 +366,17 @@ final class AppState: ObservableObject {
         resetIdleTimer()
     }
 
-    private func fail(_ message: String?) {
+    private func fail(_ message: String?, isAboutEngine: Bool = false) {
         stopRinsing()
         beep()
-        show(message, isProblem: true)
+        show(message, isProblem: true, isAboutEngine: isAboutEngine)
     }
 
     /// A short note on the status line that fades after a while.
-    func show(_ text: String?, isProblem: Bool = false) {
+    func show(_ text: String?, isProblem: Bool = false, isAboutEngine: Bool = false) {
         note = text
         noteIsProblem = isProblem
+        noteIsAboutEngine = isAboutEngine
         noteWork?.cancel()
         clearNote(after: 8)
     }
@@ -424,6 +426,7 @@ final class AppState: ObservableObject {
 
     /// The engine's resident memory in MB, or nil when it isn't running.
     func engineMemoryMB() -> Int? {
+        if Snapshot.isRequested { return 1434 } // no engine runs then
         guard let pid = engine.pid else { return nil }
         var info = rusage_info_v4()
         let ok = withUnsafeMutablePointer(to: &info) {

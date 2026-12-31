@@ -158,7 +158,8 @@ private struct RinsePage: View {
             } header: {
                 Text("Try It")
             } footer: {
-                formFooter("Works in English, Spanish and French, and never translates.")
+                formFooter(state.engineState == .starting ? "You can try it once the language model has loaded."
+                    : "Works in English, Spanish and French, and never translates.")
             }
         }
     }
@@ -289,7 +290,7 @@ struct MemoryPage: View {
                     Text("After 1 Hour").tag(60)
                 }
             } footer: {
-                formFooter("With its memory freed, Rinsewrite uses about 0.3 GB instead of 1.4 GB, and the next rinse takes a moment longer.")
+                formFooter("With its memory freed, Rinsewrite uses about \(Self.inWords(300)) instead of \(Self.inWords(1434)), and the next rinse takes a moment longer.")
             }
         }
         .task {

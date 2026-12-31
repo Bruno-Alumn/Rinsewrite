@@ -30,6 +30,8 @@ final class RinseTests: XCTestCase {
     private var engine: FakeEngine!
     private var state: AppState!
     private var beeps = 0
+    /// How often macOS would have asked for Accessibility access.
+    private var asked = 0
     // The app in front.
     private var field = "", selection = ""
     /// How long it takes to get to a key.
@@ -46,7 +48,11 @@ final class RinseTests: XCTestCase {
     override func setUp() async throws {
         let (press, focused, frontID, front, right, presses) = (TextReplacer.pressCommand, TextReplacer.focusedField, TextReplacer.frontID,
                                                                 TextReplacer.frontProcess, TextReplacer.pressRight, TextReplacer.presses)
+        let (mayRead, request) = (TextReplacer.mayReadClipboard, Permissions.request)
+        TextReplacer.mayReadClipboard = { true }
+        Permissions.request = { [unowned self] in asked += 1; return false }
         real = {
+            (TextReplacer.mayReadClipboard, Permissions.request) = (mayRead, request)
             (TextReplacer.pressCommand, TextReplacer.focusedField, TextReplacer.frontID) = (press, focused, frontID)
             (TextReplacer.frontProcess, TextReplacer.pressRight, TextReplacer.presses) = (front, right, presses)
         }
@@ -193,6 +199,39 @@ final class RinseTests: XCTestCase {
         rinse()
         assertUntouched("The engine stopped", field: "teh end")
         XCTAssertTrue(state.noteIsProblem)
+        // It starts again a second later, and the reason stays.
+        state.engineChanged(to: .starting)
+        XCTAssertEqual(state.status, .loading(note: "The engine stopped"))
+        state.engineChanged(to: .ready)
+        XCTAssertEqual(state.status, .ready(note: "The engine stopped", isProblem: true))
+    }
+
+    /// Without access no key can be pressed: macOS asks, and the status line already says why.
+    func testNoAccess() {
+        (field, selection) = ("teh end", "teh end")
+        state.showForSnapshot(.ready, isTrusted: false)
+        rinse()
+        assertUntouched(nil, field: "teh end")
+        XCTAssertEqual(state.status, .needsAccess)
+        XCTAssertEqual(asked, 1)
+        XCTAssertEqual(pressed, "")
+    }
+
+    /// macOS would ask at every rinse, or give it nothing.
+    func testNoAccessToTheClipboard() {
+        (field, selection) = ("teh end", "teh end")
+        TextReplacer.mayReadClipboard = { false }
+        rinse()
+        assertUntouched("Allow Rinsewrite in Privacy & Security, under Paste from Other Apps", field: "teh end")
+        XCTAssertEqual(pressed, "")
+        XCTAssertEqual(asked, 0)
+    }
+
+    func testAPictureInTheText() {
+        (field, selection) = ("teh \u{FFFC} end", "teh \u{FFFC} end")
+        rinse()
+        assertUntouched("There's a picture in this text, which would be lost. Select only words", field: "teh \u{FFFC} end")
+        XCTAssertTrue(engine.asked.isEmpty)
     }
 
     /// ⌘V would land in the other app.

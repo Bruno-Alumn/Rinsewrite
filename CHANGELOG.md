@@ -13,6 +13,10 @@ on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
   the two sliders line up.
 - Try It shows that it's working, and no longer shows a problem as if it were
   the corrected text. A result goes away when you change the text or a slider.
+- Try It says so while the language model is still loading. Before, its button
+  was off without a reason.
+- If the engine stops during a rinse, the menu says so for a few seconds, also
+  while the engine starts again.
 - If the engine stopped, the welcome window says why and has a Try Again button.
 - The Memory page has the button that frees memory beside the amount in use.
 - Press the shortcut while the model is still loading, and the rinse starts by

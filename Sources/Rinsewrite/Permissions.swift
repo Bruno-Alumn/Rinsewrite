@@ -7,7 +7,11 @@ enum Permissions {
     static var isTrusted: Bool { AXIsProcessTrusted() }
 
     @discardableResult
-    static func requestIfNeeded() -> Bool {
+    static func requestIfNeeded() -> Bool { request() }
+
+    /// The tests must not show macOS's prompt.
+    static var request = systemRequest
+    private static func systemRequest() -> Bool {
         // `make test` launches a copy for a health check; no prompt for it.
         if CommandLine.arguments.contains("--health-check") { return isTrusted }
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary

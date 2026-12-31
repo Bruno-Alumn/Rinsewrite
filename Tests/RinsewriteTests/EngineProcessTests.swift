@@ -62,6 +62,35 @@ final class EngineProcessTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: file("log")), "why it failed\n")
     }
 
+    /// These may be read once the engine runs again, so they say what happened, not what is.
+    func testWhyARinseFailed() throws {
+        try write("""
+        echo '{"event": "ready"}'
+        read line
+        """, to: "engine.sh") // stops at the first rinse
+        client.restartDelay = { _ in 0.1 }
+        func reason() -> String? {
+            let failed = expectation(description: "failed")
+            var reason: String?
+            client.rinse("teh", grammar: 0.5, humanize: 0.5) {
+                if case .failure(let error) = $0 { reason = error.localizedDescription }
+                failed.fulfill()
+            }
+            wait(for: [failed], timeout: 10)
+            return reason
+        }
+        let ready = state("ready") { $0 == .ready }
+        client.start(grammar: 0.5, humanize: 0.5)
+        wait(for: [ready], timeout: 10)
+        XCTAssertEqual(reason(), "The engine stopped, so nothing was changed. Try again")
+
+        try write("exec sleep 60", to: "engine.sh")
+        let loading = state("loading") { $0 == .starting }
+        client.restart()
+        wait(for: [loading], timeout: 10)
+        XCTAssertEqual(reason(), "The engine was still loading, so nothing was changed. Try again")
+    }
+
     func testAnEngineThatNeverFinishesLoadingFails() throws {
         try write("exec sleep 60", to: "engine.sh")
         client.loadTimeout = 0.5

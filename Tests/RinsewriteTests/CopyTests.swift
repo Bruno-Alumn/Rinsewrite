@@ -36,6 +36,7 @@ final class CopyTests: XCTestCase {
     }
 
     override func tearDown() {
+        TextReplacer.readAttribute = TextReplacer.systemAttribute
         TextReplacer.writeTime = Self.writeTime
         TextReplacer.unrestored?.later?.cancel()
         TextReplacer.unrestored = nil
@@ -152,6 +153,55 @@ final class CopyTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(times[1].timeIntervalSince(times[0]), 0.15)
         XCTAssertGreaterThanOrEqual(times[2].timeIntervalSince(times[1]), 0.03)
         XCTAssertGreaterThanOrEqual(last, 0.35)
+    }
+
+    /// A field that says what it is and how much is selected in it.
+    private func useField(_ role: String = kAXTextFieldRole, subrole: String? = nil, selected: @escaping () -> Int) {
+        let element = AXUIElementCreateApplication(-1)
+        TextReplacer.focusedField = { element }
+        TextReplacer.readAttribute = { name, _ in
+            var range = CFRange(location: 0, length: selected())
+            return switch name {
+            case kAXRoleAttribute: role as CFString
+            case kAXSubroleAttribute: subrole as CFString?
+            case kAXSelectedTextRangeAttribute: AXValueCreate(.cfRange, &range)
+            case kAXNumberOfCharactersAttribute: 7 as CFNumber
+            default: nil
+            }
+        }
+    }
+
+    /// The app says there is something to copy, so it gets more time, before ⌘A and after it.
+    func testASlowAppThatSaysWhatIsSelected() {
+        for isAll in [false, true] {
+            var last = Date(), length = isAll ? 0 : 7
+            pressed = ""
+            useField { length }
+            answer = { key in
+                last = Date()
+                if key == "a" { length = 7 }
+            }
+            XCTAssertEqual(copied(), isAll ? .nothing : .late)
+            XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(last), 1.5)
+            XCTAssertEqual(pressed, isAll ? "ac" : "c")
+            TextReplacer.restoreNow()
+            TextReplacer.forgetCopy()
+        }
+    }
+
+    /// No ⌘A where it would select a password, every file or a whole file of code.
+    func testFieldsWhereNothingIsSelectedForYou() {
+        useField(subrole: kAXSecureTextFieldSubrole) { 0 }
+        XCTAssertEqual(copied(), .nothing)
+        XCTAssertEqual(pressed, "")
+        useField(kAXTextAreaRole) { 0 }
+        TextReplacer.frontID = { "com.microsoft.VSCode" }
+        XCTAssertEqual(copied(), .selectFirst)
+        XCTAssertEqual(pressed, "")
+        TextReplacer.frontID = { "com.example.app" }
+        useField(kAXListRole) { 0 }
+        XCTAssertEqual(copied(), .selectFirst)
+        XCTAssertEqual(pressed, "c") // a file has a name to copy
     }
 
     func testSelection() {
@@ -576,7 +626,9 @@ final class CopyTests: XCTestCase {
         answer = { _ in self.after(0.4) { self.pasteboard.clearContents() } }
         XCTAssertEqual(copied(wholeField: false), .nothing)
         TextReplacer.restoreNow()
-        while pasteboard.types?.isEmpty == false { pause(0.01) }
+        // After a freeze it may have been undone already, before this looks.
+        let end = Date().addingTimeInterval(3)
+        while pasteboard.types?.isEmpty == false, Date() < end { pause(0.01) }
         pause(0.06)
         answer = { _ in }
         XCTAssertEqual(copied(wholeField: false), .nothing)
