@@ -23,8 +23,9 @@ enum LoginItem: Equatable {
 final class AppState: ObservableObject {
     static let shared = AppState()
 
-    let engine = EngineClient()
-    private let defaults = UserDefaults.app
+    let engine: EngineClient
+    private let defaults: UserDefaults
+    private let beep: () -> Void
 
     @Published var grammar: Double { didSet { defaults.set(grammar, forKey: "grammar"); slidersChanged() } }
     @Published var humanize: Double { didSet { defaults.set(humanize, forKey: "humanize"); slidersChanged() } }
@@ -77,8 +78,12 @@ final class AppState: ObservableObject {
 
     nonisolated static let maxCharacters = 6000
 
-    private init() {
-        Self.migrateFromTextFix()
+    /// The tests have settings and an engine of their own.
+    init(defaults: UserDefaults = .app, engine: EngineClient = EngineClient(), beep: @escaping () -> Void = { NSSound.beep() }) {
+        self.defaults = defaults
+        self.engine = engine
+        self.beep = beep
+        Self.migrateFromTextFix(to: defaults)
         grammar = defaults.object(forKey: "grammar") as? Double ?? 0.5
         humanize = defaults.object(forKey: "humanize") as? Double ?? 0.5
         wholeField = defaults.object(forKey: "wholeField") as? Bool ?? true
@@ -104,18 +109,7 @@ final class AppState: ObservableObject {
     }
 
     func startUp() {
-        engine.onStateChange = { [weak self] state in
-            guard let self else { return }
-            self.engineState = state
-            if state == .ready {
-                self.resetIdleTimer()
-                // The "!" from pressing the shortcut too early.
-                if self.note == nil { self.noteIsProblem = false }
-                if self.warmWhenReady { self.slidersChanged() }
-            }
-            if state == .notInstalled { self.checkSetup() }
-            self.earlyPress.engineChanged(to: state)
-        }
+        engine.onStateChange = { [weak self] in self?.engineChanged(to: $0) }
         if Self.isHealthCheck {
             engineState = .notInstalled
         } else {
@@ -123,6 +117,18 @@ final class AppState: ObservableObject {
         }
         if !Self.isHealthCheck { registerHotKey() } // the installed app keeps the shortcut
         checkSetup()
+    }
+
+    func engineChanged(to state: EngineClient.State) {
+        engineState = state
+        if state == .ready {
+            resetIdleTimer()
+            // The "!" from pressing the shortcut too early.
+            if note == nil { noteIsProblem = false }
+            if warmWhenReady { slidersChanged() }
+        }
+        if state == .notInstalled { checkSetup() }
+        earlyPress.engineChanged(to: state)
     }
 
     /// Neither a new Accessibility grant nor a finished engine install is
@@ -359,7 +365,7 @@ final class AppState: ObservableObject {
 
     private func fail(_ message: String?) {
         stopRinsing()
-        NSSound.beep()
+        beep()
         show(message, isProblem: true)
     }
 
@@ -454,8 +460,7 @@ final class AppState: ObservableObject {
     // MARK: Migration
 
     /// Settings from the app's working name, TextFix, carried over once.
-    private static func migrateFromTextFix() {
-        let defaults = UserDefaults.app
+    private static func migrateFromTextFix(to defaults: UserDefaults) {
         guard !defaults.bool(forKey: "migratedFromTextFix"),
               let old = UserDefaults(suiteName: "local.textfix") else { return }
         defaults.set(true, forKey: "migratedFromTextFix")
