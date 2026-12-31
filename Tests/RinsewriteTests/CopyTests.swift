@@ -74,6 +74,13 @@ final class CopyTests: XCTestCase {
         wait(for: [passed], timeout: time + 3)
     }
 
+    /// Long enough for the late answers to come and be undone. After a freeze they all come at
+    /// once, together with the end of the pause, and Rinsewrite needs a moment to look again.
+    private func pauseForLateAnswers(_ time: TimeInterval) {
+        pause(time)
+        pause(0.15)
+    }
+
     private var text: String? { pasteboard.string(forType: .string) }
 
     private func isConfirmed() -> Bool {
@@ -345,7 +352,7 @@ final class CopyTests: XCTestCase {
         XCTAssertEqual(copied(), .text("wrld"))
         XCTAssertFalse(isConfirmed())
         TextReplacer.restoreNow()
-        pause(0.3)
+        pauseForLateAnswers(0.3)
         XCTAssertEqual(field, "Hello wrld, how are you")
         XCTAssertEqual(text, "yours")
     }
@@ -362,7 +369,7 @@ final class CopyTests: XCTestCase {
                 pause(0.1)
                 useApp("Hello wrld, how are you", selected: "wrld", delay: 0.25, isRemote: isRemote)
                 finish(copied())
-                pause(0.7)
+                pauseForLateAnswers(0.7)
                 XCTAssertEqual(field, "Hello wrld, how are you")
                 XCTAssertEqual(text, "yours")
             }
@@ -374,7 +381,7 @@ final class CopyTests: XCTestCase {
         useApp("Hello wrld, how are you", selected: "wrld", delay: 0.8)
         XCTAssertEqual(copied(), .nothing)
         TextReplacer.restoreNow()
-        pause(1)
+        pauseForLateAnswers(1)
         XCTAssertEqual(text, "yours")
         XCTAssertEqual(pressed, "cac→") // ⌘A was late too, and would leave it all selected
     }
@@ -392,7 +399,7 @@ final class CopyTests: XCTestCase {
         }
         XCTAssertEqual(copied(), .nothing)
         TextReplacer.restoreNow()
-        pause(1.6)
+        pauseForLateAnswers(1.6)
         XCTAssertEqual(text, "yours")
         XCTAssertEqual(pressed, "cac→")
     }
@@ -407,7 +414,7 @@ final class CopyTests: XCTestCase {
         }
         XCTAssertEqual(copied(wholeField: false), .nothing)
         TextReplacer.restoreNow()
-        pause(1.6)
+        pauseForLateAnswers(1.6)
         XCTAssertEqual(text, "yours")
         XCTAssertEqual(pressed, "c")
     }
@@ -595,7 +602,7 @@ final class CopyTests: XCTestCase {
         }
         XCTAssertEqual(copied(), .nothing)
         TextReplacer.restoreNow()
-        pause(1)
+        pauseForLateAnswers(1)
         XCTAssertEqual(text, "yours")
         XCTAssertEqual(pressed, "cac")
     }
@@ -615,7 +622,7 @@ final class CopyTests: XCTestCase {
             }
             XCTAssertEqual(copied(), .nothing)
             TextReplacer.restoreNow()
-            pause(1)
+            pauseForLateAnswers(1)
             XCTAssertEqual(text, "yours")
             XCTAssertEqual(pressed, "cac", type.rawValue)
             TextReplacer.pasteboard = .forTests()
@@ -628,7 +635,7 @@ final class CopyTests: XCTestCase {
         XCTAssertEqual(copied(), .text("wrld"))
         TextReplacer.restoreNow()
         XCTAssertEqual(text, "yours")
-        pause(0.5)
+        pauseForLateAnswers(0.5)
         XCTAssertEqual(text, "yours")
     }
 
@@ -661,7 +668,7 @@ final class CopyTests: XCTestCase {
             pause(0.17)
             touched += 1 // the shortcut
             finish(copied())
-            pause(1.5)
+            pauseForLateAnswers(1.5)
             XCTAssertEqual(field, "Hello wrld, how are you")
             XCTAssertEqual(text, "yours")
         }
