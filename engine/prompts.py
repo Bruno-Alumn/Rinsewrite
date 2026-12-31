@@ -932,6 +932,33 @@ _BY_SOUND = {"aki", "weno", "wena", "wenas", "kon", "koi", "kel", "kelle", "kels
 _WITH_K = re.compile(r"(?:okup\w+|pekes?|komodo|kana|kanto|bbk|kite\w*|hike|hake|kayo|kap|koma|kobra|khat|klara)$")
 
 
+# Spanish writes one sound in two ways, depending on the vowel after it: "llego", but "llegue".
+_SAME_SOUND = [(re.compile(a), b) for a, b in (("g(?=[eiéí])", "gu"), ("g(?=[eé])", "gü"), ("q(?=[eiéí])", "qu"), ("(?<=..)c(?=[eé])", "qu"), ("z(?=[eiéí])", "c"), ("j(?=[eiéí])", "g"), ("g(?=[ei])", "j"))]
+
+_RIGHT_SOUND = {"coce", "grazie"}  # a kick, and Italian
+_WRONG_SOUND = {"coje", "cojiendo", "haze"}  # the word list has these, from people who misspelled them
+
+
+# What comes right before what you did, unless a wish or a condition starts the sentence: "que yo pague".
+_I_DID = re.compile(r"^(?!.*\b(?:que|cuando|ojal[aá]|aunque|donde|si|quien|quiera|como|hasta|mientras)\b[^.!?;\n]*$).*(?<![\w'])(?:yo|ya|ayer|anoche)(?: no)?(?: (?:me|te|se))?(?: (?:lo|la|los|las|le|les))? $", re.I | re.S)
+
+
+def _misspelled_sound(w: str) -> str | None:
+    """"llege" -> llegue, "saqe" -> saque, "vezes" -> veces, "recojer" -> recoger, "dige" -> dije.
+    Only for settle: as a typo hint it would also change the prompt's own examples, and with them every language."""
+    freq = _freqs("es")
+    if len(w) < 4 or w in _RIGHT_SOUND or (w in freq or w in _rare("es")) and w not in _WRONG_SOUND:
+        return None
+    forms = {w[: m.start()] + by + w[m.end() :] for sound, by in _SAME_SOUND for m in sound.finditer(w)}
+    found = {f for f in forms if freq.get(f, 0.0) >= 2.7}
+    if not found:  # "consegi": its accent is missing too
+        found = {a for f in forms for a in _edits1(f, _ALPHA["es"]) if _norm(a) == _norm(f) and freq.get(a, 0.0) >= 3.0}
+    best = max(found, key=lambda f: (freq.get(f, 0.0), f), default=None)
+    if any(_norm(f) != _norm(best) and freq.get(f, 0.0) > freq.get(best, 0.0) - 2.0 for f in found):  # it could be either
+        return None
+    return best
+
+
 def _respelled(w: str, code: str) -> str | None:
     """Texting spellings, by sound: "keremos" -> queremos, "wapa" -> guapa, "koi" -> quoi."""
     freq = _freqs(code)
@@ -1166,7 +1193,9 @@ def settle(text: str, lang: str | None) -> str:
             return w
         if w.lower() in ("jetais", "jetait") and re.search(r"\b(?:tu|je|il|elle|on|qui) $", text[: m.start()], re.I):  # "tu jetais un œil"
             return w
-        new = (_contraction(w.lower()) or _spoken(w.lower()) if code == "fr" else None) or _respelled(w.lower(), code)
+        new = (_contraction(w.lower()) or _spoken(w.lower()) if code == "fr" else _misspelled_sound(w.lower()) if code == "es" else None) or _respelled(w.lower(), code)
+        if new and code == "es" and new.endswith("e") and (new[:-1] + "é" in _freqs(code) or new[:-1] + "é" in _rare(code)) and _I_DID.search(text[: m.start()]):
+            new = new[:-1] + "é"  # "ya apage la luz" -> "ya apagué"
         return like(new, m) if new else w
 
     text = re.sub(r"(?<!['’\w@#/.`-])[^\W\d_]{3,}(?!['’\w@/`-]|\.\w)", word, text)

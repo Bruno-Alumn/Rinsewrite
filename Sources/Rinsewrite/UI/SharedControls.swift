@@ -270,3 +270,28 @@ struct UpdateStatusView: View {
         }
     }
 }
+
+/// What an update changes: the first few changes, and the rest on request.
+struct UpdateChangesView: View {
+    let release: Release
+    @State var showsAll = false
+
+    var body: some View {
+        let changes = release.changes
+        let shown = showsAll ? changes : release.firstChanges
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(shown.enumerated()), id: \.offset) { _, change in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("•").accessibilityHidden(true)
+                    Text(change).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .foregroundStyle(.secondary)
+            if release.firstChanges.count < changes.count {
+                Button(showsAll ? "Show Fewer" : "Show All \(changes.count) Changes") { showsAll.toggle() }
+                    .buttonStyle(.link)
+            }
+        }
+        .font(.callout)
+    }
+}
