@@ -36,7 +36,7 @@ struct Release: Decodable, Equatable {
     /// indented lines, with **bold** lead-ins, under headings.
     var changes: [String] {
         var items: [String] = []
-        var wraps = false
+        var wraps = false, isNumbered = false
         for raw in (notes ?? "").split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) { // GitHub's own editor saves "\r\n"
             var line = raw.trimmingCharacters(in: .whitespaces)
             // An empty line, a rule ("---", "***"), a heading.
@@ -46,14 +46,17 @@ struct Release: Decodable, Equatable {
             }
             if let by = line.range(of: " by @", options: .backwards) { line = String(line[..<by.lowerBound]) }
             line = line.replacingOccurrences(of: "**", with: "")
-            // A numbered change isn't indented; "2025." at the start of a wrapped line is.
-            let marker = raw.first?.isNumber == true ? #"^\d{1,2}[.)](\s+|$)"# : #"^[-*+](\s+|$)"#
+            // "15. Now faster." may also be the rest of a line that ends in "macOS".
+            let isNumber = raw.first?.isNumber == true && (!wraps || isNumbered)
+            let marker = isNumber ? #"^\d{1,2}[.)](\s+|$)"# : #"^[-*+](\s+|$)"#
             if let bullet = line.range(of: marker, options: .regularExpression) {
                 items.append(line[bullet.upperBound...].trimmingCharacters(in: .whitespaces))
+                isNumbered = isNumber
             } else if wraps, let last = items.last {
                 items[items.count - 1] = last.isEmpty ? line : last + " " + line
             } else {
                 items.append(line)
+                isNumbered = false
             }
             wraps = true
         }

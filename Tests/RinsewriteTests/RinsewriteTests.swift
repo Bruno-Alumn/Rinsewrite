@@ -330,6 +330,7 @@ final class UpdaterTests: XCTestCase {
         XCTAssertEqual(release("### Spanish\r\n\r\n- One\r\n  goes on.\r\n- \r\n- Two").changes, ["One goes on.", "Two"])
         XCTAssertEqual(release("***\n- **\n  One\n-\tTwo\n- by @someone\n\n1. Three\n   goes on\n2. Four\n3. \n___").changes,
                        ["One", "Two", "Three goes on", "Four"])
+        XCTAssertEqual(release("Updated to macOS\n15. Now faster.").changes, ["Updated to macOS 15. Now faster."])
         XCTAssertEqual(release("- Fixed a bug from\n  2025. It broke saving.").changes, ["Fixed a bug from 2025. It broke saving."])
         XCTAssertEqual(release(nil).changes, [])
         XCTAssertEqual(release("").changes, [])

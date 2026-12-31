@@ -205,7 +205,10 @@ DMG the way the updater does and publishes it. The in-app updater needs the
   `typo_hints`, compare `prompts.prefix` for all 15 modes with the last release's.
 - `_MIXED_UP["es"]` also has misspellings the model read as other words ("tengo ambre" -> "Tengo amor").
   Only those with one possible reading, by the words around them where a real word looks the same ("el
-  asta", "la savia", "un acer"): of 148,219 correct sentences from Tatoeba one changes, "Voy ha dejar".
+  asta", "la savia", "un acer"): of 444,657 correct sentences from Tatoeba, typed without capitals,
+  accents or commas as people do, three change, all typos ("voy ha dejar"). Compare with the last
+  release that way after adding one, and prefer a list of words to a shape: "ay que" before any
+  word in -r took "ay que mujer".
   Correct sentences don't show interjections and brands: "ay muchas gracias" became "hay", "la game boy
   a casa" "voy". Names in `_RIGHT_SOUND` get no typo hints either, or "genny" ends as "gente".
   "quando" and "estava" stay, `others.py` takes them for Portuguese.

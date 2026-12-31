@@ -247,7 +247,7 @@ def detect(text: str) -> tuple[str | None, float]:
     best = max(scores, key=scores.get)
     total = sum(scores.values()) or 1.0
     conf = scores[best] / total
-    if best == "Spanish" and 0.3 <= conf < 0.45 and any(_misspelled_sound(w) for w in words):  # "que me pagen"
+    if len(words) >= 3 and best == "Spanish" and 0.3 <= conf < 0.45 and any(_misspelled_sound(w) for w in words):  # "que me pagen"
         conf = 0.45
     return (best if conf >= 0.45 else None), conf
 
@@ -950,14 +950,17 @@ _I_DID = re.compile(r"^(?!.*\b(?:q|k|[qk]u?e|[qck]u?ando|ojal[aá]|aun[qk]\w*|do
                     r"(?:.*[.,;:!?\n]\s*|.*\b(?:y|pero) )?(?:yo|ya|ayer|anoche)(?: no)?(?: (?:me|te|les?|(?:(?:me|te|se) )?l[oa]s?))? $", re.I | re.S)
 
 
+_WISH = re.compile(r"\b(?:que|q|cuando|ojal[aá])(?: no)?(?: ya)? (?:(?:me|te|se) )?(?:me|te|les?|nos|l[oa]s?) $", re.I)  # "que te", "cuando me"
+_PAID = re.compile(r"(?:^|[.,;:!?\n]\s*|\bsi )(?:ya )(?:no )?(?:te |les? |se l[oa]s? )$|(?:^|[.,;:!?\n]\s*)(?:te|les?|se l[oa]s?) $", re.I)  # "ya te", "si ya le"
+
+
 def _paid(m: re.Match) -> str:
-    """"que te page" -> pague, "ayer no te page" -> pagué. After "si" it's only clear with "ya" or "ayer"."""
+    """"que te page" -> pague, "ya te page" and "no te page ayer" -> pagué. Where it could be either, as typed."""
     before = m.string[: m.end(1)]
-    if condition := re.search(r"(?<![\w'])si\b[^.,;!?\n]*$", before, re.I):
-        if re.match("me |nos ", m[1], re.I) or not re.search(r"\bya\b", condition[0], re.I) and not re.match(r" (?:ayer|anoche)\b", m.string[m.end() :], re.I):
-            return m[0]
+    to_me = re.search(r"\b(?:me|nos) $", before, re.I)
+    if not to_me and (re.match(r" (?:ayer|anoche)\b", m.string[m.end() :], re.I) or _I_DID.search(before) or _PAID.search(before)):
         return m[1] + "pagué"
-    return m[1] + ("pagué" if _I_DID.search(before) else "pague")
+    return m[1] + "pague" if _WISH.search(before) else m[0]
 
 
 def _i_did(w: str) -> str | None:
@@ -1107,25 +1110,29 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (rf"({_I_GO})boy(?= (?:a (?:la|las|los|el|casa|mi|tu|su)|al|contigo|con (?:mi|tu|el|la)|para (?:all[aá]|casa|el|la))\b)", r"\1voy"),
         (r"bamos", "vamos"),
         (rf"((?:voy|vas?|vamos|vais|van|ibas?|iban|[ií]bamos|fui|fue|fuimos|fueron|ven|viene|vienes|vienen|vengo|vine|empiez[ao]|empez[oó]|empec[eé]|vuelv[eo]) )ha(?= {_TO_DO}\b)", r"\1a"),
-        (r"ha(?= (?:mis?|tus?|sus?) \w)", "a"),  # "se lo dije ha mi madre"
+        (r"(?<!\bha )(?<!\bja )ha(?= (?:mis?|tus?|sus?) \w)", "a"),  # "se lo dije ha mi madre"
         (r"(?-i:aga)(s|n|mos)?(?! khan\b)", r"haga\1"),
         (r"((?:teng[oa]s?|tien[eo]n?|tienes|ten[ií]a|tenemos|tener|dan?|mucha|much[ií]sima|de|con|sin|m[aá]s|pas[ao]r?|qu[eé]) )(?-i:ambre)", r"\1hambre"),
         (rf"((?:a|de) |{_CAN_DO} )(?-i:aser)(l[oae]s?|me|te|se|nos)?", r"\1hacer\2"),
-        (rf"((?!qu?[eé]? |para |pa |sin |gusta){_CAN_DO} )(?-i:acer)(l[oae]s?|me|te|se|nos)?(?= \w)", r"\1hacer\2"),
+        (rf"((?!qu?[eé]? |para |pa |sin |gust|quer|quier){_CAN_DO} )(?-i:acer)(l[oae]s?|me|te|se|nos)?(?= \w)", r"\1hacer\2"),
         (r"vateria(s?)", r"batería\1"),
         (r"asique", "así que"),
         (r"(?<!\bel )(?<!\bun )(?<!\bdel )(?<!\bal )(?<!\bmedia )(?<!\bcada )(?<!\bsu )(?<!\bmi )(?<!\btu )(?<!\bla )(?<!\buna )(?<!\besta )(?<!\besa )(?<!\botra )asta(?= (?:ma[ñn]ana|luego|pronto|ahora|hoy|que|la vista|las? \d|el (?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|final)|entonces|siempre|nunca|aqu[ií]|ah[ií]|all[ií])\b)", "hasta"),
-        (r"ay que (\w+r)(?=(?:l[oae]s?|me|te|se|nos)?\b)", lambda m: "hay que " + m[1] if m[1].lower() in verbs.infinitives(m[1]) and m[1].lower() not in ("placer", "poder", "amanecer", "atardecer", "anochecer") else m[0]),
+        # not "ay que mujer", "ay que ayer me olvidé"
+        (r"ay(?= que (?:comprar|hacer|ir|ver|llamar|pagar|comer|cenar|salir|entrar|llegar|llevar|traer|buscar|limpiar|lavar|cocinar|estudiar|trabajar|hablar|decir|esperar|dormir|descansar|"
+         r"tener|poner|sacar|dejar|mirar|pedir|saber|empezar|terminar|acabar|cambiar|arreglar|preparar|avisar|recoger|cuidar|votar|celebrar|aprovechar|levantar|mandar|enviar|firmar|reservar)"
+         r"(?:l[oae]s?|me|te|se|nos)*\b)", "hay"),
         (r"(no |ya no |si no )ay", r"\1hay"),
         # not "ay muchas gracias", "ay algo me picó"
-        (r"ay(?= (?:(?:bastantes?|(?:tant|demasiad|much|poc)[oa]s?) (?:que \w+r|gente|personas?|trabajo|tr[aá]fico|cosas?|problemas?|ruido|sitios?|espacio|tiempo|comida|opciones|formas|maneras|diferencias?|dinero)|algo (?:que|en|de|para|m[aá]s|raro|mal)|alguien (?:que|en|m[aá]s|ah[ií]|aqu[ií]|all[ií]))\b)", "hay"),
+        (r"ay(?= (?:(?:bastantes?|(?:demasiad|much|poc)[oa]s?) (?:que \w+r|gente|personas?|trabajo|tr[aá]fico|cosas?|problemas?|ruido|sitios?|espacio|comida|opciones|formas|maneras|diferencias?|dinero)|algo (?:que|en|de|para|m[aá]s|raro|mal)|alguien (?:que|en|m[aá]s|ah[ií]|aqu[ií]|all[ií]))\b)", "hay"),
         (r"((?:no|ya|yo|nunca|lo|se) )savia(s|n|mos)?(?! de\b)", r"\1sabía\2"),
         (r"savemos", "sabemos"),
         (r"((?:lo|no|ya|si|t[uú]|que|como) )saves", r"\1sabes"),
         (rf"({_CAN_DO} )saver(l[oa]s?)?", r"\1saber\2"),
         (r"((?:me|te|les?|nos|se) (?:l[oa]s? )?)dev(o|es?|emos|en)", r"\1deb\2"),
         (r"der?repente", "de repente"),
-        (r"((?:de|por|sin|puede|debe|deber[ií]a|podr[ií]a) )aver(?= \w+(?:[aií]do|icho|echo|isto|uesto|erto|ito)\b)", r"\1haber"),
+        (r"((?:de|por|sin|puede|debe|deber[ií]a|podr[ií]a) )aver(?= \w*(?:[aií]do|icho|echo|isto|uesto|uelto|erto|ito|roto)\b)", r"\1haber"),
+        (r"haber echo(?! (?:de menos|a perder)\b)", "haber hecho"),
         (r"((?:pued[ea]n?|podr[ií]an?|deben?|deber[ií]an?) )aver", r"\1haber"),
         (r"((?:he|has|ha|hemos|hab[eé]is|han|hab[ií]as?|hab[ií]an|haber(?:l[oae]s?|me|te|se|nos)?) )hechado", r"\1echado"),
         (r"hechar(l[oae]s?|me|te|se|nos)?", r"echar\1"),
@@ -1266,7 +1273,7 @@ def settle(text: str, lang: str | None) -> str:
         new = (_contraction(w.lower()) or _spoken(w.lower()) if code == "fr" else None) or _respelled(w.lower(), code)
         if not new and code == "es" and (new := _misspelled_sound(w.lower())) and w[0].isupper() and _freqs(code).get(new, 0.0) < (5.0 if new[0] != w[0].lower() else 3.5):
             return w  # "Jerald" starts the sentence, but it's a name; "Jente" isn't
-        if new and code == "es" and _I_DID.search(before := text[: m.start()]) and not ("k" in w.lower() and re.search(r"\bl[oa]s? $", before, re.I)):  # "ya la kalle"
+        if new and code == "es" and _I_DID.search(before := text[: m.start()]) and not (new in ("calle", "clave") and re.search(r"\bla $", before, re.I)):  # "ya la kalle"
             new = _i_did(new) or new  # "ya apage la luz" -> "ya apagué"
         return like(new, m) if new else w
 
