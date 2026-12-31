@@ -88,7 +88,7 @@ enum Snapshot {
     nonisolated static var isRequested: Bool { CommandLine.arguments.contains("--snapshot") }
     nonisolated static func folder(in arguments: [String]) -> String? {
         guard let index = arguments.firstIndex(of: "--snapshot"), arguments.indices.contains(index + 1),
-              !arguments[index + 1].hasPrefix("--") else { return nil }
+              !arguments[index + 1].isEmpty, !arguments[index + 1].hasPrefix("--") else { return nil }
         return arguments[index + 1]
     }
     /// With `--all`: every page, the welcome window and what they show when something is wrong, to look over.
@@ -198,7 +198,7 @@ enum Snapshot {
                         print(file.path)
                     }
                 } else {
-                    print("The menu closed before it was drawn: \(file.lastPathComponent)")
+                    print("The menu couldn't be drawn: \(file.lastPathComponent)")
                 }
                 openMenu?.cancelTracking()
             }
@@ -206,6 +206,11 @@ enum Snapshot {
         RunLoop.main.add(draw, forMode: .common)
         openMenu = menu
         menu.popUp(positioning: nil, at: NSPoint(x: 100, y: 800), in: nil)
+        // Closed early: the timer would draw the next menu into this one's file.
+        if draw.isValid {
+            draw.invalidate()
+            print("The menu closed before it was drawn: \(file.lastPathComponent)")
+        }
     }
 
     private static func render(_ view: some View, appearance: NSAppearance.Name, to file: URL) {
