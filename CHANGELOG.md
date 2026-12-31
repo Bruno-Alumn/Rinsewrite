@@ -14,6 +14,15 @@ on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 - Try It shows that it's working, and no longer shows a problem as if it were
   the corrected text. A result goes away when you change the text or a slider.
 - If the engine stopped, the welcome window says why and has a Try Again button.
+- If another app has taken your shortcut, the menu, Settings and the welcome
+  window say so. Before, only the Shortcut page did.
+- If macOS wants your approval before it opens Rinsewrite at login, or refuses
+  the change, Settings says so and takes you there. Before, the switch only
+  flipped back.
+- Shortcuts with ⇧ show the key itself, ⌃⇧1 and not ⌃⇧!. Keys like Home, Page
+  Up and F13 no longer show as an empty box.
+- The daily update check no longer hides an update you were offered while it
+  runs, which could also close the menu.
 
 ## 1.2.0
 

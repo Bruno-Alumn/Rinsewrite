@@ -14,6 +14,11 @@ func formFooter(_ text: String) -> some View {
         .frame(maxWidth: .infinity, alignment: .leading)
 }
 
+extension String {
+    /// For a message shown as a sentence: some have a period, some don't.
+    var endingInPeriod: String { last?.isLetter == true ? self + "." : self }
+}
+
 /// A stepped slider with the current step's name beside its title. What each
 /// end means goes under it, so that sliders above each other line up.
 struct LevelSlider: View {
@@ -66,8 +71,7 @@ final class TryIt: ObservableObject {
             case .success(let rinsed): self = .rinsed(rinsed)
             case .failure(let error):
                 // The menu's notes end without a period.
-                let message = error.localizedDescription
-                self = .problem(message.last?.isLetter == true ? message + "." : message)
+                self = .problem(error.localizedDescription.endingInPeriod)
             }
         }
     }
@@ -214,6 +218,7 @@ struct ShortcutRecorder: View {
         guard let monitor else { return }
         NSEvent.removeMonitor(monitor)
         self.monitor = nil
+        refusal = nil
         state.pauseHotKey(false)
     }
 }
