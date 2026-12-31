@@ -75,8 +75,11 @@ final class RinseTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        // One that a failed test leaves running would go on in the next.
-        wait(for: "the end of the rinse") { !state.rinsing }
+        // One that a failed test leaves running would go on in the next. Not `wait`: a run
+        // loop in here can't run its next steps.
+        let end = Date().addingTimeInterval(10)
+        while state.rinsing, Date() < end { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertFalse(state.rinsing)
         heldPaste = nil
         TextReplacer.unrestored?.later?.cancel()
         TextReplacer.unrestored = nil
@@ -221,7 +224,9 @@ final class RinseTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
         // On a slow Mac it may get the whole field after all. Never "the" alone, over everything.
         XCTAssertTrue(["teh end", "the end"].contains(field), field)
-        if field == "teh end" { XCTAssertEqual(state.note, "This app didn't copy in time, so nothing was changed. Try again") }
+        // Slower still, and no answer comes in time.
+        let notes = ["This app didn't copy in time, so nothing was changed. Try again", "No text found here"]
+        if field == "teh end" { XCTAssertTrue(notes.contains(state.note ?? ""), state.note ?? "") }
         XCTAssertEqual(text, "yours")
     }
 
@@ -291,6 +296,29 @@ final class RinseTests: XCTestCase {
         rinse()
         assertUntouched("Nothing to change", field: "the end")
         XCTAssertEqual(pressed, "cac")
+    }
+
+    /// Nor after you clicked or copied in it.
+    func testTheWholeFieldAndYouGoOn() {
+        let element = AXUIElementCreateApplication(-1)
+        for isCopy in [true, false] {
+            (field, selection, pressed) = ("the end", "", "")
+            var place = TextReplacer.Place(location: 0, length: 7, characters: 7)
+            TextReplacer.focusedField = { isCopy ? nil : element }
+            TextReplacer.place = { _ in place }
+            engine.meanwhile = { [unowned self] in
+                touched += 1
+                guard isCopy else { return place = .init(location: 3, length: 0, characters: 7) }
+                // As in a long rinse. Before that, it could be a late answer.
+                TextReplacer.unrestored?.changeCount = TextReplacer.pasteboard.changeCount
+                write("newer")
+            }
+            rinse()
+            XCTAssertEqual(state.note, "Nothing to change")
+            XCTAssertEqual(pressed, "cac")
+            XCTAssertEqual(text, isCopy ? "newer" : "yours")
+            write("yours")
+        }
     }
 
     /// You type while the whole field is selected, and there's nothing to paste: your message comes back.

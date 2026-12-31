@@ -120,11 +120,11 @@ final class CopyTests: XCTestCase {
 
     /// The same where they are used. A freeze only makes these longer.
     func testAnAppGetsThatTime() {
-        var asked = Date(), selected = Date()
-        func time(_ expected: TextReplacer.Copied, since start: () -> Date, line: UInt = #line) -> TimeInterval {
+        var asked = Date()
+        func time(_ expected: TextReplacer.Copied, wholeField: Bool = false, since start: () -> Date, line: UInt = #line) -> TimeInterval {
             var end = Date()
             let answered = expectation(description: "copied")
-            TextReplacer.copy(wholeField: false) {
+            TextReplacer.copy(wholeField: wholeField) {
                 end = Date()
                 XCTAssertEqual($0, expected, line: line)
                 answered.fulfill()
@@ -143,14 +143,15 @@ final class CopyTests: XCTestCase {
         }
         XCTAssertGreaterThanOrEqual(time(.nothing, since: { asked }), 0.1)
         TextReplacer.forgetCopy()
-        // From ⌘A to ⌘C.
-        var gap: TimeInterval = 0
-        answer = { key in
-            if key == "a" { selected = Date() } else { gap = Date().timeIntervalSince(selected) }
-        }
-        XCTAssertEqual(copied(), .nothing)
+        // From ⌘C to ⌘A, to ⌘C, to the end.
+        var times: [Date] = []
+        answer = { _ in times.append(Date()) }
+        let last = time(.nothing, wholeField: true, since: { times.last ?? Date() })
         XCTAssertEqual(pressed.suffix(3), "cac")
-        XCTAssertGreaterThanOrEqual(gap, 0.03)
+        guard times.count == 3 else { return XCTFail("\(times)") }
+        XCTAssertGreaterThanOrEqual(times[1].timeIntervalSince(times[0]), 0.15)
+        XCTAssertGreaterThanOrEqual(times[2].timeIntervalSince(times[1]), 0.03)
+        XCTAssertGreaterThanOrEqual(last, 0.35)
     }
 
     func testSelection() {
