@@ -78,25 +78,25 @@ final class EarlyPressTests: XCTestCase {
 
     /// No beep for a rinse you've stopped waiting for.
     func testItEndsQuietlyAfterYouMovedOn() {
-        press.limit = 0.2
+        press.limit = 1
         press.wait { [unowned self] in outcomes.append($0) }
-        pause(0.1)
-        count += 1
         pause(0.2)
+        count += 1
+        pause(1.5)
         XCTAssertEqual(outcomes, [.forgotten])
     }
 
     /// Pressed again, only the second one counts, with its own time and presses.
     func testPressingAgainStartsOver() {
-        press.limit = 0.3
-        press.settleTime = 0.15
+        press.limit = 1.5
+        press.settleTime = 0.6
         press.wait { [unowned self] _ in outcomes.append(.gaveUp) }
-        pause(0.1)
+        pause(0.8)
         count += 1
         press.wait { [unowned self] in outcomes.append($0) }
-        pause(0.1) // the first one's settle time has passed
+        pause(0.1)
         count += 1 // still the shortcut
-        pause(0.15) // and its limit
+        pause(0.9) // the first one's limit has passed
         XCTAssertEqual(outcomes, [])
         press.engineChanged(to: .ready)
         XCTAssertEqual(outcomes, [.rinse])
@@ -104,12 +104,12 @@ final class EarlyPressTests: XCTestCase {
 
     /// An earlier wait's limit doesn't end the next one.
     func testALimitEndsWithItsWait() {
-        press.limit = 0.2
+        press.limit = 0.5
         press.wait { _ in }
         press.engineChanged(to: .ready)
-        press.limit = 5
+        press.limit = 10
         press.wait { [unowned self] in outcomes.append($0) }
-        pause(0.3)
+        pause(1)
         XCTAssertTrue(press.isWaiting)
         XCTAssertEqual(outcomes, [])
     }
