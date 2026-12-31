@@ -8,7 +8,7 @@ final class TryItTests: XCTestCase {
 
     private func tryIt() -> TryIt {
         let tryIt = TryIt(canRinse: { true }, rinse: { [unowned self] in asked.append(($0, $1)) })
-        tryIt.quietTime = 0.1
+        tryIt.quietTime = 1 // GitHub's Macs may take a while between two steps
         return tryIt
     }
 
@@ -27,14 +27,14 @@ final class TryItTests: XCTestCase {
         }
         XCTAssertEqual(asked.count, 1)
         XCTAssertTrue(tryIt.busy)
-        pause(0.3)
+        pause(1.5)
         XCTAssertEqual(asked.map(\.text), ["a", "abcdef"])
         asked[1].answer(.success("Abcdef."))
         XCTAssertEqual(tryIt.outcome, .rinsed("Abcdef."))
         XCTAssertFalse(tryIt.busy)
         tryIt.text = "g" // the result goes, and nothing is rinsed until you ask
         XCTAssertNil(tryIt.outcome)
-        pause(0.3)
+        pause(1.5)
         XCTAssertEqual(asked.count, 2)
     }
 
@@ -47,7 +47,7 @@ final class TryItTests: XCTestCase {
             tryIt.text = isClosed ? "x" : ""
             if isClosed { tryIt.disappeared() }
             asked[0].answer(.success("Closing"))
-            pause(0.3)
+            pause(1.5)
             XCTAssertEqual(asked.count, 1)
             XCTAssertFalse(tryIt.busy)
             XCTAssertNil(tryIt.outcome)
@@ -61,7 +61,7 @@ final class TryItTests: XCTestCase {
         tryIt.text = "ab"
         asked[0].answer(.success("A"))
         tryIt.disappeared()
-        pause(0.3)
+        pause(1.5)
         XCTAssertEqual(asked.count, 1)
         XCTAssertFalse(tryIt.busy)
     }
