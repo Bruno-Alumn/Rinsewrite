@@ -626,7 +626,9 @@ final class CopyTests: XCTestCase {
         answer = { _ in self.after(0.4) { self.pasteboard.clearContents() } }
         XCTAssertEqual(copied(wholeField: false), .nothing)
         TextReplacer.restoreNow()
-        while pasteboard.types?.isEmpty == false { pause(0.01) }
+        // After a freeze it may have been undone already, before this looks.
+        let end = Date().addingTimeInterval(3)
+        while pasteboard.types?.isEmpty == false, Date() < end { pause(0.01) }
         pause(0.06)
         answer = { _ in }
         XCTAssertEqual(copied(wholeField: false), .nothing)

@@ -150,6 +150,11 @@ final class EarlyPressTests: XCTestCase {
             state.showForSnapshot(.ready, isTrusted: true)
             XCTAssertEqual(state.status, .ready(note: "The engine stopped", isProblem: true))
         }
+        // Nor does another problem stay that came after that one.
+        state.show("The engine stopped", isProblem: true, isAboutEngine: true)
+        state.show("Nothing selected", isProblem: true)
+        state.showForSnapshot(.starting, isTrusted: true)
+        XCTAssertEqual(state.status, .loading())
         // Not after Try Again.
         state.showForSnapshot(.failed("The engine keeps stopping."), isTrusted: true)
         state.show("The engine stopped", isProblem: true, isAboutEngine: true)

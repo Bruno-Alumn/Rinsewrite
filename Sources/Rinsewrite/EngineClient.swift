@@ -319,7 +319,7 @@ class EngineClient {
         queue.async {
             let done: (Result<Rinsed, Error>) -> Void = { result in DispatchQueue.main.async { completion(result) } }
             guard self.state == .ready || self.state == .unloaded else {
-                done(.failure(EngineError(message: "The engine is still loading")))
+                done(.failure(EngineError(message: "The engine was still loading, so nothing was changed. Try again")))
                 return
             }
             let id = self.nextID
