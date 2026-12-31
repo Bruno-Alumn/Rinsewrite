@@ -155,7 +155,8 @@ struct WelcomeView: View {
                         }
                         if case .failed(let message) = model {
                             formFooter(message)
-                            formFooter("If it keeps stopping, reinstall it in Settings.")
+                            // Before access is granted, Settings asks for that instead.
+                            if state.accessibilityTrusted { formFooter("If it keeps stopping, reinstall it in Settings.") }
                         }
                         if !state.shortcutTaken {
                             formFooter("\(state.wholeField ? "Select text, or click into a text field," : "Select text") and press \(state.shortcut.display). Undo with ⌘Z.")

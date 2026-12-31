@@ -100,11 +100,11 @@ final class StatusTests: XCTestCase {
         }
     }
 
-    func testTryIt() {
-        XCTAssertEqual(TryItField.Outcome(.success("Hello."), of: "helo"), .rinsed("Hello."))
-        XCTAssertEqual(TryItField.Outcome(.success("Hello."), of: "Hello."), .unchanged)
-        XCTAssertEqual(TryItField.Outcome(.failure(EngineClient.EngineError(message: "Too bad")), of: "x"), .problem("Too bad."))
-        XCTAssertEqual(TryItField.Outcome(.failure(EngineClient.EngineError(message: "Too bad.")), of: "x"), .problem("Too bad."))
+    @MainActor func testTryIt() {
+        XCTAssertEqual(TryIt.Outcome(.success("Hello."), of: "helo"), .rinsed("Hello."))
+        XCTAssertEqual(TryIt.Outcome(.success("Hello."), of: "Hello."), .unchanged)
+        XCTAssertEqual(TryIt.Outcome(.failure(EngineClient.EngineError(message: "Too bad")), of: "x"), .problem("Too bad."))
+        XCTAssertEqual(TryIt.Outcome(.failure(EngineClient.EngineError(message: "Too bad.")), of: "x"), .problem("Too bad."))
     }
 
     func testCantCorrect() {
