@@ -72,7 +72,7 @@ enum Snapshot {
     /// What the pages show, so the pictures don't depend on this Mac's
     /// settings or show its owner's words.
     static let settings: [String: Any] = [
-        "grammar": 0.5, "humanize": 0.5, "wholeField": true,
+        "grammar": 0.5, "humanize": 0.5, "wholeField": true, "idleUnloadMinutes": 0,
         "words": ["kubectl", "MLX", "Nguyễn", "Rinsewrite", "Siobhan"],
         "shortcut": (try? JSONEncoder().encode(Shortcut.standard)) ?? Data(),
     ]
@@ -108,6 +108,20 @@ enum Snapshot {
                 render(page(.rinse), "rinse-\(status)")
                 render(WelcomeView(state: state) {}, "welcome-\(status)")
             }
+            state.showForSnapshot(.ready, isTrusted: true, shortcutTaken: true)
+            render(page(.rinse), "rinse-taken")
+            render(page(.shortcut), "shortcut-taken")
+            render(WelcomeView(state: state) {}, "welcome-taken")
+            let update = Release(tagName: "v9.0.0", pageURL: URL(string: "https://github.com")!,
+                                 notes: "- Something new that takes more than one line to describe in full, as most changes do.\n- A fix.", assets: [])
+            for (status, login, updating) in [("blocked", LoginItem.blocked, Updater.Status.available(update)),
+                                              ("unchanged", .failed("Operation not permitted"), .installFailed(update, "The update couldn't be installed.")),
+                                              ("downloading", .on, .downloading)] {
+                state.showForSnapshot(.ready, isTrusted: true, loginItem: login)
+                Updater.shared.showForSnapshot(updating)
+                render(page(.general), "general-\(status)")
+            }
+            Updater.shared.showForSnapshot(.idle)
             state.showForSnapshot(.ready, isTrusted: true)
         }
         NSApp.terminate(nil)

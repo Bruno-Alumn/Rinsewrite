@@ -22,9 +22,12 @@ struct MenuView: View {
         if status.needsAttention, status != .needsAccess, status != .notInstalled {
             Button("What's Wrong?") { explain(status) }
         }
+        if state.shortcutTaken {
+            Button("Another App Uses \(state.shortcut.display). Change Shortcut…") { MainWindow.shared.show(.shortcut) }
+        }
         Divider()
 
-        Button("Rinse Text  (\(state.shortcut.display))") {
+        Button(state.shortcutTaken ? "Rinse Text" : "Rinse Text  (\(state.shortcut.display))") {
             // The menu closes first and the app in front gets its focus back.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { state.rinse() }
         }

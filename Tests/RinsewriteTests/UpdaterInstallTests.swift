@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Rinsewrite
 
@@ -42,10 +43,32 @@ final class UpdaterInstallTests: XCTestCase {
         let updater = Updater(defaults: defaults, session: URLSession(configuration: configuration),
                               currentVersion: "1.0.0")
 
+        var seen: [Updater.Status] = []
+        let updates = updater.$status.dropFirst().sink { seen.append($0) }
+        defer { updates.cancel() }
         await updater.check(userInitiated: false)
         XCTAssertEqual(updater.availableRelease?.version, "9.0.0")
         await updater.check(userInitiated: false)
         XCTAssertEqual(updater.availableRelease?.version, "9.0.0")
+        // Nor does the offer go away while it checks, and an open menu with it.
+        XCTAssertEqual(seen.count, 1)
+    }
+
+    /// Check Now while the daily check runs: its failure isn't what's shown.
+    @MainActor
+    func testCheckNowDuringTheDailyCheck() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        let suite = "RinsewriteUpdaterCheckNowTests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let updater = Updater(defaults: defaults, session: URLSession(configuration: configuration), currentVersion: "1.0.0")
+        StubProtocol.answers = [nil, nil]
+        let daily = Task { await updater.check(userInitiated: false) }
+        await Task.yield()
+        await updater.check(userInitiated: true)
+        await daily.value
+        XCTAssertEqual(updater.status, .failed("Your Mac isn't connected to the internet."))
     }
 
     /// A Mac whose clock was set back has a last check in the future, and

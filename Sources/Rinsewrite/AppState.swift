@@ -2,6 +2,22 @@ import AppKit
 import Combine
 import ServiceManagement
 
+/// Whether macOS opens Rinsewrite when you log in.
+enum LoginItem: Equatable {
+    case on, off
+    /// Switched off in System Settings, which Rinsewrite can't undo.
+    case blocked
+    case failed(String)
+
+    static var current: LoginItem {
+        switch SMAppService.mainApp.status {
+        case .enabled: .on
+        case .requiresApproval: .blocked
+        default: .off
+        }
+    }
+}
+
 /// Settings, the engine and the rinse itself. The menu and the settings
 /// window both read `status`.
 @MainActor
@@ -34,6 +50,7 @@ final class AppState: ObservableObject {
     /// The note says why a rinse failed; the menu bar icon shows a "!" with it.
     @Published private(set) var noteIsProblem = false
     @Published private(set) var shortcutTaken = false
+    @Published private(set) var loginItem = LoginItem.current
 
     private var hotKey: GlobalHotKey?
     private var idleTimer: Timer?
@@ -126,8 +143,10 @@ final class AppState: ObservableObject {
     }
 
     /// For `--snapshot`: shows the windows as they look in this state.
-    func showForSnapshot(_ engineState: EngineClient.State, isTrusted: Bool) {
+    func showForSnapshot(_ engineState: EngineClient.State, isTrusted: Bool, shortcutTaken: Bool = false, loginItem: LoginItem = .on) {
         pinnedForSnapshot = true
+        self.shortcutTaken = shortcutTaken
+        self.loginItem = loginItem
         self.engineState = engineState
         accessibilityTrusted = isTrusted
     }
@@ -250,7 +269,8 @@ final class AppState: ObservableObject {
 
     /// Rinses text typed into the settings window's Try It field.
     func rinsePreview(_ text: String, completion: @escaping (Result<String, Error>) -> Void) {
-        engine.rinse(text, grammar: grammar, humanize: humanize, words: words) { result in
+        engine.rinse(text, grammar: grammar, humanize: humanize, words: words) { [weak self] result in
+            self?.resetIdleTimer() // this uses the model too
             switch result {
             case .success(let rinsed):
                 completion(rinsed.otherLanguage.map { .failure(EngineClient.EngineError(message: Self.cantCorrect($0))) } ?? .success(rinsed.text))
@@ -361,15 +381,23 @@ final class AppState: ObservableObject {
     // MARK: Login
 
     var opensAtLogin: Bool {
-        get { SMAppService.mainApp.status == .enabled }
+        get { loginItem == .on }
         set {
             do {
                 if newValue { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+                loginItem = .current
             } catch {
                 rlog.error("login item: \(error.localizedDescription, privacy: .public)")
+                // Switched off in System Settings, only you can switch it on again.
+                loginItem = LoginItem.current == .blocked ? .blocked : .failed(error.localizedDescription)
             }
-            objectWillChange.send()
         }
+    }
+
+    /// It may have been changed in System Settings.
+    func refreshLoginItem() {
+        guard !pinnedForSnapshot, loginItem != .current else { return }
+        loginItem = .current
     }
 
     // MARK: Migration

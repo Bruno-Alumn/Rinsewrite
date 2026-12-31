@@ -47,19 +47,30 @@ struct Shortcut: Codable, Equatable {
     /// What VoiceOver reads: "Option Space".
     var spoken: String {
         let names: [(NSEvent.ModifierFlags, String)] = [(.control, "Control"), (.option, "Option"), (.shift, "Shift"), (.command, "Command")]
-        return (names.filter { flags.contains($0.0) }.map(\.1) + [key]).joined(separator: " ")
+        return (names.filter { flags.contains($0.0) }.map(\.1) + [Self.spokenKeys[key] ?? key]).joined(separator: " ")
     }
 
     private static let specialKeys: [UInt16: String] = [
-        49: "Space", 36: "↩", 48: "⇥", 51: "⌫", 117: "⌦",
+        49: "Space", 36: "↩", 76: "⌤", 48: "⇥", 51: "⌫", 117: "⌦",
+        115: "↖", 119: "↘", 116: "⇞", 121: "⇟",
         123: "←", 124: "→", 125: "↓", 126: "↑",
         122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6",
         98: "F7", 100: "F8", 101: "F9", 109: "F10", 103: "F11", 111: "F12",
+        105: "F13", 107: "F14", 113: "F15", 106: "F16", 64: "F17", 79: "F18", 80: "F19", 90: "F20",
+    ]
+
+    private static let spokenKeys = [
+        "↩": "Return", "⌤": "Enter", "⇥": "Tab", "⌫": "Delete", "⌦": "Forward Delete",
+        "↖": "Home", "↘": "End", "⇞": "Page Up", "⇟": "Page Down",
+        "←": "Left Arrow", "→": "Right Arrow", "↓": "Down Arrow", "↑": "Up Arrow",
     ]
 
     private static func name(for event: NSEvent) -> String {
         if let special = specialKeys[event.keyCode] { return special }
-        let characters = event.charactersIgnoringModifiers?.uppercased() ?? ""
-        return characters.isEmpty ? "Key \(event.keyCode)" : characters
+        // charactersIgnoringModifiers doesn't ignore Shift: ⌃⇧1 would show as ⌃⇧!.
+        let characters = event.characters(byApplyingModifiers: [])?.uppercased() ?? ""
+        // Keys that type nothing have a private code, which shows as an empty box.
+        let isShown = characters.unicodeScalars.allSatisfy { $0.properties.generalCategory != .privateUse && $0.properties.generalCategory != .control }
+        return characters.isEmpty || !isShown ? "Key \(event.keyCode)" : characters
     }
 }

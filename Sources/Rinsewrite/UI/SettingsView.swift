@@ -1,4 +1,5 @@
 import Combine
+import ServiceManagement
 import SwiftUI
 
 /// The settings window's pages, one per sidebar row (see MainWindow). Each is
@@ -63,9 +64,25 @@ struct SettingsPageView: View {
 /// Shown at the top of a page only when something needs fixing.
 private struct AttentionSection: View {
     @ObservedObject var state: AppState
+    /// The Shortcut page says it under the shortcut.
+    var isShortcutPage = false
 
     var body: some View {
         let status = state.status
+        if state.shortcutTaken, !isShortcutPage {
+            Section {
+                LabeledContent {
+                    Button("Change Shortcut…") { MainWindow.shared.show(.shortcut) }
+                } label: {
+                    Label {
+                        Text("Another app uses \(state.shortcut.display)")
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                    }
+                }
+            }
+        }
         if status.needsAttention {
             Section {
                 Label {
@@ -213,7 +230,7 @@ private struct ShortcutPage: View {
 
     var body: some View {
         Form {
-            AttentionSection(state: state)
+            AttentionSection(state: state, isShortcutPage: true)
             Section {
                 LabeledContent("Rinse text") {
                     ShortcutRecorder(state: state, refusal: $refusal)
@@ -222,7 +239,13 @@ private struct ShortcutPage: View {
                 if let refusal {
                     formFooter(refusal)
                 } else if state.shortcutTaken {
-                    formFooter("Another app already uses \(state.shortcut.display). Choose different keys.")
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                            .accessibilityHidden(true)
+                        formFooter("Another app already uses \(state.shortcut.display). Choose different keys.")
+                    }
                 } else {
                     formFooter("Works in any app, \(state.wholeField ? "with text selected or not" : "on the text you select"). Undo with ⌘Z in that app.")
                 }
@@ -287,6 +310,18 @@ private struct GeneralPage: View {
             AttentionSection(state: state)
             Section {
                 Toggle("Open Rinsewrite at login", isOn: $state.opensAtLogin)
+                if state.loginItem == .blocked {
+                    Button("Open System Settings") { SMAppService.openSystemSettingsLoginItems() }
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            } footer: {
+                switch state.loginItem {
+                case .blocked: formFooter("Rinsewrite is switched off in System Settings › General › Login Items. Switch it on there.")
+                case .failed(let reason): formFooter("macOS couldn't change this. \(reason.endingInPeriod)")
+                default: EmptyView()
+                }
+            }
+            Section {
                 LabeledContent("Accessibility access") {
                     // The button for this is in the banner above.
                     Label(state.accessibilityTrusted ? "Allowed" : "Not allowed",
@@ -323,6 +358,10 @@ private struct GeneralPage: View {
                     Button("Report a Problem…", action: report)
                 }
             }
+        }
+        .onAppear { state.refreshLoginItem() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            state.refreshLoginItem()
         }
     }
 

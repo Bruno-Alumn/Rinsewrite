@@ -151,6 +151,9 @@ final class Updater: ObservableObject {
         scheduleChecks()
     }
 
+    /// For `--snapshot`.
+    func showForSnapshot(_ status: Status) { self.status = status }
+
     /// At most one automatic check a day. The hourly timer only looks at
     /// when the last check was, so a Mac that sleeps a lot still checks.
     private func scheduleChecks() {
@@ -176,27 +179,31 @@ final class Updater: ObservableObject {
         return since >= 86_400 || since < 0
     }
 
-    func check(userInitiated: Bool) async {
+    private var isBusy: Bool {
         switch status {
-        case .checking, .downloading, .installing: return
-        default: break
+        case .checking, .downloading, .installing: true
+        default: false
         }
-        let previous = status
-        status = .checking
+    }
+
+    /// The daily check shows only what it finds. "Checking…" would take away
+    /// an update found earlier for a moment, and close an open menu.
+    func check(userInitiated: Bool) async {
+        guard !isBusy else { return }
+        if userInitiated { status = .checking }
         do {
             let release = try await fetchLatest()
             defaults.set(Date(), forKey: "lastUpdateCheck")
+            // You asked for a check or an update meanwhile: that one is shown.
+            if !userInitiated, isBusy { return }
             if let release, AppVersion.isNewer(release.version, than: currentVersion) {
-                status = .available(release)
+                if release != availableRelease { status = .available(release) }
             } else {
                 status = .upToDate
             }
         } catch {
             rlog.error("update check failed: \(error.localizedDescription, privacy: .public)")
-            // A failed background check isn't worth showing, and leaves what
-            // was there (an update found earlier stays on offer); a manual
-            // one is.
-            status = userInitiated ? .failed(Self.checkFailure(error)) : previous
+            if userInitiated { status = .failed(Self.checkFailure(error)) }
         }
     }
 
