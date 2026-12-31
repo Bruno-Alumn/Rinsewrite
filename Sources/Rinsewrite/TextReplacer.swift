@@ -667,9 +667,11 @@ enum TextReplacer {
     /// Undoes a late answer that hasn't been noticed yet: another rinse starts,
     /// or you quit. The key you pressed for that doesn't count.
     private static var settle: (() -> Void)?
+    /// How long an app may take to write to the clipboard after clearing it.
+    static var writeTime: TimeInterval = 0.1
     /// When an app has cleared the clipboard, before it writes to it, and
     /// whether it may be you who copies.
-    private static var emptied: (changeCount: Int, at: Date, isYours: Bool)?
+    private(set) static var emptied: (changeCount: Int, at: Date, isYours: Bool)?
 
     /// Whether you pressed a key or a mouse button after Rinsewrite's last
     /// key, and how many presses there were once that one was counted.
@@ -717,7 +719,7 @@ enum TextReplacer {
                 let isYours = isYours(), isEmpty = isEmpty()
                 let since = cleared?.at ?? Date()
                 // If it's you who copies, undoing it too soon would lose that.
-                if isEmpty, Date().timeIntervalSince(since) < (isYours ? 0.5 : 0.1) {
+                if isEmpty, Date().timeIntervalSince(since) < (isYours ? max(0.5, writeTime) : writeTime) {
                     emptied = (pasteboard.changeCount, since, isYours)
                     return lookLater()
                 }
