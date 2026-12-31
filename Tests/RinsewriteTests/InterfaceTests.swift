@@ -39,6 +39,12 @@ final class InterfaceTests: XCTestCase {
         }
     }
 
+    func testPicturesNeedAFolder() {
+        XCTAssertEqual(Snapshot.folder(in: ["Rinsewrite", "--snapshot", "/tmp/pictures", "--all"]), "/tmp/pictures")
+        XCTAssertNil(Snapshot.folder(in: ["Rinsewrite", "--snapshot"]))
+        XCTAssertNil(Snapshot.folder(in: ["Rinsewrite", "--snapshot", "--all"]))
+    }
+
     /// Drawing the menu opens it for real: a click in it must not change your settings.
     func testPicturesCannotChangeSettings() {
         let key = "testPicturesCannotChangeSettings"

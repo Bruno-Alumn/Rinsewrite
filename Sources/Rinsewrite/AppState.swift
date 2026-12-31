@@ -43,16 +43,18 @@ final class AppState: ObservableObject {
     }
 
     @Published private(set) var accessibilityTrusted = Permissions.isTrusted
-    @Published private(set) var engineState: EngineClient.State = .starting
+    @Published private(set) var engineState: EngineClient.State = .starting {
+        didSet {
+            // After a crash, say: "The engine stopped" is over once it starts again.
+            if engineState == .starting, oldValue != .starting { show(nil) }
+        }
+    }
     @Published private(set) var rinsing = false
     /// The shortcut was pressed while the model loads; see EarlyPress.
     @Published private(set) var isWaitingToRinse = false
     @Published private(set) var note: String?
     /// The note says why a rinse failed; the menu bar icon shows a "!" with it.
     @Published private(set) var noteIsProblem = false
-    /// The note says why an early press can't wait for the model. Any other one is about what
-    /// happened before the engine started again.
-    private var noteIsEarly = false
     @Published private(set) var shortcutTaken = false
     @Published private(set) var loginItem = LoginItem.current
     /// macOS refused the last change to it.
@@ -94,7 +96,7 @@ final class AppState: ObservableObject {
         if rinsing { return .rinsing }
         switch engineState {
         case .notInstalled: return .notInstalled
-        case .starting: return .loading(note: noteIsEarly ? note : nil)
+        case .starting: return .loading(note: note)
         case .unloaded: return noteIsProblem && note != nil ? .ready(note: note, isProblem: true) : .unloaded
         case .failed(let message): return .failed(message)
         case .ready: return .ready(note: note, isProblem: noteIsProblem)
@@ -363,7 +365,6 @@ final class AppState: ObservableObject {
 
     /// A short note on the status line that fades after a while.
     func show(_ text: String?, isProblem: Bool = false) {
-        noteIsEarly = isProblem && engineState == .starting
         note = text
         noteIsProblem = isProblem
         noteWork?.cancel()

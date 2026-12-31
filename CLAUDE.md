@@ -44,7 +44,7 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
 - To look over the windows: `dist/Rinsewrite.app/Contents/MacOS/Rinsewrite --snapshot <dir> --all`
   renders every page, the welcome window, the menu and their error states, light and
   dark, without capturing the screen (`make screenshots` does the README's four). The
-  menu opens on screen for a moment, 18 times in all. Clicks in it do nothing that lasts
+  windows and the menu are on screen for a moment each. Clicks in it do nothing that lasts
   (`UserDefaults.app`), but may show in the pictures, so leave the mouse alone.
 - `make eval`: typo, language, drift, keep, meaning, rare word, accent, mistake
   and message evals (needs the engine installed). Baselines: typo word accuracy 0.952, Spanish drift 1/75,

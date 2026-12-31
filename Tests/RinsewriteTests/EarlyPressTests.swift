@@ -124,7 +124,7 @@ final class EarlyPressTests: XCTestCase {
     }
 
     /// After a crash the engine starts again: "The engine stopped" is over then.
-    func testWhileLoadingOnlyAnEarlyPressIsExplained() {
+    func testANoteEndsWhenTheEngineStartsAgain() {
         let state = AppState.shared
         defer {
             state.show(nil)
@@ -136,8 +136,15 @@ final class EarlyPressTests: XCTestCase {
             XCTAssertEqual(state.status, .ready(note: "before", isProblem: isProblem))
             state.showForSnapshot(.starting, isTrusted: true)
             XCTAssertEqual(state.status, .loading())
+            XCTAssertFalse(state.noteIsProblem) // the "!" in the menu bar
+            state.showForSnapshot(.ready, isTrusted: true)
+            XCTAssertEqual(state.status, .ready(note: nil))
         }
+        // Why an early press can't wait stays, also once the model is ready.
+        state.showForSnapshot(.starting, isTrusted: true)
         state.show("early", isProblem: true)
         XCTAssertEqual(state.status, .loading(note: "early"))
+        state.showForSnapshot(.ready, isTrusted: true)
+        XCTAssertEqual(state.status, .ready(note: "early", isProblem: true))
     }
 }

@@ -27,10 +27,13 @@ struct RinsewriteApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if let index = CommandLine.arguments.firstIndex(of: "--snapshot"),
-           CommandLine.arguments.indices.contains(index + 1) {
-            Snapshot.run(into: CommandLine.arguments[index + 1])
-            return
+        if Snapshot.isRequested {
+            // Never the normal app: its settings can't be saved now.
+            guard let folder = Snapshot.folder(in: CommandLine.arguments) else {
+                print("Usage: Rinsewrite --snapshot <folder> [--all]")
+                exit(EX_USAGE)
+            }
+            return Snapshot.run(into: folder)
         }
         let state = AppState.shared
         state.startUp()
@@ -83,6 +86,11 @@ final class UnchangingDefaults: UserDefaults {
 @MainActor
 enum Snapshot {
     nonisolated static var isRequested: Bool { CommandLine.arguments.contains("--snapshot") }
+    nonisolated static func folder(in arguments: [String]) -> String? {
+        guard let index = arguments.firstIndex(of: "--snapshot"), arguments.indices.contains(index + 1),
+              !arguments[index + 1].hasPrefix("--") else { return nil }
+        return arguments[index + 1]
+    }
     /// With `--all`: every page, the welcome window and what they show when something is wrong, to look over.
     private static var isEverything: Bool { CommandLine.arguments.contains("--all") }
 
@@ -189,6 +197,8 @@ enum Snapshot {
                         try? png.write(to: file)
                         print(file.path)
                     }
+                } else {
+                    print("The menu closed before it was drawn: \(file.lastPathComponent)")
                 }
                 openMenu?.cancelTracking()
             }
@@ -201,6 +211,7 @@ enum Snapshot {
     private static func render(_ view: some View, appearance: NSAppearance.Name, to file: URL) {
         let window = NSWindow(contentViewController: NSHostingController(rootView: view.background(Color(nsColor: .windowBackgroundColor))))
         window.isReleasedWhenClosed = false
+        window.ignoresMouseEvents = true // macOS may move it onto the screen
         window.styleMask = [.titled, .closable, .fullSizeContentView]
         window.titlebarAppearsTransparent = true
         window.appearance = NSAppearance(named: appearance)
