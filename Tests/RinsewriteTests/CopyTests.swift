@@ -12,6 +12,9 @@ final class CopyTests: XCTestCase {
     /// What the app does with a key.
     private var answer: (String) -> Void = { _ in }
 
+    /// The app's own, before a test changes it.
+    private static let writeTime = TextReplacer.writeTime
+
     override func setUp() {
         TextReplacer.pasteboard = .forTests()
         write("yours")
@@ -29,11 +32,11 @@ final class CopyTests: XCTestCase {
             self?.touched += 1
         }
         TextReplacer.slowApps = []
-        TextReplacer.writeTime = 0.1
+        TextReplacer.writeTime = Self.writeTime
     }
 
     override func tearDown() {
-        TextReplacer.writeTime = 0.1
+        TextReplacer.writeTime = Self.writeTime
         TextReplacer.unrestored?.later?.cancel()
         TextReplacer.unrestored = nil
         TextReplacer.unconfirmed = nil
@@ -103,6 +106,12 @@ final class CopyTests: XCTestCase {
         }
         wait(for: [answered], timeout: 5)
         return copied
+    }
+
+    /// The tests below give a slow Mac more time, so they wouldn't notice these getting shorter.
+    func testHowLongAnAppMayTakeToWrite() {
+        XCTAssertEqual(Self.writeTime, 0.1)
+        XCTAssertEqual(TextReplacer.ownWriteTime, 0.5)
     }
 
     func testSelection() {
