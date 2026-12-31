@@ -1019,7 +1019,7 @@ _HOW = r"(?:bien|mal)(?! \w+[ao]s?\b)|ah[ií]|aqu[ií]|all[ií]|all[aá]|ac[aá]
 _NO_AN = re.compile(r"(?:uni(?!n|mp|d|m)|us[aeiu]|util|eu|ewe|once|one|ouija|ubi|uri|ura|ukr|unanim)|(?:and|are|all|any|its|also|even|every|about|after|again|other|our|out|off|into|instead|als|ill|ive|aint|arent|url|usb|ufo"
                     r"|under|over|among|around|above|across|against|along|although|unless|until|anything|everything|everyone|anyone|including|ass|only|others|isnt|onto|upon|inside|outside|ought|okay|ugh|unlike)$", re.I)
 _TO_DO = r"\w+r(?:l[oae]s?|me|te|se|nos)*"  # "llamarte"
-_CAN_DO = r"(?:qu[eé]|para|pa|sin|pued[oe]s?|pueden|podemos|podr[ií]a\w*|quier[oe]s?|quieren|queremos|quer[ií]a\w*|gusta|gustar[ií]a|toca|(?:voy|vas|va|vamos|van|iba) a|ten[gd]?\w* que|hay que|s[eé]|sabes?|debo|debes?)"  # and what comes next is an infinitive
+_CAN_DO = r"(?:qu[eé]|q|para|pa|sin|pued[oe]s?|pueden|podemos|podr[ií]a\w*|quier[oe]s?|quieren|queremos|quer[ií]a\w*|gusta|gustar[ií]a|toca|(?:voy|vas|va|vamos|van|iba) a|ten[gd]?\w* (?:que|q)|hay (?:que|q)|s[eé]|sabes?|debo|debes?)"  # and what comes next is an infinitive
 _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for a, b in pairs] for code, pairs in {
     "en": [
         (r"(could|should|would|(?<!the )might|must) of(?! course)", r"\1 have"),
@@ -1092,13 +1092,14 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"hiba(s|n|mos)?", r"iba\1"),
         (rf"(?<!\bel )iva(s|n|mos)? a(?= {_TO_DO}\b)", r"iba\1 a"),
         (rf"boy h?a(?= {_TO_DO}\b)", "voy a"),
+        (r"boy(?= (?:a (?:la|las|los|el|casa|mi|tu|su)|al|contigo|con (?:mi|tu|el|la)|para (?:all[aá]|casa|el|la))\b)", "voy"),
         (r"bamos", "vamos"),
         (rf"((?:voy|vas?|vamos|vais|van|ibas?|iban|[ií]bamos|fui|fue|fuimos|fueron|ven|viene|vienes|vienen|vengo|vine|empiez[ao]|empez[oó]|empec[eé]|vuelv[eo]) )ha(?= {_TO_DO}\b)", r"\1a"),
         (r"ha(?= (?:mis?|tus?|sus?) \w)", "a"),  # "se lo dije ha mi madre"
         (r"aga(s|n|mos)?(?! khan\b)", r"haga\1"),
         (r"((?:teng[oa]s?|tien[eo]n?|tienes|ten[ií]a|tenemos|tener|dan?|mucha|much[ií]sima|de|con|sin|m[aá]s|pas[ao]r?|qu[eé]) )ambre", r"\1hambre"),
         (rf"((?:a|de) |{_CAN_DO} )aser(l[oae]s?|me|te|se|nos)?", r"\1hacer\2"),
-        (rf"((?!qu[eé] ){_CAN_DO} )(?-i:acer)(l[oae]s?|me|te|se|nos)?", r"\1hacer\2"),
+        (rf"((?!qu?[eé]? ){_CAN_DO} )(?-i:acer)(l[oae]s?|me|te|se|nos)?", r"\1hacer\2"),
         (r"vateria(s?)", r"batería\1"),
         (r"asique", "así que"),
         (r"(?<!\bel )(?<!\bun )(?<!\bdel )(?<!\bal )(?<!\bmedia )(?<!\bcada )asta(?= (?:ma[ñn]ana|luego|pronto|ahora|hoy|que|la vista|las? \d|el (?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|final)|entonces|siempre|nunca|aqu[ií]|ah[ií]|all[ií])\b)", "hasta"),
@@ -1113,6 +1114,7 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"der?repente", "de repente"),
         (r"((?:de|por|sin|puede|debe|deber[ií]a|podr[ií]a) )aver(?= \w+(?:[aií]do|icho|echo|isto|uesto|erto|ito)\b)", r"\1haber"),
         (r"((?:pued[ea]n?|podr[ií]an?|deben?|deber[ií]an?) )aver", r"\1haber"),
+        (r"((?:he|has|ha|hemos|hab[eé]is|han|hab[ií]as?|hab[ií]an|haber(?:l[oae]s?|me|te|se|nos)?) )hechado", r"\1echado"),
         (r"hechar(l[oae]s?|me|te|se|nos)?", r"echar\1"),
         (r"((?:me|te|l[oae]s?|nos|se|os) )hecha(s|n|mos)?(?= (?:mucho |tanto )?de menos\b)", r"\1echa\2"),
         (r"((?:me|te|les?|nos|yo|(?:me|te|se) l[oa]s?) )(?-i:page)(?! (?:up|down|rank)\b)", lambda m: m[1] + ("pagué" if _I_DID.search(m.string[: m.end(1)]) else "pague")),

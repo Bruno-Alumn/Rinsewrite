@@ -431,6 +431,7 @@ class Drift(unittest.TestCase):
             ("Spanish", "que te page tu hermano, puede aver problemas", "que te pague tu hermano, puede haber problemas"),
             ("Spanish", "el asta que sostiene la bandera, la savia, el iva a pagar, ay que dolor", None),
             ("Spanish", "la home page, un acer nuevo, que acer es mejor, está hecha de menos ingredientes, aga khan", None),
+            ("Spanish", "hay q aser la compra, la ha hechado de casa, boy a la playa", "hay q hacer la compra, la ha echado de casa, voy a la playa"),
             ("Spanish", "ya no me kree nada, mi amiga gimena", "ya no me cree nada, mi amiga gimena"),
             ("Spanish", "Haber si vienes para aya, se me callo", "A ver si vienes para allá, se me cayó"),
             ("Spanish", "va a haber que esperar, se callo un rato", None),
