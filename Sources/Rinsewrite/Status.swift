@@ -5,7 +5,8 @@ import Foundation
 enum Status: Equatable {
     case needsAccess
     case notInstalled
-    case loading
+    /// The note says why a rinse can't start even once it's loaded.
+    case loading(note: String? = nil)
     /// `isProblem`: the note says why the last rinse failed.
     case ready(note: String?, isProblem: Bool = false)
     case rinsing
@@ -16,7 +17,7 @@ enum Status: Equatable {
         switch self {
         case .needsAccess: "Needs Accessibility access"
         case .notInstalled: EngineClient.isOutdated ? "Engine needs an update" : "Engine not installed"
-        case .loading: "Loading the language model…"
+        case .loading(let note): note ?? "Loading the language model…"
         case .ready(let note?, isProblem: true): note
         case .ready(let note, _): note ?? "Ready"
         case .rinsing: "Rinsing…"

@@ -56,6 +56,8 @@ final class AppState: ObservableObject {
     @Published private(set) var loginItemFailed = false
 
     private let earlyPress = EarlyPress()
+    /// Ends the wait once the menu has closed.
+    private var endOfWait: DispatchWorkItem?
     private var hotKey: GlobalHotKey?
     private var idleTimer: Timer?
     private var setupTimer: Timer?
@@ -89,7 +91,7 @@ final class AppState: ObservableObject {
         if rinsing { return .rinsing }
         switch engineState {
         case .notInstalled: return .notInstalled
-        case .starting: return .loading
+        case .starting: return .loading(note: note)
         case .unloaded: return noteIsProblem && note != nil ? .ready(note: note, isProblem: true) : .unloaded
         case .failed(let message): return .failed(message)
         case .ready: return .ready(note: note, isProblem: noteIsProblem)
@@ -186,11 +188,11 @@ final class AppState: ObservableObject {
     /// Not while the menu is open: a change closes it.
     private func stopWaiting(_ outcome: EarlyPress.Outcome) {
         if MenuOpening.isOpen {
-            return DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-                // Pressed again since: that one has its own end.
-                if self?.earlyPress.isWaiting == false { self?.stopWaiting(outcome == .rinse ? .movedOn : outcome) }
-            }
+            let work = DispatchWorkItem { [weak self] in self?.stopWaiting(outcome == .rinse ? .movedOn : outcome) }
+            endOfWait = work
+            return DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
         }
+        endOfWait = nil
         isWaitingToRinse = false
         switch outcome {
         case .rinse: rinse()
@@ -210,6 +212,12 @@ final class AppState: ObservableObject {
     /// Rinse the selection (or the whole field) in the app in front.
     func rinse() {
         guard !rinsing else { return }
+        // Pressed again: how the early press before ended is old news.
+        if let endOfWait {
+            endOfWait.cancel()
+            self.endOfWait = nil
+            isWaitingToRinse = false
+        }
         refreshTrust()
         guard accessibilityTrusted else {
             Permissions.requestIfNeeded()

@@ -127,7 +127,7 @@ struct WelcomeView: View {
                     LabeledContent {
                         if model == .notInstalled {
                             installButton
-                        } else if model == .loading {
+                        } else if model == .loading() {
                             HStack(spacing: 6) {
                                 ProgressView().controlSize(.small)
                                 Text("Loading…")
@@ -207,7 +207,7 @@ struct WelcomeView: View {
     private var model: Status {
         switch state.engineState {
         case .notInstalled: .notInstalled
-        case .starting: .loading
+        case .starting: .loading()
         case .failed(let message): .failed(message)
         case .ready, .unloaded: state.rinsing ? .rinsing : .ready(note: nil)
         }
