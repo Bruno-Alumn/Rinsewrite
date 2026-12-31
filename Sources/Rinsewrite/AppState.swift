@@ -215,7 +215,8 @@ final class AppState: ObservableObject {
 
     /// Rinse the selection (or the whole field) in the app in front.
     func rinse() {
-        guard !rinsing else { return }
+        // While a shortcut is recorded, Settings is in front, and the menu still has the old one.
+        guard !rinsing, !recordingShortcut else { return }
         // Pressed again: how the early press before ended is old news.
         if let endOfWait {
             endOfWait.cancel()

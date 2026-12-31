@@ -34,6 +34,8 @@ final class InterfaceTests: XCTestCase {
             XCTAssertEqual(item.keyEquivalent, key, shortcut.display)
             XCTAssertEqual(item.keyEquivalentModifierMask.intersection([.control, .option, .shift, .command]), flags, shortcut.display)
         }
-        XCTAssertNil(Shortcut(keyCode: 10, flags: [.control], key: "Key 10").inMenus)
+        for key in ["Key 10", "⇞", "⇟", "↖", "↘"] {
+            XCTAssertNil(Shortcut(keyCode: 10, flags: [.control], key: key).inMenus, key)
+        }
     }
 }

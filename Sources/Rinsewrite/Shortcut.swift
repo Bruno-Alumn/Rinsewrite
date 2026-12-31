@@ -50,8 +50,10 @@ struct Shortcut: Codable, Equatable {
         return (names.filter { flags.contains($0.0) }.map(\.1) + [Self.spokenKeys[key] ?? key]).joined(separator: " ")
     }
 
-    /// For the shortcut column of a menu, or nil for keys it has no sign for.
+    /// For the shortcut column of a menu, or nil for keys it has no sign for. Page Up is one:
+    /// menus show it as ↑, which is the arrow key here. Home and End aren't ↖ and ↘ there either.
     var inMenus: KeyboardShortcut? {
+        guard !["⇞", "⇟", "↖", "↘"].contains(key) else { return nil }
         var modifiers: EventModifiers = []
         for (flag, modifier) in [(NSEvent.ModifierFlags.control, EventModifiers.control), (.option, .option),
                                  (.shift, .shift), (.command, .command)] where flags.contains(flag) {
@@ -73,7 +75,6 @@ struct Shortcut: Codable, Equatable {
 
     private static let menuKeys: [String: KeyEquivalent] = [
         "Space": .space, "↩": .return, "⌤": KeyEquivalent("\u{3}"), "⇥": .tab, "⌫": .delete, "⌦": .deleteForward,
-        "↖": .home, "↘": .end, "⇞": .pageUp, "⇟": .pageDown,
         "←": .leftArrow, "→": .rightArrow, "↓": .downArrow, "↑": .upArrow,
     ]
 
