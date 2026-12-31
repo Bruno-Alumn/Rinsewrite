@@ -325,6 +325,10 @@ class Drift(unittest.TestCase):
         self.assertEqual(prompts.novel_numbers("call at 3:30pm", "Call at 1:30 pm."), ["1"])
         self.assertEqual(prompts.novel_numbers("at 3pm, $1,249.99", "At 3:00 PM, $1249.99."), [])
 
+    @unittest.skipUnless(importlib.util.find_spec("lingua"), "needs the engine's packages")
+    def test_a_misspelled_word_does_not_hide_the_language(self):
+        self.assertEqual(prompts.detect("que me pagen")[0], "Spanish")
+
     def test_typo_hints(self):
         hints = dict((w, c) for w, c in prompts.typo_hints("danm i reely wath compatance", "English"))
         self.assertEqual(hints["danm"][0], "damn")
@@ -400,8 +404,8 @@ class Drift(unittest.TestCase):
             ("Spanish", "cuando llege, que me pagen y que empieze ya", "cuando llegue, que me paguen y que empiece ya"),
             ("Spanish", "Vezes, luzes, hize, cojer, recojer, jente, elejir, elije", "Veces, luces, hice, coger, recoger, gente, elegir, elige"),
             ("Spanish", "busce y saqe, vergenza, averige, le dige", "busque y saque, vergüenza, averigüe, le dije"),
-            ("Spanish", "yo saqe la basura. ya la apage. ayer no te page", "yo saqué la basura. ya la apagué. ayer no te page"),
-            ("Spanish", "quiere que yo saqe la basura, si ya apage da igual", "quiere que yo saque la basura, si ya apague da igual"),
+            ("Spanish", "yo saqe la basura. ya la apage. ayer no te page", "yo saqué la basura. ya la apagué. ayer no te pagué"),
+            ("Spanish", "quiere que yo saqe la basura, si ya apage da igual", "quiere que yo saque la basura, si ya apagué da igual"),
             ("Spanish", "cerrá la caja, un coce, mil grazie, el garage, zebra, un page, Llege", None),
             ("Spanish", "Jiro quiere agua, y jime y marce también", None),
             ("Spanish", "Jerald no viene", None),
@@ -411,13 +415,23 @@ class Drift(unittest.TestCase):
             ("Spanish", "el método gets devuelve una línea", None),
             ("Spanish", "ya haze mucho calor, yo porqe no sabía nada", "ya hace mucho calor, yo porque no sabía nada"),
             ("Spanish", "ya se apage la luz sola", "ya se apague la luz sola"),
-            ("Spanish", "ya se lo entrege, ya le page y ayer averige todo", "ya se lo entregué, ya le page y ayer averigüé todo"),
+            ("Spanish", "ya se lo entrege, ya le page y ayer averige todo", "ya se lo entregué, ya le pagué y ayer averigüé todo"),
             ("Spanish", "prozesó los datos, marqé el número y apagé la luz, paraplégico", "procesó los datos, marqué el número y apagué la luz, parapléjico"),
             ("Spanish", "espero q ya llege, quizás ya llege, aunqe ya llege tarde", "espero q ya llegue, quizás ya llegue, aunque ya llegue tarde"),
             ("Spanish", "quiere q yo saqe la basura", "quiere q yo saque la basura"),
             ("Spanish", "Fabrizio ganó, el lazio y maurizio, un zine de jive", None),
             ("Spanish", "Maurizio vino", None),
             ("Spanish", "Kedamos mañana", "Quedamos mañana"),
+            ("Spanish", "que lo agan ellos, tengo ambre, me gusta aser deporte, no puedo aserlo", "que lo hagan ellos, tengo hambre, me gusta hacer deporte, no puedo hacerlo"),
+            ("Spanish", "asta mañana, bamos al cine, boy a salir, voy ha comer", "hasta mañana, vamos al cine, voy a salir, voy a comer"),
+            ("Spanish", "no ay nadie, ay que comprar leche, asique iva a llamarte", "no hay nadie, hay que comprar leche, así que iba a llamarte"),
+            ("Spanish", "no savia nada, ya savemos eso, te devo dinero, sin vateria", "no sabía nada, ya sabemos eso, te debo dinero, sin batería"),
+            ("Spanish", "se lo dije ha mi madre, de aver dicho eso, derrepente, hecharle ganas, te hecha de menos",
+             "se lo dije a mi madre, de haber dicho eso, de repente, echarle ganas, te echa de menos"),
+            ("Spanish", "que te page tu hermano, puede aver problemas", "que te pague tu hermano, puede haber problemas"),
+            ("Spanish", "el asta que sostiene la bandera, la savia, el iva a pagar, ay que dolor", None),
+            ("Spanish", "la home page, un acer nuevo, que acer es mejor, está hecha de menos ingredientes, aga khan", None),
+            ("Spanish", "ya no me kree nada, mi amiga gimena", "ya no me cree nada, mi amiga gimena"),
             ("Spanish", "Haber si vienes para aya, se me callo", "A ver si vienes para allá, se me cayó"),
             ("Spanish", "va a haber que esperar, se callo un rato", None),
             ("Spanish", "se callo por miedo, podría haber quien no venga, puede haber si quieres", None),

@@ -247,6 +247,8 @@ def detect(text: str) -> tuple[str | None, float]:
     best = max(scores, key=scores.get)
     total = sum(scores.values()) or 1.0
     conf = scores[best] / total
+    if best == "Spanish" and 0.3 <= conf < 0.45 and any(_misspelled_sound(w) for w in words):  # "que me pagen"
+        conf = 0.45
     return (best if conf >= 0.45 else None), conf
 
 
@@ -935,14 +937,16 @@ _WITH_K = re.compile(r"(?:okup\w+|pekes?|komodo|kana|kanto|bbk|kite\w*|hike|hake
 # Spanish writes one sound in two ways, depending on the vowel after it: "llego", but "llegue".
 _SAME_SOUND = [(re.compile(a), b) for a, b in (("g(?=[eiéí])", "gu"), ("g(?=[eé])", "gü"), ("q(?=[eiéí])", "qu"), ("(?<=..)c(?=[eé])", "qu"), ("z(?=[eiéí])", "c"), ("j(?=[eiéí])", "g"), ("g(?=[ei])", "j"))]
 
-_RIGHT_SOUND = {"coce", "grazie", "jime", "jiro", "marce"}  # a kick, Italian, and names
+# A kick, Italian, and names that differ from others by such a letter.
+_RIGHT_SOUND = set("""coce grazie jime jiro marce gimena genny gennie gennifer geremy gessica gesse gean geanne georgie jerard
+    jerardo jerald jeoffrey jina jijon jiovanni jiordano vinzent vinzenzo marzel laurenze constanze maurize patrize zindy zelia luziano graziela nijel""".split())
 _FOREIGN_SOUND = re.compile(r"zi[oa]s?$")  # "Fabrizio", "Lazio", "Venezia"
 _WRONG_SOUND = {"coje", "cojiendo", "haze"}  # the word list has these, from people who misspelled them
 
 
 # What comes right before what you did, where a sentence or a part of it starts: "ya apage la luz". Not
-# after a wish or a condition: "espero q ya llege", "si yo page".
-_I_DID = re.compile(r"^(?!.*\b(?:q|k|[qk]u?e|[qck]u?ando|ojal[aá]|aun[qk]\w*|donde|si|quien|quiera|como|hasta|mientras|quiz[aá]s?|tal vez|para|pa)\b[^.!?;\n]*$)(?:.*[.,;:!?\n]\s*|.*\b(?:y|pero) )?(?:yo|ya|ayer|anoche)(?: no)?(?: (?:me|te|les?|(?:(?:me|te|se) )?l[oa]s?))? $", re.I | re.S)
+# after a wish or a condition: "espero q ya llege". After "si" it's what you did too: "si ya te page".
+_I_DID = re.compile(r"^(?:(?:.*(?<![\w'])(?<!como ))?si |(?!.*\b(?:q|k|[qk]u?e|[qck]u?ando|ojal[aá]|aun[qk]\w*|donde|quien|quiera|como|hasta|mientras|quiz[aá]s?|tal vez|para|pa)\b[^.!?;\n]*$)(?:.*[.,;:!?\n]\s*|(?:.*\b)?(?:y|pero) )?)(?:yo|ya|ayer|anoche)(?: no)?(?: (?:me|te|les?|(?:(?:me|te|se) )?l[oa]s?))? $", re.I | re.S)
 
 
 def _i_did(w: str) -> str | None:
@@ -950,6 +954,8 @@ def _i_did(w: str) -> str | None:
     stem = w[:-1]
     stem = next((stem[: -len(a)] + b for a, b in (("gü", "gu"), ("gu", "g"), ("qu", "c"), ("c", "z")) if stem.endswith(a)), stem)
     known = _freqs("es").get(stem + "ar", 0.0) >= 3.0 and (w[:-1] + "é" in _freqs("es") or w[:-1] + "é" in _rare("es"))
+    if any(not i.endswith("ar") for i in verbs.infinitives(w)):  # "no me cree" is from creer, not crear
+        return None
     return w[:-1] + "é" if w.endswith("e") and known else None
 
 
@@ -1012,6 +1018,8 @@ _WOULD = ("like|be|rather|never|do|better|love|have|been|prefer|go|really|had|he
 _HOW = r"(?:bien|mal)(?! \w+[ao]s?\b)|ah[ií]|aqu[ií]|all[ií]|all[aá]|ac[aá]|(?!cuando\b|blando\b)\w+(?:[aiy]e?ndo)"  # what follows "estás", and not "estas"
 _NO_AN = re.compile(r"(?:uni(?!n|mp|d|m)|us[aeiu]|util|eu|ewe|once|one|ouija|ubi|uri|ura|ukr|unanim)|(?:and|are|all|any|its|also|even|every|about|after|again|other|our|out|off|into|instead|als|ill|ive|aint|arent|url|usb|ufo"
                     r"|under|over|among|around|above|across|against|along|although|unless|until|anything|everything|everyone|anyone|including|ass|only|others|isnt|onto|upon|inside|outside|ought|okay|ugh|unlike)$", re.I)
+_TO_DO = r"\w+r(?:l[oae]s?|me|te|se|nos)*"  # "llamarte"
+_CAN_DO = r"(?:qu[eé]|para|pa|sin|pued[oe]s?|pueden|podemos|podr[ií]a\w*|quier[oe]s?|quieren|queremos|quer[ií]a\w*|gusta|gustar[ií]a|toca|(?:voy|vas|va|vamos|van|iba) a|ten[gd]?\w* que|hay que|s[eé]|sabes?|debo|debes?)"  # and what comes next is an infinitive
 _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for a, b in pairs] for code, pairs in {
     "en": [
         (r"(could|should|would|(?<!the )might|must) of(?! course)", r"\1 have"),
@@ -1082,7 +1090,32 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"((?:^|(?<=[,.!?¿¡] ))(?:(?:entonces|bueno|oye|pues|y|pero) )?)que(?= (?:hacemos|haces|onda|hora es)\b)", r"\1qué"),
         (r"((?:^|(?<=[,.!?¿¡] ))(?:(?:hola|oye|bueno|ey|hey|buenas|y|pero) )?)que(?= tal\b)", r"\1qué"),
         (r"hiba(s|n|mos)?", r"iba\1"),
-        (r"(?<!\bel )iva(s|n|mos)? a(?= \w+r\b)", r"iba\1 a"),
+        (rf"(?<!\bel )iva(s|n|mos)? a(?= {_TO_DO}\b)", r"iba\1 a"),
+        (rf"boy h?a(?= {_TO_DO}\b)", "voy a"),
+        (r"bamos", "vamos"),
+        (rf"((?:voy|vas?|vamos|vais|van|ibas?|iban|[ií]bamos|fui|fue|fuimos|fueron|ven|viene|vienes|vienen|vengo|vine|empiez[ao]|empez[oó]|empec[eé]|vuelv[eo]) )ha(?= {_TO_DO}\b)", r"\1a"),
+        (r"ha(?= (?:mis?|tus?|sus?) \w)", "a"),  # "se lo dije ha mi madre"
+        (r"aga(s|n|mos)?(?! khan\b)", r"haga\1"),
+        (r"((?:teng[oa]s?|tien[eo]n?|tienes|ten[ií]a|tenemos|tener|dan?|mucha|much[ií]sima|de|con|sin|m[aá]s|pas[ao]r?|qu[eé]) )ambre", r"\1hambre"),
+        (rf"((?:a|de) |{_CAN_DO} )aser(l[oae]s?|me|te|se|nos)?", r"\1hacer\2"),
+        (rf"((?!qu[eé] ){_CAN_DO} )(?-i:acer)(l[oae]s?|me|te|se|nos)?", r"\1hacer\2"),
+        (r"vateria(s?)", r"batería\1"),
+        (r"asique", "así que"),
+        (r"(?<!\bel )(?<!\bun )(?<!\bdel )(?<!\bal )(?<!\bmedia )(?<!\bcada )asta(?= (?:ma[ñn]ana|luego|pronto|ahora|hoy|que|la vista|las? \d|el (?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|final)|entonces|siempre|nunca|aqu[ií]|ah[ií]|all[ií])\b)", "hasta"),
+        (r"ay que (\w+r)(?=(?:l[oae]s?|me|te|se|nos)?\b)", lambda m: "hay que " + m[1] if m[1].lower() in verbs.infinitives(m[1]) else m[0]),
+        (r"(no |ya no |si no )ay", r"\1hay"),
+        (r"ay(?= (?:much[oa]s?|poc[oa]s?|algo|alguien)\b)", "hay"),
+        (r"((?:no|ya|yo|nunca|lo|se) )savia(s|n|mos)?(?! de\b)", r"\1sabía\2"),
+        (r"savemos", "sabemos"),
+        (r"((?:lo|no|ya|si|t[uú]|que|como) )saves", r"\1sabes"),
+        (rf"({_CAN_DO} )saver(l[oa]s?)?", r"\1saber\2"),
+        (r"((?:me|te|les?|nos|se) (?:l[oa]s? )?)dev(o|es?|emos|en)", r"\1deb\2"),
+        (r"der?repente", "de repente"),
+        (r"((?:de|por|sin|puede|debe|deber[ií]a|podr[ií]a) )aver(?= \w+(?:[aií]do|icho|echo|isto|uesto|erto|ito)\b)", r"\1haber"),
+        (r"((?:pued[ea]n?|podr[ií]an?|deben?|deber[ií]an?) )aver", r"\1haber"),
+        (r"hechar(l[oae]s?|me|te|se|nos)?", r"echar\1"),
+        (r"((?:me|te|l[oae]s?|nos|se|os) )hecha(s|n|mos)?(?= (?:mucho |tanto )?de menos\b)", r"\1echa\2"),
+        (r"((?:me|te|les?|nos|yo|(?:me|te|se) l[oa]s?) )(?-i:page)(?! (?:up|down|rank)\b)", lambda m: m[1] + ("pagué" if _I_DID.search(m.string[: m.end(1)]) else "pague")),
         (r"(que|q|ojal[aá]|qui[sz][aá]s?) valla(s|n|mos)?", r"\1 vaya\2"),
         (r"(que|q|ojal[aá]|qui[sz][aá]s?|(?:no se|no s[eé]) si) halla(s|n|mos)?", r"\1 haya\2"),
         (r"(he|has|ha|hemos|han|hab[ií]as?|hab[ií]an) echo", r"\1 hecho"),
@@ -1099,7 +1132,7 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"(otra|tal|una|cada|alguna|primera|[uú]ltima|pr[oó]xima) ves", r"\1 vez"),
         (r"enserio", "en serio"),
         (r"osea", "o sea"),
-        (r"porfavor", "por favor"),
+        (r"porfa[vb]or", "por favor"),
         (r"nose(?= (?:que|q|qu[eé]|si|d[oó]nde|c[oó]mo|cu[aá]ndo|por|nada)\b)", "no sé"),
         (r"(no|ya) se(?= (?:si|q|qu[eé]|d[oó]nde|c[oó]mo|cu[aá]ndo|qui[eé]n(?:es)?|cu[aá]l(?:es)?|cu[aá]nt[oa]s?|por ?qu[eé])\b)", r"\1 sé"),
         (r"(no sé (?:a |de |con |en |por |para )?)donde", r"\1dónde"),

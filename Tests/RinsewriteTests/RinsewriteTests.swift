@@ -328,6 +328,8 @@ final class UpdaterTests: XCTestCase {
         XCTAssertEqual(release("### Menu\n\n- One\n  goes on.\n\n### Settings\n\nA paragraph\nof two lines.\n\nAnother.\n- Two by @someone in #3\n\n**Full Changelog**: a...b").changes,
                        ["One goes on.", "A paragraph of two lines.", "Another.", "Two"])
         XCTAssertEqual(release("### Spanish\r\n\r\n- One\r\n  goes on.\r\n- \r\n- Two").changes, ["One goes on.", "Two"])
+        XCTAssertEqual(release("***\n- **\n  One\n-\tTwo\n- by @someone\n\n1. Three\n   goes on\n2. Four\n___").changes,
+                       ["One", "Two", "1. Three goes on", "2. Four"])
         XCTAssertEqual(release(nil).changes, [])
         XCTAssertEqual(release("").changes, [])
     }

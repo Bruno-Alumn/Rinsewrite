@@ -197,12 +197,16 @@ DMG the way the updater does and publishes it. The in-app updater needs the
   when one swap of letters gives a common word and no other: of 1,537,233 lower-case words in Tatoeba
   it changes 28, all typos. "ya apage" becomes "apagué" by the words right before it
   (`_I_DID`), where they start a clause ("espero q ya llege" is a wish) and if it's a verb in -ar
-  ("ya hacé" was wrong). An accent that was typed stays ("apagé"). "te page" stays: "page" is in the word list. No eval has such words.
+  ("ya hacé" was wrong). An accent that was typed stays ("apagé"). No eval has such words.
   Names and words without their accent look like that too ("Jiro", "Gimenez", "jiron"): so do foreign words
   ("Lazio", "zine", "gest"): try /usr/share/dict/propernames, `rare_it.txt` and the like after changing it.
   It only settles text and gives no typo hints: "llege" is in one of the prompt's examples, and its
   hint losing one word cost 1 to 3 points in several evals, English too. After changing
   `typo_hints`, compare `prompts.prefix` for all 15 modes with the last release's.
+- `_MIXED_UP["es"]` also has misspellings the model read as other words ("tengo ambre" -> "Tengo amor").
+  Only those with one possible reading, by the words around them where a real word looks the same ("el
+  asta", "la savia", "un acer"): of 148,219 correct sentences from Tatoeba one changes, "Voy ha dejar".
+  "quando" and "estava" stay, `others.py` takes them for Portuguese.
 - `test_plain.py` (needs the model and Tatoeba's sentences) types correct
   everyday sentences the way people do and lists what comes back different. It
   finds more than the evals do. Of 250 sentences (seed 2), it changes 7 in

@@ -39,16 +39,17 @@ struct Release: Decodable, Equatable {
         var wraps = false
         for raw in (notes ?? "").split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) { // GitHub's own editor saves "\r\n"
             var line = raw.trimmingCharacters(in: .whitespaces)
-            guard !["", "-", "*", "---"].contains(line), !line.hasPrefix("#"), !line.hasPrefix("**Full Changelog**") else {
+            // An empty line, a rule ("---", "***"), a heading.
+            guard !line.allSatisfy("-*_ ".contains), !line.hasPrefix("#"), !line.hasPrefix("**Full Changelog**") else {
                 wraps = false
                 continue
             }
             if let by = line.range(of: " by @", options: .backwards) { line = String(line[..<by.lowerBound]) }
             line = line.replacingOccurrences(of: "**", with: "")
-            if line.hasPrefix("* ") || line.hasPrefix("- ") {
-                items.append(line.dropFirst(2).trimmingCharacters(in: .whitespaces))
-            } else if wraps, let last = items.popLast() {
-                items.append(last + " " + line)
+            if let bullet = line.range(of: #"^[-*+](\s+|$)"#, options: .regularExpression) {
+                items.append(line[bullet.upperBound...].trimmingCharacters(in: .whitespaces))
+            } else if wraps, let last = items.last, line.range(of: #"^\d+[.)]\s"#, options: .regularExpression) == nil {
+                items[items.count - 1] = last.isEmpty ? line : last + " " + line
             } else {
                 items.append(line)
             }
