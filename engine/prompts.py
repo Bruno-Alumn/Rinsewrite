@@ -945,8 +945,15 @@ _WRONG_SOUND = {"coje", "cojiendo", "haze"}  # the word list has these, from peo
 
 
 # What comes right before what you did, where a sentence or a part of it starts: "ya apage la luz". Not
-# after a wish or a condition: "espero q ya llege". After "si" it's what you did too: "si ya te page".
-_I_DID = re.compile(r"^(?:(?:.*(?<![\w'])(?<!como ))?si |(?!.*\b(?:q|k|[qk]u?e|[qck]u?ando|ojal[aá]|aun[qk]\w*|donde|quien|quiera|como|hasta|mientras|quiz[aá]s?|tal vez|para|pa)\b[^.!?;\n]*$)(?:.*[.,;:!?\n]\s*|(?:.*\b)?(?:y|pero) )?)(?:yo|ya|ayer|anoche)(?: no)?(?: (?:me|te|les?|(?:(?:me|te|se) )?l[oa]s?))? $", re.I | re.S)
+# after a wish or a condition: "espero q ya llege".
+_TO_ME = r"(?: no)?(?: (?:me|te|les?|(?:(?:me|te|se) )?l[oa]s?))? $"
+_I_DID = re.compile(r"^(?!.*\b(?:q|k|[qk]u?e|[qck]u?ando|ojal[aá]|aun[qk]\w*|donde|si|quien|quiera|como|hasta|mientras|quiz[aá]s?|tal vez|para|pa)\b[^.!?;\n]*$)"
+                    r"(?:.*[.,;:!?\n]\s*|.*\b(?:y|pero) )?(?:yo|ya|ayer|anoche)" + _TO_ME, re.I | re.S)
+_IF_I_DID = re.compile(r"(?<![\w'])(?<!como )(?<!por )si(?: yo| ya| ayer| anoche)?" + _TO_ME, re.I)  # "si ya te page", "si no llege"
+
+
+def _is_past(before: str) -> bool:
+    return bool(_I_DID.search(before) or _IF_I_DID.search(before))
 
 
 def _i_did(w: str) -> str | None:
@@ -1019,6 +1026,7 @@ _HOW = r"(?:bien|mal)(?! \w+[ao]s?\b)|ah[ií]|aqu[ií]|all[ií]|all[aá]|ac[aá]
 _NO_AN = re.compile(r"(?:uni(?!n|mp|d|m)|us[aeiu]|util|eu|ewe|once|one|ouija|ubi|uri|ura|ukr|unanim)|(?:and|are|all|any|its|also|even|every|about|after|again|other|our|out|off|into|instead|als|ill|ive|aint|arent|url|usb|ufo"
                     r"|under|over|among|around|above|across|against|along|although|unless|until|anything|everything|everyone|anyone|including|ass|only|others|isnt|onto|upon|inside|outside|ought|okay|ugh|unlike)$", re.I)
 _TO_DO = r"\w+r(?:l[oae]s?|me|te|se|nos)*"  # "llamarte"
+_I_GO = r"(?:^|(?<=[\n.,;:!?¿¡] )|(?<=[\n¿¡]))(?:(?:y|pero|que|q|si|no|ya|yo|hoy|ma[ñn]ana|luego|ahora|siempre|nunca|tambi[eé]n|me|te|le|se|lo|la|hola|bueno|pues|ok|vale) )*"
 _CAN_DO = r"(?:qu[eé]|q|para|pa|sin|pued[oe]s?|pueden|podemos|podr[ií]a\w*|quier[oe]s?|quieren|queremos|quer[ií]a\w*|gusta|gustar[ií]a|toca|(?:voy|vas|va|vamos|van|iba) a|ten[gd]?\w* (?:que|q)|hay (?:que|q)|s[eé]|sabes?|debo|debes?)"  # and what comes next is an infinitive
 _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for a, b in pairs] for code, pairs in {
     "en": [
@@ -1091,21 +1099,22 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"((?:^|(?<=[,.!?¿¡] ))(?:(?:hola|oye|bueno|ey|hey|buenas|y|pero) )?)que(?= tal\b)", r"\1qué"),
         (r"hiba(s|n|mos)?", r"iba\1"),
         (rf"(?<!\bel )iva(s|n|mos)? a(?= {_TO_DO}\b)", r"iba\1 a"),
-        (rf"boy h?a(?= {_TO_DO}\b)", "voy a"),
-        (r"boy(?= (?:a (?:la|las|los|el|casa|mi|tu|su)|al|contigo|con (?:mi|tu|el|la)|para (?:all[aá]|casa|el|la))\b)", "voy"),
+        (rf"({_I_GO})boy h?a(?= {_TO_DO}\b)", r"\1voy a"),  # not "la game boy a casa"
+        (rf"({_I_GO})boy(?= (?:a (?:la|las|los|el|casa|mi|tu|su)|al|contigo|con (?:mi|tu|el|la)|para (?:all[aá]|casa|el|la))\b)", r"\1voy"),
         (r"bamos", "vamos"),
         (rf"((?:voy|vas?|vamos|vais|van|ibas?|iban|[ií]bamos|fui|fue|fuimos|fueron|ven|viene|vienes|vienen|vengo|vine|empiez[ao]|empez[oó]|empec[eé]|vuelv[eo]) )ha(?= {_TO_DO}\b)", r"\1a"),
         (r"ha(?= (?:mis?|tus?|sus?) \w)", "a"),  # "se lo dije ha mi madre"
-        (r"aga(s|n|mos)?(?! khan\b)", r"haga\1"),
-        (r"((?:teng[oa]s?|tien[eo]n?|tienes|ten[ií]a|tenemos|tener|dan?|mucha|much[ií]sima|de|con|sin|m[aá]s|pas[ao]r?|qu[eé]) )ambre", r"\1hambre"),
+        (r"(?-i:aga)(s|n|mos)?(?! khan\b)", r"haga\1"),
+        (r"((?:teng[oa]s?|tien[eo]n?|tienes|ten[ií]a|tenemos|tener|dan?|mucha|much[ií]sima|de|con|sin|m[aá]s|pas[ao]r?|qu[eé]) )(?-i:ambre)", r"\1hambre"),
         (rf"((?:a|de) |{_CAN_DO} )aser(l[oae]s?|me|te|se|nos)?", r"\1hacer\2"),
-        (rf"((?!qu?[eé]? ){_CAN_DO} )(?-i:acer)(l[oae]s?|me|te|se|nos)?", r"\1hacer\2"),
+        (rf"((?!qu?[eé]? |para |pa |sin |gusta){_CAN_DO} )(?-i:acer)(l[oae]s?|me|te|se|nos)?", r"\1hacer\2"),
         (r"vateria(s?)", r"batería\1"),
         (r"asique", "así que"),
-        (r"(?<!\bel )(?<!\bun )(?<!\bdel )(?<!\bal )(?<!\bmedia )(?<!\bcada )asta(?= (?:ma[ñn]ana|luego|pronto|ahora|hoy|que|la vista|las? \d|el (?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|final)|entonces|siempre|nunca|aqu[ií]|ah[ií]|all[ií])\b)", "hasta"),
-        (r"ay que (\w+r)(?=(?:l[oae]s?|me|te|se|nos)?\b)", lambda m: "hay que " + m[1] if m[1].lower() in verbs.infinitives(m[1]) else m[0]),
+        (r"(?<!\bel )(?<!\bun )(?<!\bdel )(?<!\bal )(?<!\bmedia )(?<!\bcada )(?<!\bsu )(?<!\bmi )(?<!\btu )(?<!\bla )(?<!\buna )(?<!\besta )(?<!\besa )(?<!\botra )asta(?= (?:ma[ñn]ana|luego|pronto|ahora|hoy|que|la vista|las? \d|el (?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|final)|entonces|siempre|nunca|aqu[ií]|ah[ií]|all[ií])\b)", "hasta"),
+        (r"ay que (\w+r)(?=(?:l[oae]s?|me|te|se|nos)?\b)", lambda m: "hay que " + m[1] if m[1].lower() in verbs.infinitives(m[1]) and m[1].lower() not in ("placer", "poder", "amanecer", "atardecer", "anochecer") else m[0]),
         (r"(no |ya no |si no )ay", r"\1hay"),
-        (r"ay(?= (?:much[oa]s?|poc[oa]s?|algo|alguien)\b)", "hay"),
+        # not "ay muchas gracias", "ay algo me picó"
+        (r"ay(?= (?:(?:tan|bas|demasiad|much|poc)\w*[oa]s? (?:que \w+r|gente|personas?|trabajo|tr[aá]fico|cosas?|problemas?|ruido|sitios?|espacio|tiempo|comida|opciones|formas|maneras|diferencias?|dinero)|algo (?:que|en|de|para|m[aá]s|raro|mal)|alguien (?:que|en|m[aá]s|ah[ií]|aqu[ií]|all[ií]))\b)", "hay"),
         (r"((?:no|ya|yo|nunca|lo|se) )savia(s|n|mos)?(?! de\b)", r"\1sabía\2"),
         (r"savemos", "sabemos"),
         (r"((?:lo|no|ya|si|t[uú]|que|como) )saves", r"\1sabes"),
@@ -1117,7 +1126,7 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"((?:he|has|ha|hemos|hab[eé]is|han|hab[ií]as?|hab[ií]an|haber(?:l[oae]s?|me|te|se|nos)?) )hechado", r"\1echado"),
         (r"hechar(l[oae]s?|me|te|se|nos)?", r"echar\1"),
         (r"((?:me|te|l[oae]s?|nos|se|os) )hecha(s|n|mos)?(?= (?:mucho |tanto )?de menos\b)", r"\1echa\2"),
-        (r"((?:me|te|les?|nos|yo|(?:me|te|se) l[oa]s?) )(?-i:page)(?! (?:up|down|rank)\b)", lambda m: m[1] + ("pagué" if _I_DID.search(m.string[: m.end(1)]) else "pague")),
+        (r"((?:me|te|les?|nos|yo|(?:me|te|se) l[oa]s?) )(?-i:page)(?! (?:up|down|rank)\b)", lambda m: m[1] + ("pagué" if _is_past(m.string[: m.end(1)]) else "pague")),
         (r"(que|q|ojal[aá]|qui[sz][aá]s?) valla(s|n|mos)?", r"\1 vaya\2"),
         (r"(que|q|ojal[aá]|qui[sz][aá]s?|(?:no se|no s[eé]) si) halla(s|n|mos)?", r"\1 haya\2"),
         (r"(he|has|ha|hemos|han|hab[ií]as?|hab[ií]an) echo", r"\1 hecho"),
@@ -1253,7 +1262,7 @@ def settle(text: str, lang: str | None) -> str:
         new = (_contraction(w.lower()) or _spoken(w.lower()) if code == "fr" else None) or _respelled(w.lower(), code)
         if not new and code == "es" and (new := _misspelled_sound(w.lower())) and w[0].isupper() and _freqs(code).get(new, 0.0) < (5.0 if new[0] != w[0].lower() else 3.5):
             return w  # "Jerald" starts the sentence, but it's a name; "Jente" isn't
-        if new and code == "es" and _I_DID.search(text[: m.start()]):
+        if new and code == "es" and _is_past(text[: m.start()]):
             new = _i_did(new) or new  # "ya apage la luz" -> "ya apagué"
         return like(new, m) if new else w
 
@@ -1519,7 +1528,7 @@ def typo_hints(text: str, lang: str | None) -> list[tuple[str, list[str]]]:
             continue
         if code == "fr" and w.endswith("es") and _YOU.search(text[: m.start()]) and is_form(w, code):  # "tu me rapportes" isn't "rapportés"
             continue
-        if len(w) < 3 or w in _SLANG or w in MEANS[code] or (raw[0].isupper() and m.start() > 0):
+        if len(w) < 3 or w in _SLANG or w in MEANS[code] or code == "es" and w in _RIGHT_SOUND or (raw[0].isupper() and m.start() > 0):
             continue  # short words, slang, and capitalized names are left to the model
         if freq.get(w, 0.0) >= (3.0 if code == "en" and len(w) == 3 else 2.8) or w in _rare(code) or m.start() in foreign:
             continue

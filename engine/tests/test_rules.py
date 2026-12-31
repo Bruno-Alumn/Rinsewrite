@@ -346,6 +346,7 @@ class Drift(unittest.TestCase):
         self.assertEqual(prompts.typo_hints("j'ai oublié de t'envoyer l'adresse, c'est bon", "French"), [])
         self.assertEqual(prompts.typo_hints("tu me rapportes du pain", "French"), [])
         self.assertEqual(prompts.typo_hints("oat milk in a wok", "English"), [])
+        self.assertEqual(prompts.typo_hints("mi amiga genny", "Spanish"), [])  # a name: "gente" was offered
         # One of the prompt's examples has this word: other hints for it change what the model writes in every language.
         self.assertIn("Likely typos: llege → llegue or llegó or luego\n", prompts.prefix(0))
         self.assertEqual(accents.settle("Bonne courage !", "French"), "Bon courage !")
@@ -432,6 +433,10 @@ class Drift(unittest.TestCase):
             ("Spanish", "el asta que sostiene la bandera, la savia, el iva a pagar, ay que dolor", None),
             ("Spanish", "la home page, un acer nuevo, que acer es mejor, está hecha de menos ingredientes, aga khan", None),
             ("Spanish", "hay q aser la compra, la ha hechado de casa, boy a la playa", "hay q hacer la compra, la ha echado de casa, voy a la playa"),
+            ("Spanish", "ay muchas gracias, ay mucho ánimo, ay algo me picó, ay que placer", None),
+            ("Spanish", "ay mucha gente, ay algo raro, ay alguien ahí", "hay mucha gente, hay algo raro, hay alguien ahí"),
+            ("Spanish", "la game boy a casa, un cargador para acer, me gusta acer, hola Aga, con Ambre", None),
+            ("Spanish", "si te page ayer, si no llege a tiempo", "si te pagué ayer, si no llegué a tiempo"),
             ("Spanish", "ya no me kree nada, mi amiga gimena", "ya no me cree nada, mi amiga gimena"),
             ("Spanish", "Haber si vienes para aya, se me callo", "A ver si vienes para allá, se me cayó"),
             ("Spanish", "va a haber que esperar, se callo un rato", None),

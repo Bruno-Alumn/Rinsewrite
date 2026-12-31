@@ -8,9 +8,9 @@ on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 ### Spanish
 
 - More common misspellings are corrected from Light on: "tengo ambre", "que lo
-  agan ellos", "me gusta aser deporte", "no ay nadie", "asta mañana", "boy a
-  salir", "asique". Before, some stayed as typed and some became other words:
-  "tengo ambre" ended as "Tengo amor".
+  agan ellos", "me gusta aser deporte", "ay que comprar leche", "asta mañana",
+  "boy a salir", "asique". Before, some stayed as typed and some became other
+  words: "tengo ambre" ended as "Tengo amor".
 - "te page ayer" becomes "te pagué ayer", and "que me pagen" is corrected even
   when it's the whole message.
 - "ya no me kree nada" is "ya no me cree nada" again. 1.3.1 made it "creé".

@@ -46,9 +46,11 @@ struct Release: Decodable, Equatable {
             }
             if let by = line.range(of: " by @", options: .backwards) { line = String(line[..<by.lowerBound]) }
             line = line.replacingOccurrences(of: "**", with: "")
-            if let bullet = line.range(of: #"^[-*+](\s+|$)"#, options: .regularExpression) {
+            // A numbered change isn't indented; "2025." at the start of a wrapped line is.
+            let marker = raw.first?.isNumber == true ? #"^\d{1,2}[.)]\s+"# : #"^[-*+](\s+|$)"#
+            if let bullet = line.range(of: marker, options: .regularExpression) {
                 items.append(line[bullet.upperBound...].trimmingCharacters(in: .whitespaces))
-            } else if wraps, let last = items.last, line.range(of: #"^\d+[.)]\s"#, options: .regularExpression) == nil {
+            } else if wraps, let last = items.last {
                 items[items.count - 1] = last.isEmpty ? line : last + " " + line
             } else {
                 items.append(line)

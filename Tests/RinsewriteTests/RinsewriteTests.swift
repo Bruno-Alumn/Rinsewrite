@@ -329,7 +329,8 @@ final class UpdaterTests: XCTestCase {
                        ["One goes on.", "A paragraph of two lines.", "Another.", "Two"])
         XCTAssertEqual(release("### Spanish\r\n\r\n- One\r\n  goes on.\r\n- \r\n- Two").changes, ["One goes on.", "Two"])
         XCTAssertEqual(release("***\n- **\n  One\n-\tTwo\n- by @someone\n\n1. Three\n   goes on\n2. Four\n___").changes,
-                       ["One", "Two", "1. Three goes on", "2. Four"])
+                       ["One", "Two", "Three goes on", "Four"])
+        XCTAssertEqual(release("- Fixed a bug from\n  2025. It broke saving.").changes, ["Fixed a bug from 2025. It broke saving."])
         XCTAssertEqual(release(nil).changes, [])
         XCTAssertEqual(release("").changes, [])
     }

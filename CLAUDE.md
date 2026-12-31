@@ -206,6 +206,8 @@ DMG the way the updater does and publishes it. The in-app updater needs the
 - `_MIXED_UP["es"]` also has misspellings the model read as other words ("tengo ambre" -> "Tengo amor").
   Only those with one possible reading, by the words around them where a real word looks the same ("el
   asta", "la savia", "un acer"): of 148,219 correct sentences from Tatoeba one changes, "Voy ha dejar".
+  Correct sentences don't show interjections and brands: "ay muchas gracias" became "hay", "la game boy
+  a casa" "voy". Names in `_RIGHT_SOUND` get no typo hints either, or "genny" ends as "gente".
   "quando" and "estava" stay, `others.py` takes them for Portuguese.
 - `test_plain.py` (needs the model and Tatoeba's sentences) types correct
   everyday sentences the way people do and lists what comes back different. It
