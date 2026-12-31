@@ -72,7 +72,8 @@ final class StatusTests: XCTestCase {
     func testOnlyReadyStatesCanRinse() {
         XCTAssertTrue(Status.ready(note: nil).canRinse)
         XCTAssertTrue(Status.unloaded.canRinse)
-        XCTAssertFalse(Status.loading.canRinse)
+        XCTAssertFalse(Status.loading().canRinse)
+        XCTAssertEqual(Status.loading(note: "Rinsing doesn't work in a terminal").title, "Rinsing doesn't work in a terminal")
         XCTAssertFalse(Status.needsAccess.canRinse)
         XCTAssertFalse(Status.rinsing.canRinse)
     }

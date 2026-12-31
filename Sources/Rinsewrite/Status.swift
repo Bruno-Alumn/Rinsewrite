@@ -5,7 +5,8 @@ import Foundation
 enum Status: Equatable {
     case needsAccess
     case notInstalled
-    case loading
+    /// The note says why a rinse can't start even once it's loaded.
+    case loading(note: String? = nil)
     /// `isProblem`: the note says why the last rinse failed.
     case ready(note: String?, isProblem: Bool = false)
     case rinsing
@@ -16,7 +17,7 @@ enum Status: Equatable {
         switch self {
         case .needsAccess: "Needs Accessibility access"
         case .notInstalled: EngineClient.isOutdated ? "Engine needs an update" : "Engine not installed"
-        case .loading: "Loading the language model…"
+        case .loading(let note): note ?? "Loading the language model…"
         case .ready(let note?, isProblem: true): note
         case .ready(let note, _): note ?? "Ready"
         case .rinsing: "Rinsing…"
@@ -35,13 +36,13 @@ enum Status: Equatable {
         case .needsAccess:
             "Rinsewrite copies your text and pastes the rinsed version back, which macOS allows only with Accessibility access."
         case .notInstalled where EngineClient.isOutdated:
-            "This version of Rinsewrite needs newer Python packages. Choose Install Engine… to update them in Terminal; the model isn't downloaded again."
+            "This version of Rinsewrite needs newer Python packages. The update runs in Terminal and keeps the model."
         case .notInstalled:
-            "Choose Install Engine… to set up Python with MLX and download the model, about 1 GB, once. It runs in Terminal so you can follow along."
+            "Installing sets up Python and downloads the language model, about 1 GB. It runs in Terminal."
         case .unloaded:
             "The next rinse takes a moment longer while the model loads again."
         case .failed(let message):
-            "\(message)\n\nTry Again starts the engine again. If it keeps stopping, Reinstall Engine… sets up its Python packages again and keeps the model."
+            "\(message)\nIf it keeps stopping, reinstall it. The model is kept."
         default: nil
         }
     }

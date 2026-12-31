@@ -43,8 +43,17 @@ final class AppState: ObservableObject {
     }
 
     @Published private(set) var accessibilityTrusted = Permissions.isTrusted
-    @Published private(set) var engineState: EngineClient.State = .starting
+    @Published private(set) var engineState: EngineClient.State = .starting {
+        didSet {
+            guard engineState == .starting, oldValue != .starting else { return }
+            // It starts again a second after a crash: why the rinse failed stays, or nobody would see it.
+            let hasCrashed = oldValue == .ready || oldValue == .unloaded
+            if !(hasCrashed && noteIsProblem) { show(nil) }
+        }
+    }
     @Published private(set) var rinsing = false
+    /// The shortcut was pressed while the model loads; see EarlyPress.
+    @Published private(set) var isWaitingToRinse = false
     @Published private(set) var note: String?
     /// The note says why a rinse failed; the menu bar icon shows a "!" with it.
     @Published private(set) var noteIsProblem = false
@@ -53,6 +62,9 @@ final class AppState: ObservableObject {
     /// macOS refused the last change to it.
     @Published private(set) var loginItemFailed = false
 
+    private let earlyPress = EarlyPress()
+    /// Ends the wait once the menu has closed.
+    private var endOfWait: DispatchWorkItem?
     private var hotKey: GlobalHotKey?
     private var idleTimer: Timer?
     private var setupTimer: Timer?
@@ -86,7 +98,7 @@ final class AppState: ObservableObject {
         if rinsing { return .rinsing }
         switch engineState {
         case .notInstalled: return .notInstalled
-        case .starting: return .loading
+        case .starting: return .loading(note: noteIsProblem ? note : nil)
         case .unloaded: return noteIsProblem && note != nil ? .ready(note: note, isProblem: true) : .unloaded
         case .failed(let message): return .failed(message)
         case .ready: return .ready(note: note, isProblem: noteIsProblem)
@@ -104,6 +116,7 @@ final class AppState: ObservableObject {
                 if self.warmWhenReady { self.slidersChanged() }
             }
             if state == .notInstalled { self.checkSetup() }
+            self.earlyPress.engineChanged(to: state)
         }
         if Self.isHealthCheck {
             engineState = .notInstalled
@@ -179,20 +192,52 @@ final class AppState: ObservableObject {
 
     // MARK: Rinsing
 
+    /// Not while the menu is open: a change closes it.
+    private func stopWaiting(_ outcome: EarlyPress.Outcome) {
+        if MenuOpening.isOpen {
+            let work = DispatchWorkItem { [weak self] in self?.stopWaiting(outcome == .rinse ? .movedOn : outcome) }
+            endOfWait = work
+            return DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
+        }
+        endOfWait = nil
+        isWaitingToRinse = false
+        switch outcome {
+        case .rinse: rinse()
+        case .movedOn: show("The model is ready now. Press \(shortcut.display) again")
+        case .gaveUp: fail(nil) // the status line says why
+        case .forgotten: break
+        }
+    }
+
+    private func rinseWhenLoaded() {
+        isWaitingToRinse = true
+        show(nil) // why the press before this one couldn't wait
+        earlyPress.wait { [weak self] outcome in
+            self?.stopWaiting(outcome)
+        }
+    }
+
     /// Rinse the selection (or the whole field) in the app in front.
     func rinse() {
         guard !rinsing else { return }
+        // Pressed again: how the early press before ended is old news.
+        if let endOfWait {
+            endOfWait.cancel()
+            self.endOfWait = nil
+            isWaitingToRinse = false
+        }
         refreshTrust()
         guard accessibilityTrusted else {
             Permissions.requestIfNeeded()
             return
         }
-        guard status.canRinse else { return fail(nil) } // the status line already says why
+        guard status.canRinse || engineState == .starting else { return fail(nil) } // the status line already says why
         guard TextReplacer.mayReadClipboard else {
             return fail("Allow Rinsewrite in Privacy & Security, under Paste from Other Apps")
         }
         let inTerminal = "Rinsing doesn't work in a terminal"
         guard !TextReplacer.frontIsTerminal else { return fail(inTerminal) }
+        if engineState == .starting { return rinseWhenLoaded() }
         guard !TextReplacer.isPasting else { return fail("This app hasn't pasted the last rinse yet. Try again in a few seconds") }
         rinsing = true
         // Without this, macOS may slow down the timers of an app with no windows.
@@ -319,7 +364,7 @@ final class AppState: ObservableObject {
     }
 
     /// A short note on the status line that fades after a while.
-    private func show(_ text: String?, isProblem: Bool = false) {
+    func show(_ text: String?, isProblem: Bool = false) {
         note = text
         noteIsProblem = isProblem
         noteWork?.cancel()
