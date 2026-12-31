@@ -89,7 +89,7 @@ final class AppState: ObservableObject {
         if rinsing { return .rinsing }
         switch engineState {
         case .notInstalled: return .notInstalled
-        case .starting: return isWaitingToRinse ? .waiting : .loading
+        case .starting: return .loading
         case .unloaded: return noteIsProblem && note != nil ? .ready(note: note, isProblem: true) : .unloaded
         case .failed(let message): return .failed(message)
         case .ready: return .ready(note: note, isProblem: noteIsProblem)
@@ -183,16 +183,27 @@ final class AppState: ObservableObject {
 
     // MARK: Rinsing
 
+    /// Not while the menu is open: a change closes it.
+    private func stopWaiting(_ outcome: EarlyPress.Outcome) {
+        if MenuOpening.isOpen {
+            return DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                // Pressed again since: that one has its own end.
+                if self?.earlyPress.isWaiting == false { self?.stopWaiting(outcome == .rinse ? .movedOn : outcome) }
+            }
+        }
+        isWaitingToRinse = false
+        switch outcome {
+        case .rinse: rinse()
+        case .movedOn: show("The model is ready now. Press \(shortcut.display) again")
+        case .gaveUp: fail(nil) // the status line says why
+        case .forgotten: break
+        }
+    }
+
     private func rinseWhenLoaded() {
         isWaitingToRinse = true
         earlyPress.wait { [weak self] outcome in
-            guard let self else { return }
-            self.isWaitingToRinse = false
-            switch outcome {
-            case .rinse: self.rinse()
-            case .movedOn: self.show("The model is ready now. Press \(self.shortcut.display) again")
-            case .gaveUp: self.fail(nil) // the status line says why
-            }
+            self?.stopWaiting(outcome)
         }
     }
 
@@ -204,13 +215,13 @@ final class AppState: ObservableObject {
             Permissions.requestIfNeeded()
             return
         }
-        if engineState == .starting { return rinseWhenLoaded() }
-        guard status.canRinse else { return fail(nil) } // the status line already says why
+        guard status.canRinse || engineState == .starting else { return fail(nil) } // the status line already says why
         guard TextReplacer.mayReadClipboard else {
             return fail("Allow Rinsewrite in Privacy & Security, under Paste from Other Apps")
         }
         let inTerminal = "Rinsing doesn't work in a terminal"
         guard !TextReplacer.frontIsTerminal else { return fail(inTerminal) }
+        if engineState == .starting { return rinseWhenLoaded() }
         guard !TextReplacer.isPasting else { return fail("This app hasn't pasted the last rinse yet. Try again in a few seconds") }
         rinsing = true
         // Without this, macOS may slow down the timers of an app with no windows.

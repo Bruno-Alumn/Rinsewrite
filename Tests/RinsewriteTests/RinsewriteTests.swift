@@ -73,7 +73,6 @@ final class StatusTests: XCTestCase {
         XCTAssertTrue(Status.ready(note: nil).canRinse)
         XCTAssertTrue(Status.unloaded.canRinse)
         XCTAssertFalse(Status.loading.canRinse)
-        XCTAssertFalse(Status.waiting.canRinse)
         XCTAssertFalse(Status.needsAccess.canRinse)
         XCTAssertFalse(Status.rinsing.canRinse)
     }

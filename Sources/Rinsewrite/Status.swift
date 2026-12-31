@@ -6,8 +6,6 @@ enum Status: Equatable {
     case needsAccess
     case notInstalled
     case loading
-    /// Loading, and the shortcut was pressed already.
-    case waiting
     /// `isProblem`: the note says why the last rinse failed.
     case ready(note: String?, isProblem: Bool = false)
     case rinsing
@@ -19,7 +17,6 @@ enum Status: Equatable {
         case .needsAccess: "Needs Accessibility access"
         case .notInstalled: EngineClient.isOutdated ? "Engine needs an update" : "Engine not installed"
         case .loading: "Loading the language model…"
-        case .waiting: "Rinsing once the model is loaded…"
         case .ready(let note?, isProblem: true): note
         case .ready(let note, _): note ?? "Ready"
         case .rinsing: "Rinsing…"
@@ -53,7 +50,7 @@ enum Status: Equatable {
         switch self {
         case .needsAccess: "lock.fill"
         case .notInstalled, .failed: "exclamationmark.triangle.fill"
-        case .loading, .waiting, .rinsing: "hourglass"
+        case .loading, .rinsing: "hourglass"
         case .ready, .unloaded: "checkmark.circle.fill"
         }
     }

@@ -132,8 +132,8 @@ Text that already sounds human stays as it is at every Humanize step.
 <summary><strong>Nothing happens when I press the shortcut</strong></summary>
 
 Open the menu bar menu. Its first line says if Accessibility access is
-missing or the model is still loading, in which case the rinse starts as soon
-as it's loaded. If Rinsewrite is switched on in
+missing or the model is still loading, which can take a minute after a
+restart. Press the shortcut again once it says Ready. If Rinsewrite is switched on in
 System Settings › Privacy & Security › Accessibility but the menu still asks
 for access, open Settings and click **Reset…**, then allow it again.
 

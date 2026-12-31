@@ -11,12 +11,15 @@ final class EarlyPress {
         case movedOn
         /// It took too long, or the engine failed.
         case gaveUp
+        /// The same, but you had moved on already: no need to beep.
+        case forgotten
     }
 
     /// A few seconds are normal. Longer, and you've stopped waiting for it.
     var limit: TimeInterval = 15
-    /// Holding the shortcut down repeats it, and those presses are still part of it.
-    var settleTime: TimeInterval = 0.5
+    /// Until macOS has counted the shortcut itself; repeats of a held key aren't counted.
+    /// A click right after it has to be noticed: it may be in another field.
+    var settleTime: TimeInterval = 0.03
 
     private var waiting: (app: pid_t?, presses: [UInt32]?, then: (Outcome) -> Void)?
     private var deadline: DispatchWorkItem?
@@ -27,7 +30,7 @@ final class EarlyPress {
     func wait(then: @escaping (Outcome) -> Void) {
         deadline?.cancel()
         waiting = (TextReplacer.frontApp, nil, then)
-        let work = DispatchWorkItem { [weak self] in self?.end(.gaveUp) }
+        let work = DispatchWorkItem { [weak self] in self?.giveUp() }
         deadline = work
         DispatchQueue.main.asyncAfter(deadline: .now() + limit, execute: work)
         DispatchQueue.main.asyncAfter(deadline: .now() + settleTime) { [weak self] in
@@ -37,15 +40,21 @@ final class EarlyPress {
     }
 
     func engineChanged(to state: EngineClient.State) {
-        guard let waiting else { return }
+        guard isWaiting else { return }
         switch state {
         case .starting: break
         case .ready, .unloaded:
-            let isUntouched = waiting.presses.map { $0 == TextReplacer.presses() } ?? true
-            end(isUntouched && waiting.app == TextReplacer.frontApp ? .rinse : .movedOn)
-        case .notInstalled, .failed: end(.gaveUp)
+            end(hasMovedOn ? .movedOn : .rinse)
+        case .notInstalled, .failed: giveUp()
         }
     }
+
+    private var hasMovedOn: Bool {
+        guard let waiting else { return false }
+        return waiting.app != TextReplacer.frontApp || waiting.presses.map { $0 != TextReplacer.presses() } ?? false
+    }
+
+    private func giveUp() { end(hasMovedOn ? .forgotten : .gaveUp) }
 
     private func end(_ outcome: Outcome) {
         deadline?.cancel()
