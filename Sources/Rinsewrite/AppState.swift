@@ -64,7 +64,7 @@ final class AppState: ObservableObject {
     /// macOS refused the last change to it.
     @Published private(set) var loginItemFailed = false
 
-    private let earlyPress = EarlyPress()
+    let earlyPress = EarlyPress()
     /// Ends the wait once the menu has closed.
     private var endOfWait: DispatchWorkItem?
     private var hotKey: GlobalHotKey?

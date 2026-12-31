@@ -3,37 +3,50 @@
 What changed for people using Rinsewrite. The full list of pull requests is
 on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
-## Unreleased
+## 1.3.0
+
+### Press the shortcut while the model loads
+
+- Press the shortcut while the model is still loading, and the rinse starts by
+  itself if it's ready within 15 seconds. If you've typed, clicked or changed
+  apps by then, nothing is rinsed. Before, it only beeped.
+- The model is ready about 0.3 seconds sooner after Rinsewrite starts.
+
+### Your clipboard
 
 - Something you copy in the first second after pressing the shortcut stays on
   your clipboard when you rinse selected text. Before, the old clipboard
   replaced it. That can still happen when the whole field is rinsed in an app
   that doesn't tell Rinsewrite what's selected.
+- A clipboard tool that trims what you copy no longer keeps a whole field from
+  being rinsed, with "This app didn't copy in time".
+
+### Clearer problems
+
+- If the engine stops during a rinse, the menu says so for a few seconds, also
+  while the engine starts again.
+- If the engine stopped, the welcome window says why and has a Try Again button.
+- If another app has taken your shortcut, the menu, Settings and the welcome
+  window say so. Before, only the Shortcut page did.
+- If macOS wants your approval before it opens Rinsewrite at login, or refuses
+  the change, Settings says so and has a button for System Settings. Before,
+  the switch only flipped back.
+
+### Menu and Settings
+
+- In the menu, the sliders line up with everything else and are longer, and
+  the shortcut is at the right, where Mac menus show it.
 - Settings says what each Humanize step does, not only the Grammar steps, and
   the two sliders line up.
 - Try It shows that it's working, and no longer shows a problem as if it were
   the corrected text. A result goes away when you change the text or a slider.
 - Try It says so while the language model is still loading. Before, its button
   was off without a reason.
-- If the engine stops during a rinse, the menu says so for a few seconds, also
-  while the engine starts again.
-- If the engine stopped, the welcome window says why and has a Try Again button.
 - The Memory page has the button that frees memory beside the amount in use.
-- Press the shortcut while the model is still loading, and the rinse starts by
-  itself if it's ready within 15 seconds. If you've typed, clicked or changed
-  apps by then, nothing is rinsed. Before, it only beeped.
-- If another app has taken your shortcut, the menu, Settings and the welcome
-  window say so. Before, only the Shortcut page did.
-- If macOS wants your approval before it opens Rinsewrite at login, or refuses
-  the change, Settings says so and takes you there. Before, the switch only
-  flipped back.
 - Shortcuts with ⇧ show the key itself, ⌃⇧1 and not ⌃⇧!. Keys like Home, Page
   Up and F13 no longer show as an empty box.
 - The daily update check no longer hides an update you were offered while it
   runs, which could also close the menu.
-- The model is ready about 0.3 seconds sooner after Rinsewrite starts.
-- In the menu, the sliders line up with everything else and are longer, and
-  the shortcut is at the right, where Mac menus show it.
 
 ## 1.2.0
 
