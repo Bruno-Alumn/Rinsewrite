@@ -25,7 +25,8 @@ final class RinseTests: XCTestCase {
         override func unload() {}
     }
 
-    private let suite = "RinseTests"
+    /// A file of its own, as other tests may run at the same time.
+    private let suite = FileManager.default.temporaryDirectory.appendingPathComponent("RinseTests-\(UUID().uuidString)").path
     private var engine: FakeEngine!
     private var state: AppState!
     private var beeps = 0
@@ -35,6 +36,9 @@ final class RinseTests: XCTestCase {
     private var delay: TimeInterval = 0
     private var pressed = ""
     private var touched: UInt32 = 0
+    /// What it does with the next ⌘V, when the test says so.
+    private var holdsPaste = false
+    private var heldPaste: (() -> Void)?
     private var app: pid_t = 1
     private var id = "com.example.app"
     private var real: (() -> Void)!
@@ -57,6 +61,7 @@ final class RinseTests: XCTestCase {
         TextReplacer.pressCommand = { [unowned self] key, _ in
             pressed += key
             touched += 1
+            if holdsPaste, key == "v" { return heldPaste = { self.handle(key) } }
             guard delay > 0 else { return handle(key) }
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self.handle(key) }
         }
@@ -70,6 +75,9 @@ final class RinseTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        // One that a failed test leaves running would go on in the next.
+        wait(for: "the end of the rinse") { !state.rinsing }
+        heldPaste = nil
         TextReplacer.unrestored?.later?.cancel()
         TextReplacer.unrestored = nil
         TextReplacer.unconfirmed = nil
@@ -79,13 +87,14 @@ final class RinseTests: XCTestCase {
         TextReplacer.pasteboard = .forTests()
         real()
         UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(atPath: suite + ".plist")
     }
 
     private func handle(_ key: String) {
         switch key {
         case "a": selection = field
         case "v":
-            field = field.replacingOccurrences(of: selection, with: text ?? "")
+            field = selection.isEmpty ? field + (text ?? "") : field.replacingOccurrences(of: selection, with: text ?? "")
             selection = ""
         default: if !selection.isEmpty { write(selection) }
         }
@@ -122,6 +131,7 @@ final class RinseTests: XCTestCase {
     func testSelectedText() {
         (field, selection) = ("It is teh end, teh.", "teh end")
         state.addWord("Siobhan")
+        (state.grammar, state.humanize) = (0.25, 1)
         rinse()
         XCTAssertEqual(field, "It is the end, teh.")
         XCTAssertEqual(pressed, "cv")
@@ -130,8 +140,8 @@ final class RinseTests: XCTestCase {
         XCTAssertEqual(beeps, 0)
         XCTAssertEqual(engine.asked.map(\.text), ["teh end"])
         XCTAssertEqual(engine.asked.first?.words, ["Siobhan"])
-        XCTAssertEqual(engine.asked.first?.grammar, state.grammar)
-        XCTAssertEqual(engine.asked.first?.humanize, state.humanize)
+        XCTAssertEqual(engine.asked.first?.grammar, 0.25)
+        XCTAssertEqual(engine.asked.first?.humanize, 1)
         wait(for: "your clipboard") { text == "yours" }
     }
 
@@ -211,6 +221,7 @@ final class RinseTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
         // On a slow Mac it may get the whole field after all. Never "the" alone, over everything.
         XCTAssertTrue(["teh end", "the end"].contains(field), field)
+        if field == "teh end" { XCTAssertEqual(state.note, "This app didn't copy in time, so nothing was changed. Try again") }
         XCTAssertEqual(text, "yours")
     }
 
@@ -227,12 +238,14 @@ final class RinseTests: XCTestCase {
     }
 
     func testTooLong() {
-        field = String(repeating: "teh ", count: AppState.maxCharacters / 4) + "end"
-        selection = field
-        let before = field
+        let longest = String(repeating: "teh ", count: 1500)
+        (field, selection) = (longest + "x", longest + "x")
         rinse()
-        assertUntouched("Too long to rinse: 6003 characters, 6000 at most", field: before)
+        assertUntouched("Too long to rinse: 6001 characters, 6000 at most", field: longest + "x")
         XCTAssertTrue(engine.asked.isEmpty)
+        (field, selection) = (longest, longest)
+        rinse()
+        XCTAssertEqual(field, String(repeating: "the ", count: 1500))
     }
 
     /// There ⌘A selects everything, and ⌘V may run a command.
@@ -241,6 +254,80 @@ final class RinseTests: XCTestCase {
         rinse()
         assertUntouched("Rinsing doesn't work in a terminal", field: "teh end")
         XCTAssertEqual(pressed, "")
+    }
+
+    /// One it doesn't know by name.
+    func testTextFromATerminal() {
+        let prompt = "ana@mac ~ % teh"
+        (field, selection) = (prompt, prompt)
+        rinse()
+        assertUntouched("Rinsing doesn't work in a terminal", field: prompt)
+        XCTAssertTrue(engine.asked.isEmpty)
+    }
+
+    func testAnAppWhereSelectAllTakesTooMuch() {
+        (field, id) = ("teh end\n", "com.apple.dt.Xcode")
+        rinse()
+        assertUntouched("In this app, select the text first", field: "teh end\n")
+        selection = field // copied without a selection
+        rinse()
+        assertUntouched("Select part of the line, or several: this app also copies a line that isn't selected", field: "teh end\n")
+        XCTAssertEqual(pressed, "cc")
+        XCTAssertTrue(engine.asked.isEmpty)
+    }
+
+    /// ⌘A left it all selected: the next key would replace the message.
+    func testTheWholeFieldIsNotLeftSelected() {
+        field = "the end"
+        rinse()
+        assertUntouched("Nothing to change", field: "the end")
+        XCTAssertEqual(pressed, "cac→")
+    }
+
+    /// No → there, it may be a list or a game.
+    func testTheWholeFieldAndThenAnotherApp() {
+        field = "the end"
+        engine.meanwhile = { [unowned self] in app = 2 }
+        rinse()
+        assertUntouched("Nothing to change", field: "the end")
+        XCTAssertEqual(pressed, "cac")
+    }
+
+    /// You type while the whole field is selected, and there's nothing to paste: your message comes back.
+    func testYouTypeOverTheWholeField() {
+        let element = AXUIElementCreateApplication(-1)
+        for (answer, isSameApp) in [("the end", true), (nil, true), (nil, false)] as [(String?, Bool)] {
+            (field, selection, pressed, app) = ("the end", "", "", 1)
+            var place = TextReplacer.Place(location: 0, length: 7, characters: 7)
+            TextReplacer.focusedField = { element }
+            TextReplacer.place = { _ in place }
+            TextReplacer.written = { [unowned self] _, _ in field }
+            engine.answer = { _ in answer.map { .success(.init(text: $0)) } ?? .failure(EngineClient.EngineError(message: "The engine stopped")) }
+            engine.meanwhile = { [unowned self] in
+                place = .init(location: 1, length: 0, characters: 1)
+                (field, selection) = ("x", "")
+                if !isSameApp { app = 2 }
+            }
+            rinse()
+            XCTAssertEqual(state.note, answer == nil ? "The engine stopped" : "Nothing to change")
+            XCTAssertEqual(pressed, isSameApp ? "cacv" : "cac")
+            XCTAssertEqual(field, isSameApp ? "xthe end" : "x")
+            wait(for: "your clipboard") { text == "yours" && TextReplacer.unrestored == nil }
+        }
+    }
+
+    /// Another rinse would put your clipboard back, and the app would paste that over the message.
+    func testAPressBeforeTheAppHasPasted() {
+        (field, selection, holdsPaste) = ("teh end", "teh end", true)
+        rinse()
+        XCTAssertEqual(field, "teh end")
+        state.rinse()
+        XCTAssertFalse(state.rinsing)
+        XCTAssertEqual(state.note, "This app hasn't pasted the last rinse yet. Try again in a few seconds")
+        XCTAssertEqual(pressed, "cv")
+        heldPaste?()
+        XCTAssertEqual(field, "the end")
+        wait(for: "your clipboard") { text == "yours" }
     }
 
     func testASecondPressDoesNothing() {
@@ -259,8 +346,7 @@ final class RinseTests: XCTestCase {
     func testNotWhileAShortcutIsRecorded() {
         (field, selection) = ("teh end", "teh end")
         state.pauseHotKey(true)
-        state.rinse()
-        XCTAssertFalse(state.rinsing)
+        rinse()
         assertUntouched(nil, field: "teh end")
         XCTAssertEqual(pressed, "")
     }
@@ -269,7 +355,7 @@ final class RinseTests: XCTestCase {
         (field, selection) = ("teh end", "teh end")
         for engine in [EngineClient.State.failed("Out of memory"), .notInstalled] {
             state.showForSnapshot(engine, isTrusted: true)
-            state.rinse()
+            rinse()
             assertUntouched(nil, field: "teh end")
         }
         XCTAssertEqual(pressed, "")
