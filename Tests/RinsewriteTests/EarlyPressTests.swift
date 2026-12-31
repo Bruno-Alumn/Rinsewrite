@@ -122,4 +122,22 @@ final class EarlyPressTests: XCTestCase {
         press.engineChanged(to: .ready)
         XCTAssertEqual(outcomes, [.gaveUp])
     }
+
+    /// After a crash the engine starts again: "The engine stopped" is over then.
+    func testWhileLoadingOnlyAnEarlyPressIsExplained() {
+        let state = AppState.shared
+        defer {
+            state.show(nil)
+            state.showForSnapshot(.ready, isTrusted: true)
+        }
+        for isProblem in [false, true] {
+            state.showForSnapshot(.ready, isTrusted: true)
+            state.show("before", isProblem: isProblem)
+            XCTAssertEqual(state.status, .ready(note: "before", isProblem: isProblem))
+            state.showForSnapshot(.starting, isTrusted: true)
+            XCTAssertEqual(state.status, .loading())
+        }
+        state.show("early", isProblem: true)
+        XCTAssertEqual(state.status, .loading(note: "early"))
+    }
 }
