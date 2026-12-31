@@ -12,7 +12,8 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
   `WebPicture` finds pictures in copied HTML,
   `EngineClient` talks JSON lines to the engine, `Updater` checks GitHub
   releases. UI in `UI/`. `CopyTests` runs `TextReplacer` on a clipboard of its
-  own, with made-up keys and fields, so tests never touch the real ones.
+  own, with made-up keys and fields, so tests never touch the real ones; `RinseTests`
+  does whole rinses that way, with a made-up engine.
 - `engine/`: the Python engine on mlx-vlm. `engine.py` (decoding with cache
   rewind, prefix caches in memory and in `~/Library/Caches/Rinsewrite`, the
   meaning-drift guard and retries), `draft.py` (guesses the output so one pass

@@ -7,7 +7,8 @@ let rlog = Logger(subsystem: "io.github.bruno-alumn.rinsewrite", category: "app"
 /// Runs the language engine (engine/main.py on MLX) as a child process and
 /// talks JSON lines over its stdin and stdout. The model stays loaded
 /// between rinses, which is what makes them take a fraction of a second.
-final class EngineClient {
+/// The tests rinse with a made-up one.
+class EngineClient {
     enum State: Equatable {
         case notInstalled
         case starting
