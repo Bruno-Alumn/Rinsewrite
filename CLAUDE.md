@@ -211,6 +211,8 @@ DMG the way the updater does and publishes it. The in-app updater needs the
   word in -r took "ay que mujer".
   Correct sentences don't show interjections and brands: "ay muchas gracias" became "hay", "la game boy
   a casa" "voy". Names in `_RIGHT_SOUND` get no typo hints either, or "genny" ends as "gente".
+  A typo with two readings needs another check, since correct sentences never have it: put it in place of
+  the right words and count. "que te page" -> "pague" was wrong in 264 of 1,117 ("lo que te page"), so it stays.
   "quando" and "estava" stay, `others.py` takes them for Portuguese.
 - `test_plain.py` (needs the model and Tatoeba's sentences) types correct
   everyday sentences the way people do and lists what comes back different. It

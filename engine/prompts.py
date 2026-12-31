@@ -247,8 +247,6 @@ def detect(text: str) -> tuple[str | None, float]:
     best = max(scores, key=scores.get)
     total = sum(scores.values()) or 1.0
     conf = scores[best] / total
-    if len(words) >= 3 and best == "Spanish" and 0.3 <= conf < 0.45 and any(_misspelled_sound(w) for w in words):  # "que me pagen"
-        conf = 0.45
     return (best if conf >= 0.45 else None), conf
 
 
@@ -950,17 +948,11 @@ _I_DID = re.compile(r"^(?!.*\b(?:q|k|[qk]u?e|[qck]u?ando|ojal[aá]|aun[qk]\w*|do
                     r"(?:.*[.,;:!?\n]\s*|.*\b(?:y|pero) )?(?:yo|ya|ayer|anoche)(?: no)?(?: (?:me|te|les?|(?:(?:me|te|se) )?l[oa]s?))? $", re.I | re.S)
 
 
-_WISH = re.compile(r"\b(?:que|q|cuando|ojal[aá])(?: no)?(?: ya)? (?:(?:me|te|se) )?(?:me|te|les?|nos|l[oa]s?) $", re.I)  # "que te", "cuando me"
-_PAID = re.compile(r"(?:^|[.,;:!?\n]\s*|\bsi )(?:ya )(?:no )?(?:te |les? |se l[oa]s? )$|(?:^|[.,;:!?\n]\s*)(?:te|les?|se l[oa]s?) $", re.I)  # "ya te", "si ya le"
-
-
 def _paid(m: re.Match) -> str:
-    """"que te page" -> pague, "ya te page" and "no te page ayer" -> pagué. Where it could be either, as typed."""
+    """"ya te page" and "no te page ayer" -> pagué. As typed otherwise: "que te page" is as often the past ("lo que te page")."""
     before = m.string[: m.end(1)]
-    to_me = re.search(r"\b(?:me|nos) $", before, re.I)
-    if not to_me and (re.match(r" (?:ayer|anoche)\b", m.string[m.end() :], re.I) or _I_DID.search(before) or _PAID.search(before)):
-        return m[1] + "pagué"
-    return m[1] + "pague" if _WISH.search(before) else m[0]
+    ago = re.match(r" (?:ayer|anoche)\b", m.string[m.end() :], re.I)
+    return m[1] + "pagué" if (ago or _I_DID.search(before)) and not re.search(r"\b(?:me|nos) $", before, re.I) else m[0]
 
 
 def _i_did(w: str) -> str | None:
@@ -1034,7 +1026,7 @@ _NO_AN = re.compile(r"(?:uni(?!n|mp|d|m)|us[aeiu]|util|eu|ewe|once|one|ouija|ubi
                     r"|under|over|among|around|above|across|against|along|although|unless|until|anything|everything|everyone|anyone|including|ass|only|others|isnt|onto|upon|inside|outside|ought|okay|ugh|unlike)$", re.I)
 _TO_DO = r"\w+r(?:l[oae]s?|me|te|se|nos)*"  # "llamarte"
 _I_GO = r"(?:^|(?<=[\n.,;:!?¿¡] )|(?<=[\n¿¡]))(?:(?:y|pero|que|q|si|no|ya|yo|hoy|ma[ñn]ana|luego|ahora|siempre|nunca|tambi[eé]n|me|te|le|se|lo|la|hola|bueno|pues|ok|vale) )*"
-_CAN_DO = r"(?:qu[eé]|q|para|pa|sin|pued[oe]s?|pueden|podemos|podr[ií]a\w*|quier[oe]s?|quieren|queremos|quer[ií]a\w*|gusta|gustar[ií]a|toca|(?:voy|vas|va|vamos|van|iba) a|ten[gd]?\w* (?:que|q)|hay (?:que|q)|s[eé]|sabes?|debo|debes?)"  # and what comes next is an infinitive
+_CAN_DO = r"(?:qu[eé]|q|para|pa|sin|pued[oe]s?|pueden|podemos|podr[ií]a\w*|quier[oe]s?|quieren|queremos|quer[ií]a\w*|gusta|gustar[ií]a|toca|(?:voy|vas|va|vamos|van|iba) a|(?:tengo|tienes?|tenemos|tienen|ten[ií]a[sn]?|ten[ií]amos|tendr[eéií]\w*) (?:que|q)|hay (?:que|q)|s[eé]|sabes?|debo|debes?)"  # and what comes next is an infinitive
 _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for a, b in pairs] for code, pairs in {
     "en": [
         (r"(could|should|would|(?<!the )might|must) of(?! course)", r"\1 have"),
@@ -1110,7 +1102,7 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (rf"({_I_GO})boy(?= (?:a (?:la|las|los|el|casa|mi|tu|su)|al|contigo|con (?:mi|tu|el|la)|para (?:all[aá]|casa|el|la))\b)", r"\1voy"),
         (r"bamos", "vamos"),
         (rf"((?:voy|vas?|vamos|vais|van|ibas?|iban|[ií]bamos|fui|fue|fuimos|fueron|ven|viene|vienes|vienen|vengo|vine|empiez[ao]|empez[oó]|empec[eé]|vuelv[eo]) )ha(?= {_TO_DO}\b)", r"\1a"),
-        (r"(?<!\bha )(?<!\bja )ha(?= (?:mis?|tus?|sus?) \w)", "a"),  # "se lo dije ha mi madre"
+        (r"(?<!\bha )(?<!\bja )(?<!\d )ha(?= (?:mis?|tus?|sus?) \w)", "a"),  # "se lo dije ha mi madre"
         (r"(?-i:aga)(s|n|mos)?(?! khan\b)", r"haga\1"),
         (r"((?:teng[oa]s?|tien[eo]n?|tienes|ten[ií]a|tenemos|tener|dan?|mucha|much[ií]sima|de|con|sin|m[aá]s|pas[ao]r?|qu[eé]) )(?-i:ambre)", r"\1hambre"),
         (rf"((?:a|de) |{_CAN_DO} )(?-i:aser)(l[oae]s?|me|te|se|nos)?", r"\1hacer\2"),
