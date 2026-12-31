@@ -45,8 +45,10 @@ final class AppState: ObservableObject {
     @Published private(set) var accessibilityTrusted = Permissions.isTrusted
     @Published private(set) var engineState: EngineClient.State = .starting {
         didSet {
-            // After a crash, say: "The engine stopped" is over once it starts again.
-            if engineState == .starting, oldValue != .starting { show(nil) }
+            guard engineState == .starting, oldValue != .starting else { return }
+            // It starts again a second after a crash: why the rinse failed stays, or nobody would see it.
+            let hasCrashed = oldValue == .ready || oldValue == .unloaded
+            if !(hasCrashed && noteIsProblem) { show(nil) }
         }
     }
     @Published private(set) var rinsing = false
@@ -96,7 +98,7 @@ final class AppState: ObservableObject {
         if rinsing { return .rinsing }
         switch engineState {
         case .notInstalled: return .notInstalled
-        case .starting: return .loading(note: note)
+        case .starting: return .loading(note: noteIsProblem ? note : nil)
         case .unloaded: return noteIsProblem && note != nil ? .ready(note: note, isProblem: true) : .unloaded
         case .failed(let message): return .failed(message)
         case .ready: return .ready(note: note, isProblem: noteIsProblem)
