@@ -83,7 +83,8 @@ final class StatusTests: XCTestCase {
     func testTryIt() {
         XCTAssertEqual(TryItField.Outcome(.success("Hello."), of: "helo"), .rinsed("Hello."))
         XCTAssertEqual(TryItField.Outcome(.success("Hello."), of: "Hello."), .unchanged)
-        XCTAssertEqual(TryItField.Outcome(.failure(EngineClient.EngineError(message: "Too bad")), of: "x"), .problem("Too bad"))
+        XCTAssertEqual(TryItField.Outcome(.failure(EngineClient.EngineError(message: "Too bad")), of: "x"), .problem("Too bad."))
+        XCTAssertEqual(TryItField.Outcome(.failure(EngineClient.EngineError(message: "Too bad.")), of: "x"), .problem("Too bad."))
     }
 
     func testCantCorrect() {

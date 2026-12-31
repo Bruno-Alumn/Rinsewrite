@@ -138,6 +138,10 @@ struct WelcomeView: View {
                         if model == .notInstalled {
                             formFooter("Install Engine… sets up Python with MLX and downloads the model, about 1 GB, once. It runs in Terminal so you can follow along.")
                         }
+                        if case .failed(let message) = model {
+                            formFooter(message)
+                            formFooter("If it keeps stopping, choose Reinstall Engine… in Settings.")
+                        }
                         formFooter("\(state.wholeField ? "Select text, or click into a text field," : "Select text") and press \(state.shortcut.display). Undo with ⌘Z.")
                     }
                 }

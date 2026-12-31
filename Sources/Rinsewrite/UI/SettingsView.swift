@@ -131,7 +131,7 @@ private struct RinsePage: View {
             Section {
                 Toggle("Rinse the whole field when nothing is selected", isOn: $state.wholeField)
             } footer: {
-                formFooter(state.wholeField ? "Press \(state.shortcut.display) in any text field." : "Select text in any app, then press \(state.shortcut.display).")
+                formFooter(state.wholeField ? "Press \(state.shortcut.display) in any text field. If you select text, only that is rinsed." : "Select text in any app, then press \(state.shortcut.display).")
             }
 
             Section {

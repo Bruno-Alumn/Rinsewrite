@@ -69,7 +69,10 @@ struct TryItField: View {
             switch result {
             case .success(typed): self = .unchanged
             case .success(let rinsed): self = .rinsed(rinsed)
-            case .failure(let error): self = .problem(error.localizedDescription)
+            case .failure(let error):
+                // The menu's notes end without a period.
+                let message = error.localizedDescription
+                self = .problem(message.last?.isLetter == true ? message + "." : message)
             }
         }
     }
@@ -115,7 +118,7 @@ struct TryItField: View {
         let typed = text, steps = [state.grammar, state.humanize]
         state.rinsePreview(typed) { result in
             busy = false
-            guard typed == text, steps == [state.grammar, state.humanize] else { return }
+            guard typed == text, steps == [state.grammar, state.humanize] else { return run() } // for what's there now
             outcome = Outcome(result, of: typed)
         }
     }

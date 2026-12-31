@@ -5,13 +5,15 @@ on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
 ## Unreleased
 
-- Something you copy right after pressing the shortcut stays on your
-  clipboard. In the first second it was replaced by the old one.
+- Something you copy in the first second after pressing the shortcut stays on
+  your clipboard when you rinse selected text. Before, the old clipboard
+  replaced it. That can still happen when the whole field is rinsed in an app
+  that doesn't tell Rinsewrite what's selected.
 - Settings says what each Humanize step does, not only the Grammar steps, and
   the two sliders line up.
 - Try It shows that it's working, and no longer shows a problem as if it were
   the corrected text. A result goes away when you change the text or a slider.
-- If the engine stopped, the welcome window has a Try Again button.
+- If the engine stopped, the welcome window says why and has a Try Again button.
 
 ## 1.2.0
 

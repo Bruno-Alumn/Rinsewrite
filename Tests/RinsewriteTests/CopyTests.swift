@@ -452,6 +452,28 @@ final class CopyTests: XCTestCase {
         }
     }
 
+    func testNothingYouTypedIsKept() {
+        answer = { if $0 == "c" { self.after(0.02) { self.write("teh message") } } }
+        XCTAssertEqual(copied(wholeField: false), .text("teh message"))
+        XCTAssertNotNil(TextReplacer.answered)
+        TextReplacer.restoreNow()
+        TextReplacer.forgetCopy()
+        XCTAssertNil(TextReplacer.answered)
+    }
+
+    /// It may also trim the spaces.
+    func testAClipboardToolTrims() {
+        write("yours")
+        answer = { if $0 == "c" { self.after(0.02) { self.write("teh message \n") } } }
+        XCTAssertEqual(copied(wholeField: false), .text("teh message \n"))
+        pause(0.2)
+        touched += 1
+        write("teh message")
+        XCTAssertFalse(TextReplacer.hasNewCopy)
+        TextReplacer.restoreNow()
+        XCTAssertEqual(text, "yours")
+    }
+
     /// A clipboard tool writes the copied text again, and you type or click meanwhile.
     func testAClipboardToolsCopyIsNotYours() {
         for isTouched in [false, true] {

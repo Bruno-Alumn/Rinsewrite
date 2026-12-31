@@ -538,6 +538,7 @@ enum TextReplacer {
     static func forgetCopy() {
         copiedFrom = nil
         unconfirmed = nil
+        answered = nil
     }
 
     /// The key you typed replaced the whole field, which ⌘A had selected.
@@ -587,14 +588,15 @@ enum TextReplacer {
     static var hasNewCopy: Bool {
         if let changeCount = unrestored?.changeCount { return pasteboard.changeCount != changeCount }
         // Too soon to tell from the count alone. But a clipboard tool writes the
-        // same text again, and doesn't press a key or click.
+        // same text again, perhaps trimmed, and doesn't press a key or click.
         guard unrestored != nil, let answered, pasteboard.changeCount != answered.changeCount else { return false }
         noticeTouch()
-        return isTouched && pasteboard.string(forType: .string) != answered.text
+        guard isTouched else { return false }
+        return pasteboard.string(forType: .string)?.filter { !$0.isWhitespace } != answered.text.filter { !$0.isWhitespace }
     }
 
     /// The answer to the last ⌘C, when no other can still come.
-    private static var answered: (text: String, changeCount: Int)?
+    private(set) static var answered: (text: String, changeCount: Int)?
 
     /// The text to paste, handed over when an app asks for it.
     private final class Offer: NSObject, NSPasteboardItemDataProvider {
