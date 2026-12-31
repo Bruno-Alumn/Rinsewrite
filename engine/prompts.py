@@ -940,14 +940,28 @@ _WRONG_SOUND = {"coje", "cojiendo", "haze"}  # the word list has these, from peo
 
 
 # What comes right before what you did, unless a wish or a condition starts the sentence: "que yo pague".
-_I_DID = re.compile(r"^(?!.*\b(?:que|cuando|ojal[aá]|aunque|donde|si|quien|quiera|como|hasta|mientras)\b[^.!?;\n]*$).*(?<![\w'])(?:yo|ya|ayer|anoche)(?: no)?(?: (?:me|te|se))?(?: (?:lo|la|los|las|le|les))? $", re.I | re.S)
+_I_DID = re.compile(r"^(?!.*\b(?:que|cuando|ojal[aá]|aunque|donde|si|quien|quiera|como|hasta|mientras)\b[^.!?;\n]*$).*(?<![\w'])(?:yo|ya|ayer|anoche)(?: no)?(?: (?:me|te|les?|(?:(?:me|te|se) )?l[oa]s?))? $", re.I | re.S)
+
+
+def _i_did(w: str) -> str | None:
+    """"apague" -> apagué, if it's a verb in -ar; not "porque" or "hace"."""
+    stem = w[:-1]
+    stem = next((stem[: -len(a)] + b for a, b in (("gü", "gu"), ("gu", "g"), ("qu", "c"), ("c", "z")) if stem.endswith(a)), stem)
+    known = _freqs("es").get(stem + "ar", 0.0) >= 3.0 and (w[:-1] + "é" in _freqs("es") or w[:-1] + "é" in _rare("es"))
+    return w[:-1] + "é" if w.endswith("e") and known else None
+
+
+@lru_cache(maxsize=None)
+def _accent_missing() -> frozenset[str]:
+    """Every Spanish word with an accent, without it: "jiron", "gimenez"."""
+    return frozenset(_norm(w) for w in (*_freqs("es"), *_rare("es"), *_word_file("accents_es.txt")) if _norm(w) != w)
 
 
 def _misspelled_sound(w: str) -> str | None:
     """"llege" -> llegue, "saqe" -> saque, "vezes" -> veces, "recojer" -> recoger, "dige" -> dije.
     Only for settle: as a typo hint it would also change the prompt's own examples, and with them every language."""
     freq = _freqs("es")
-    if len(w) < 4 or w in _RIGHT_SOUND or (w in freq or w in _rare("es")) and w not in _WRONG_SOUND:
+    if len(w) < 4 or w in _RIGHT_SOUND or (w in freq or w in _rare("es")) and w not in _WRONG_SOUND or w in _accent_missing():
         return None
     forms = {w[: m.start()] + by + w[m.end() :] for sound, by in _SAME_SOUND for m in sound.finditer(w)}
     found = {f for f in forms if freq.get(f, 0.0) >= 2.7}
@@ -956,7 +970,7 @@ def _misspelled_sound(w: str) -> str | None:
     best = max(found, key=lambda f: (freq.get(f, 0.0), f), default=None)
     if any(_norm(f) != _norm(best) and freq.get(f, 0.0) > freq.get(best, 0.0) - 2.0 for f in found):  # it could be either
         return None
-    return best
+    return None if best and _freqs("en").get(w, 0.0) >= 3.8 else best  # "el método gets"
 
 
 def _respelled(w: str, code: str) -> str | None:
@@ -1194,10 +1208,10 @@ def settle(text: str, lang: str | None) -> str:
         if w.lower() in ("jetais", "jetait") and re.search(r"\b(?:tu|je|il|elle|on|qui) $", text[: m.start()], re.I):  # "tu jetais un œil"
             return w
         new = (_contraction(w.lower()) or _spoken(w.lower()) if code == "fr" else _misspelled_sound(w.lower()) if code == "es" else None) or _respelled(w.lower(), code)
-        if new and code == "es" and w[0].isupper() and new[0] != w[0].lower() in "jz" and _freqs(code).get(new, 0.0) < 5.0:
+        if new and code == "es" and w[0].isupper() and new[0] != w[0].lower() in "gjz" and _freqs(code).get(new, 0.0) < 5.0:
             return w  # "Jerald" starts the sentence, but it's a name; "Jente" isn't
-        if new and code == "es" and new.endswith("e") and (new[:-1] + "é" in _freqs(code) or new[:-1] + "é" in _rare(code)) and _I_DID.search(text[: m.start()]):
-            new = new[:-1] + "é"  # "ya apage la luz" -> "ya apagué"
+        if new and code == "es" and _I_DID.search(text[: m.start()]):
+            new = _i_did(new) or new  # "ya apage la luz" -> "ya apagué"
         return like(new, m) if new else w
 
     text = re.sub(r"(?<!['’\w@#/.`-])[^\W\d_]{3,}(?!['’\w@/`-]|\.\w)", word, text)

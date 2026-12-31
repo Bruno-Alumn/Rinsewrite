@@ -37,9 +37,9 @@ struct Release: Decodable, Equatable {
     var changes: [String] {
         var items: [String] = []
         var wraps = false
-        for raw in (notes ?? "").components(separatedBy: .newlines) {
+        for raw in (notes ?? "").split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) { // GitHub's own editor saves "\r\n"
             var line = raw.trimmingCharacters(in: .whitespaces)
-            guard !line.isEmpty, !line.hasPrefix("#"), !line.hasPrefix("**Full Changelog**") else {
+            guard !["", "-", "*"].contains(line), !line.hasPrefix("#"), !line.hasPrefix("**Full Changelog**") else {
                 wraps = false
                 continue
             }
@@ -55,11 +55,6 @@ struct Release: Decodable, Equatable {
             wraps = true
         }
         return items
-    }
-
-    /// The changes to show before "Show All": whole ones, and never all but one.
-    var firstChanges: [String] {
-        changes.count > 4 ? Array(changes.prefix(3)) : changes
     }
 
     /// The app's download: the disk image `make release` publishes

@@ -327,12 +327,13 @@ final class UpdaterTests: XCTestCase {
     func testChangesLeaveOutHeadingsAndKeepParagraphsApart() {
         XCTAssertEqual(release("### Menu\n\n- One\n  goes on.\n\n### Settings\n\nA paragraph\nof two lines.\n\nAnother.\n- Two by @someone in #3\n\n**Full Changelog**: a...b").changes,
                        ["One goes on.", "A paragraph of two lines.", "Another.", "Two"])
+        XCTAssertEqual(release("### Spanish\r\n\r\n- One\r\n  goes on.\r\n- \r\n- Two").changes, ["One goes on.", "Two"])
         XCTAssertEqual(release(nil).changes, [])
         XCTAssertEqual(release("").changes, [])
     }
 
     func testLongNotesStartWithAFewWholeChanges() {
-        func shown(_ count: Int) -> Int { release((0..<count).map { "- \($0)" }.joined(separator: "\n")).firstChanges.count }
+        func shown(_ count: Int) -> Int { UpdateChangesView.first(of: (0..<count).map(String.init)).count }
         XCTAssertEqual([0, 1, 3, 4, 5, 13].map(shown), [0, 1, 3, 4, 3, 3])
     }
 }

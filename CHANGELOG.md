@@ -7,8 +7,8 @@ on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
 ### Spanish
 
-- Words spelled by ear are corrected from Light on: "cuando llege", "que me
-  pagen", "vezes", "recojer", "jente", "vergenza". Before, many stayed as typed,
+- Words spelled by ear are corrected from Light on: "cuando llege a casa", "espero
+  que me pagen", "vezes", "recojer", "jente". Before, many stayed as typed,
   and some became another word: "yo saqe la basura" ended as "yo sé la basura".
 
 ### Settings

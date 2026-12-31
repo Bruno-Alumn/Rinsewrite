@@ -276,9 +276,15 @@ struct UpdateChangesView: View {
     let release: Release
     @State var showsAll = false
 
+    /// The changes to show before "Show All": whole ones, and never all but one.
+    static func first(of changes: [String]) -> [String] {
+        changes.count > 4 ? Array(changes.prefix(3)) : changes
+    }
+
     var body: some View {
         let changes = release.changes
-        let shown = showsAll ? changes : release.firstChanges
+        let first = Self.first(of: changes)
+        let shown = showsAll ? changes : first
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(shown.enumerated()), id: \.offset) { _, change in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -287,7 +293,7 @@ struct UpdateChangesView: View {
                 }
             }
             .foregroundStyle(.secondary)
-            if release.firstChanges.count < changes.count {
+            if first.count < changes.count {
                 Button(showsAll ? "Show Fewer" : "Show All \(changes.count) Changes") { showsAll.toggle() }
                     .buttonStyle(.link)
             }
