@@ -54,14 +54,9 @@ struct LevelSlider: View {
     }
 }
 
-/// A field to try the current settings without leaving the window. What's
-/// typed isn't kept.
-struct TryItField: View {
-    @ObservedObject var state: AppState
-    @State private var text = ""
-    @State var outcome: Outcome?
-    @State private var busy = false
-
+/// What Try It does with the text typed in it.
+@MainActor
+final class TryIt: ObservableObject {
     enum Outcome: Equatable {
         case rinsed(String), unchanged, problem(String)
 
@@ -77,22 +72,101 @@ struct TryItField: View {
         }
     }
 
+    @Published var text = "" { didSet { if text != oldValue { changed() } } }
+    @Published private(set) var outcome: Outcome?
+    @Published private(set) var busy = false
+    /// After an edit during a rinse, this long without another one before it rinses again.
+    var quietTime: TimeInterval = 0.7
+
+    private let canRinse: () -> Bool
+    private let rinse: (String, @escaping (Result<String, Error>) -> Void) -> Void
+    private var again: DispatchWorkItem?
+    /// Counts the edits: an answer to an earlier text isn't shown.
+    private var edits = 0
+    private var isShown = true
+
+    init(outcome: Outcome? = nil, canRinse: @escaping () -> Bool,
+         rinse: @escaping (String, @escaping (Result<String, Error>) -> Void) -> Void) {
+        self.outcome = outcome
+        self.canRinse = canRinse
+        self.rinse = rinse
+    }
+
+    var canRun: Bool { !busy && canRinse() && !text.allSatisfy(\.isWhitespace) }
+
+    func run() {
+        guard canRun else { return }
+        busy = true
+        outcome = nil
+        let typed = text, edit = edits
+        rinse(typed) { [weak self] result in
+            guard let self else { return }
+            guard edit != self.edits else {
+                self.busy = false
+                self.outcome = Outcome(result, of: typed)
+                return
+            }
+            if self.isShown { self.runWhenQuiet() } else { self.busy = false }
+        }
+    }
+
+    /// The text or a slider changed: the result was for what was there before.
+    func changed() {
+        edits += 1
+        if outcome != nil { outcome = nil }
+        if again != nil { runWhenQuiet() }
+    }
+
+    private func runWhenQuiet() {
+        again?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.again = nil
+            self?.busy = false
+            self?.run()
+        }
+        again = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + quietTime, execute: work)
+    }
+
+    func appeared() { isShown = true }
+
+    func disappeared() {
+        isShown = false
+        guard let again else { return }
+        again.cancel()
+        self.again = nil
+        busy = false
+    }
+}
+
+/// A field to try the current settings without leaving the window. What's
+/// typed isn't kept.
+struct TryItField: View {
+    @ObservedObject var state: AppState
+    @StateObject private var tryIt: TryIt
+
+    init(state: AppState, outcome: TryIt.Outcome? = nil) {
+        self.state = state
+        _tryIt = StateObject(wrappedValue: TryIt(outcome: outcome, canRinse: { state.status.canRinse },
+                                                 rinse: { state.rinsePreview($0, completion: $1) }))
+    }
+
     var body: some View {
         HStack {
-            TextField("Try it", text: $text, prompt: Text("Type something messy, like “i dont thinl so tbh”"))
+            TextField("Try it", text: $tryIt.text, prompt: Text("Type something messy, like “i dont thinl so tbh”"))
                 .labelsHidden()
-                .onSubmit(run)
-            if busy {
+                .onSubmit(tryIt.run)
+            if tryIt.busy {
                 ProgressView().controlSize(.small)
             }
-            Button("Rinse", action: run)
-                .disabled(!canRun)
+            Button("Rinse", action: tryIt.run)
+                .disabled(!tryIt.canRun)
         }
-        // It was for other text, or for other slider steps.
-        .onChange(of: text) { _ in outcome = nil }
-        .onChange(of: state.grammar) { _ in outcome = nil }
-        .onChange(of: state.humanize) { _ in outcome = nil }
-        switch outcome {
+        .onAppear(perform: tryIt.appeared)
+        .onDisappear(perform: tryIt.disappeared)
+        .onChange(of: state.grammar) { _ in tryIt.changed() }
+        .onChange(of: state.humanize) { _ in tryIt.changed() }
+        switch tryIt.outcome {
         case .rinsed(let rinsed):
             Text(rinsed)
                 .textSelection(.enabled)
@@ -106,20 +180,6 @@ struct TryItField: View {
                 .fixedSize(horizontal: false, vertical: true)
         case nil:
             EmptyView()
-        }
-    }
-
-    private var canRun: Bool { !busy && state.status.canRinse && !text.allSatisfy(\.isWhitespace) }
-
-    private func run() {
-        guard canRun else { return }
-        busy = true
-        outcome = nil
-        let typed = text, steps = [state.grammar, state.humanize]
-        state.rinsePreview(typed) { result in
-            busy = false
-            guard typed == text, steps == [state.grammar, state.humanize] else { return run() } // for what's there now
-            outcome = Outcome(result, of: typed)
         }
     }
 }

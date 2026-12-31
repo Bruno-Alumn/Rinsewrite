@@ -454,10 +454,15 @@ enum TextReplacer {
         let delay = max(0, max(0.1, answerGap + 0.05) - Date().timeIntervalSince(copied.at))
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             let isSame = pasteboard.changeCount == copied.changeCount
-                || pasteboard.string(forType: .string) == copied.text // rewritten by a clipboard tool
+                || isRewritten(copied.text)
             if !isSame, let app = copied.app { slowApps.insert(app) }
             then(isSame)
         }
+    }
+
+    /// A clipboard tool wrote the copied text again, perhaps trimmed.
+    private static func isRewritten(_ copied: String) -> Bool {
+        pasteboard.string(forType: .string)?.filter { !$0.isWhitespace } == copied.filter { !$0.isWhitespace }
     }
 
     /// The last copy's ⌘A: where the cursor was, if the app says, and
@@ -591,8 +596,7 @@ enum TextReplacer {
         // same text again, perhaps trimmed, and doesn't press a key or click.
         guard unrestored != nil, let answered, pasteboard.changeCount != answered.changeCount else { return false }
         noticeTouch()
-        guard isTouched else { return false }
-        return pasteboard.string(forType: .string)?.filter { !$0.isWhitespace } != answered.text.filter { !$0.isWhitespace }
+        return isTouched && !isRewritten(answered.text)
     }
 
     /// The answer to the last ⌘C, when no other can still come.
