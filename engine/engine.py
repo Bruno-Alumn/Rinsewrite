@@ -83,15 +83,16 @@ class Engine:
     def load(self):
         if self.model is not None:
             return
-        from mlx_vlm.utils import load, load_model
+        from mlx_vlm.utils import load_model, load_processor
 
         t = time.time()
         path = model_path()
-        if self.tok is None:
-            model, proc = load(path)
+        model = load_model(Path(path))
+        if self.tok is None:  # it stays when the model is unloaded; it takes as long to load
+            # Not mlx_vlm's load(): that also prepares a detokenizer for streaming, unused here,
+            # which took a third of the time.
+            proc = load_processor(Path(path), add_detokenizer=False)
             self.tok = getattr(proc, "tokenizer", proc)
-        else:  # the tokenizer stays when the model is unloaded; it takes as long to load
-            model = load_model(Path(path))
         # Fine-tuned LoRA adapter (finetune/train.py): it learned the task, so the prompt can
         # drop the few-shot examples. RINSEWRITE_ADAPTER=0 disables it.
         adapter = None
