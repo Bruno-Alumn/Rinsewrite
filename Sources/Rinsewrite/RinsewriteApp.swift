@@ -163,7 +163,7 @@ enum Snapshot {
                                  notes: "### New\n\n- Something new that takes more than one line to describe in full, as most changes do.\n- A fix.\n\n"
                                      + "### Also\n\n" + (3...7).map { "- Change number \($0), which is there to be counted." }.joined(separator: "\n"),
                                  assets: [])
-            render(Form { Section { UpdateChangesView(release: update, showsAll: true) } }.formStyle(.grouped).frame(width: 560, height: 280),
+            render(Form { Section { UpdateChangesView(changes: update.changes, showsAll: true) } }.formStyle(.grouped).frame(width: 560, height: 280),
                    "update-changes")
             for (status, login, updating) in [("blocked", LoginItem.blocked, Updater.Status.available(update)),
                                               ("unchanged", .on, .installFailed(update, "The update couldn't be installed.")),

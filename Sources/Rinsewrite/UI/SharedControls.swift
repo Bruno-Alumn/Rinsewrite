@@ -273,7 +273,7 @@ struct UpdateStatusView: View {
 
 /// What an update changes: the first few changes, and the rest on request.
 struct UpdateChangesView: View {
-    let release: Release
+    let changes: [String]
     @State var showsAll = false
 
     /// The changes to show before "Show All": whole ones, and never all but one.
@@ -282,7 +282,6 @@ struct UpdateChangesView: View {
     }
 
     var body: some View {
-        let changes = release.changes
         let first = Self.first(of: changes)
         let shown = showsAll ? changes : first
         VStack(alignment: .leading, spacing: 6) {

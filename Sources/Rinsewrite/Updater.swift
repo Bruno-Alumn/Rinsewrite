@@ -39,14 +39,14 @@ struct Release: Decodable, Equatable {
         var wraps = false
         for raw in (notes ?? "").split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) { // GitHub's own editor saves "\r\n"
             var line = raw.trimmingCharacters(in: .whitespaces)
-            guard !["", "-", "*"].contains(line), !line.hasPrefix("#"), !line.hasPrefix("**Full Changelog**") else {
+            guard !["", "-", "*", "---"].contains(line), !line.hasPrefix("#"), !line.hasPrefix("**Full Changelog**") else {
                 wraps = false
                 continue
             }
             if let by = line.range(of: " by @", options: .backwards) { line = String(line[..<by.lowerBound]) }
             line = line.replacingOccurrences(of: "**", with: "")
             if line.hasPrefix("* ") || line.hasPrefix("- ") {
-                items.append(String(line.dropFirst(2)))
+                items.append(line.dropFirst(2).trimmingCharacters(in: .whitespaces))
             } else if wraps, let last = items.popLast() {
                 items.append(last + " " + line)
             } else {
@@ -54,7 +54,7 @@ struct Release: Decodable, Equatable {
             }
             wraps = true
         }
-        return items
+        return items.filter { !$0.isEmpty }
     }
 
     /// The app's download: the disk image `make release` publishes
