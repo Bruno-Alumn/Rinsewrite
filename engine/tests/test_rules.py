@@ -342,6 +342,7 @@ class Drift(unittest.TestCase):
         self.assertEqual(prompts.typo_hints("j'ai oublié de t'envoyer l'adresse, c'est bon", "French"), [])
         self.assertEqual(prompts.typo_hints("tu me rapportes du pain", "French"), [])
         self.assertEqual(prompts.typo_hints("oat milk in a wok", "English"), [])
+        self.assertEqual(prompts.typo_hints("mi amiga genny", "Spanish"), [])  # a name: "gente" was offered
         # One of the prompt's examples has this word: other hints for it change what the model writes in every language.
         self.assertIn("Likely typos: llege → llegue or llegó or luego\n", prompts.prefix(0))
         self.assertEqual(accents.settle("Bonne courage !", "French"), "Bon courage !")
@@ -400,7 +401,7 @@ class Drift(unittest.TestCase):
             ("Spanish", "cuando llege, que me pagen y que empieze ya", "cuando llegue, que me paguen y que empiece ya"),
             ("Spanish", "Vezes, luzes, hize, cojer, recojer, jente, elejir, elije", "Veces, luces, hice, coger, recoger, gente, elegir, elige"),
             ("Spanish", "busce y saqe, vergenza, averige, le dige", "busque y saque, vergüenza, averigüe, le dije"),
-            ("Spanish", "yo saqe la basura. ya la apage. ayer no te page", "yo saqué la basura. ya la apagué. ayer no te page"),
+            ("Spanish", "yo saqe la basura. ya la apage. ayer no te page", "yo saqué la basura. ya la apagué. ayer no te pagué"),
             ("Spanish", "quiere que yo saqe la basura, si ya apage da igual", "quiere que yo saque la basura, si ya apague da igual"),
             ("Spanish", "cerrá la caja, un coce, mil grazie, el garage, zebra, un page, Llege", None),
             ("Spanish", "Jiro quiere agua, y jime y marce también", None),
@@ -410,8 +411,16 @@ class Drift(unittest.TestCase):
             ("Spanish", "un jiron de tela", None),
             ("Spanish", "el método gets devuelve una línea", None),
             ("Spanish", "ya haze mucho calor, yo porqe no sabía nada", "ya hace mucho calor, yo porque no sabía nada"),
+            ("Spanish", "ya no me kree nada, mi amiga gimena, hablé con genny, jerardo", "ya no me cree nada, mi amiga Gimena, hablé con Genny, Jerardo"),
+            ("Spanish", "@gimena, #genny, gimena@uni.es, gimena.com, GIMENA", None),
+            ("Spanish", "te page ayer, si te page ayer", "te pagué ayer, si te pagué ayer"),
+            ("Spanish", "no te page ayer, hola te page anoche, ya te page", "no te pagué ayer, hola te pagué anoche, ya te pagué"),
+            ("Spanish", "dile que, por favor, te page, lo que te page la semana pasada, cuando te page, si ya te page", None),
+            ("Spanish", "no sé si me page hoy, si me page te invito, no sé si ya me page, no te page, me page, la home page", None),
+            ("Spanish", "no sé si llege mañana, dime si te llege el correo", "no sé si llegue mañana, dime si te llegue el correo"),
+            ("Spanish", "son 100 euros, iva a parte, ay muchas gracias", None),
             ("Spanish", "ya se apage la luz sola", "ya se apague la luz sola"),
-            ("Spanish", "ya se lo entrege, ya le page y ayer averige todo", "ya se lo entregué, ya le page y ayer averigüé todo"),
+            ("Spanish", "ya se lo entrege, ya le page y ayer averige todo", "ya se lo entregué, ya le pagué y ayer averigüé todo"),
             ("Spanish", "prozesó los datos, marqé el número y apagé la luz, paraplégico", "procesó los datos, marqué el número y apagué la luz, parapléjico"),
             ("Spanish", "espero q ya llege, quizás ya llege, aunqe ya llege tarde", "espero q ya llegue, quizás ya llegue, aunque ya llegue tarde"),
             ("Spanish", "quiere q yo saqe la basura", "quiere q yo saque la basura"),

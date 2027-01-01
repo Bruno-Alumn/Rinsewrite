@@ -3,6 +3,20 @@
 What changed for people using Rinsewrite. The full list of pull requests is
 on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
+## 1.3.2
+
+### Spanish
+
+- "te page ayer" becomes "te pagué ayer", and "ya te page" "ya te pagué".
+- "ya no me kree nada" is "ya no me cree nada" again. 1.3.1 made it "creé".
+- Names like "gimena", "genny" and "jerardo" keep their spelling and get a
+  capital. Before, they became "Jimena", "Jenny" and "Gerardo".
+
+### Settings
+
+- Update notes with numbered lists or dividing lines are shown one change per
+  line.
+
 ## 1.3.1
 
 ### Spanish

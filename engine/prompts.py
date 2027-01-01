@@ -935,7 +935,10 @@ _WITH_K = re.compile(r"(?:okup\w+|pekes?|komodo|kana|kanto|bbk|kite\w*|hike|hake
 # Spanish writes one sound in two ways, depending on the vowel after it: "llego", but "llegue".
 _SAME_SOUND = [(re.compile(a), b) for a, b in (("g(?=[eiéí])", "gu"), ("g(?=[eé])", "gü"), ("q(?=[eiéí])", "qu"), ("(?<=..)c(?=[eé])", "qu"), ("z(?=[eiéí])", "c"), ("j(?=[eiéí])", "g"), ("g(?=[ei])", "j"))]
 
-_RIGHT_SOUND = {"coce", "grazie", "jime", "jiro", "marce"}  # a kick, Italian, and names
+# Names that differ from others by such a letter. With a capital the model leaves them alone: "vi a gimena" became "Voy a gimena".
+_PEOPLE = """gimena genny gennie gennifer geremy gessica gesse geanne georgie jerard jerardo jerald jeoffrey jina
+    jiovanni jiordano vinzent vinzenzo marzel laurenze constanze maurize patrize zindy zelia luziano graziela nijel""".split()
+_RIGHT_SOUND = {"coce", "grazie", "jime", "jiro", "marce", "gean", "jijon", *_PEOPLE}  # a kick, Italian, and more names
 _FOREIGN_SOUND = re.compile(r"zi[oa]s?$")  # "Fabrizio", "Lazio", "Venezia"
 _WRONG_SOUND = {"coje", "cojiendo", "haze"}  # the word list has these, from people who misspelled them
 
@@ -945,11 +948,20 @@ _WRONG_SOUND = {"coje", "cojiendo", "haze"}  # the word list has these, from peo
 _I_DID = re.compile(r"^(?!.*\b(?:q|k|[qk]u?e|[qck]u?ando|ojal[aá]|aun[qk]\w*|donde|si|quien|quiera|como|hasta|mientras|quiz[aá]s?|tal vez|para|pa)\b[^.!?;\n]*$)(?:.*[.,;:!?\n]\s*|.*\b(?:y|pero) )?(?:yo|ya|ayer|anoche)(?: no)?(?: (?:me|te|les?|(?:(?:me|te|se) )?l[oa]s?))? $", re.I | re.S)
 
 
+def _paid(m: re.Match) -> str:
+    """"ya te page" and "no te page ayer" -> pagué. As typed otherwise: "que te page" is as often the past ("lo que te page")."""
+    before = m.string[: m.end(1)]
+    ago = re.match(r" (?:ayer|anoche)\b", m.string[m.end() :], re.I)
+    return m[1] + "pagué" if (ago or _I_DID.search(before)) and not re.search(r"\b(?:me|nos) $", before, re.I) else m[0]
+
+
 def _i_did(w: str) -> str | None:
     """"apague" -> apagué, if it's a verb in -ar; not "porque" or "hace"."""
     stem = w[:-1]
     stem = next((stem[: -len(a)] + b for a, b in (("gü", "gu"), ("gu", "g"), ("qu", "c"), ("c", "z")) if stem.endswith(a)), stem)
     known = _freqs("es").get(stem + "ar", 0.0) >= 3.0 and (w[:-1] + "é" in _freqs("es") or w[:-1] + "é" in _rare("es"))
+    if any(not i.endswith("ar") for i in verbs.infinitives(w)):  # "no me cree" is from creer, not crear
+        return None
     return w[:-1] + "é" if w.endswith("e") and known else None
 
 
@@ -1082,6 +1094,8 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"((?:^|(?<=[,.!?¿¡] ))(?:(?:entonces|bueno|oye|pues|y|pero) )?)que(?= (?:hacemos|haces|onda|hora es)\b)", r"\1qué"),
         (r"((?:^|(?<=[,.!?¿¡] ))(?:(?:hola|oye|bueno|ey|hey|buenas|y|pero) )?)que(?= tal\b)", r"\1qué"),
         (r"hiba(s|n|mos)?", r"iba\1"),
+        (rf"(?<![@#./_-])(?-i:{'|'.join(_PEOPLE)})(?![@/_-]|\.\w)", lambda m: m[0].capitalize()),
+        (r"((?:me|te|les?|nos|yo|(?:me|te|se) l[oa]s?) )(?-i:page)(?! (?:up|down|rank)\b)", _paid),
         (r"(?<!\bel )iva(s|n|mos)? a(?= \w+r\b)", r"iba\1 a"),
         (r"(que|q|ojal[aá]|qui[sz][aá]s?) valla(s|n|mos)?", r"\1 vaya\2"),
         (r"(que|q|ojal[aá]|qui[sz][aá]s?|(?:no se|no s[eé]) si) halla(s|n|mos)?", r"\1 haya\2"),
@@ -1484,7 +1498,7 @@ def typo_hints(text: str, lang: str | None) -> list[tuple[str, list[str]]]:
             continue
         if code == "fr" and w.endswith("es") and _YOU.search(text[: m.start()]) and is_form(w, code):  # "tu me rapportes" isn't "rapportés"
             continue
-        if len(w) < 3 or w in _SLANG or w in MEANS[code] or (raw[0].isupper() and m.start() > 0):
+        if len(w) < 3 or w in _SLANG or w in MEANS[code] or code == "es" and w in _RIGHT_SOUND or (raw[0].isupper() and m.start() > 0):
             continue  # short words, slang, and capitalized names are left to the model
         if freq.get(w, 0.0) >= (3.0 if code == "en" and len(w) == 3 else 2.8) or w in _rare(code) or m.start() in foreign:
             continue

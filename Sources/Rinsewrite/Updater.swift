@@ -36,21 +36,27 @@ struct Release: Decodable, Equatable {
     /// indented lines, with **bold** lead-ins, under headings.
     var changes: [String] {
         var items: [String] = []
-        var wraps = false
+        var wraps = false, isNumbered = false
         for raw in (notes ?? "").split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) { // GitHub's own editor saves "\r\n"
             var line = raw.trimmingCharacters(in: .whitespaces)
-            guard !["", "-", "*", "---"].contains(line), !line.hasPrefix("#"), !line.hasPrefix("**Full Changelog**") else {
+            // An empty line, a rule ("---", "***"), a heading.
+            guard !line.allSatisfy("-*_ ".contains), !line.hasPrefix("#"), !line.hasPrefix("**Full Changelog**") else {
                 wraps = false
                 continue
             }
             if let by = line.range(of: " by @", options: .backwards) { line = String(line[..<by.lowerBound]) }
             line = line.replacingOccurrences(of: "**", with: "")
-            if line.hasPrefix("* ") || line.hasPrefix("- ") {
-                items.append(line.dropFirst(2).trimmingCharacters(in: .whitespaces))
-            } else if wraps, let last = items.popLast() {
-                items.append(last + " " + line)
+            // "15. Now faster." may also be the rest of a line that ends in "macOS".
+            let isNumber = raw.first?.isNumber == true && (!wraps || isNumbered)
+            let marker = isNumber ? #"^\d{1,2}[.)](\s+|$)"# : #"^[-*+](\s+|$)"#
+            if let bullet = line.range(of: marker, options: .regularExpression) {
+                items.append(line[bullet.upperBound...].trimmingCharacters(in: .whitespaces))
+                isNumbered = isNumber
+            } else if wraps, let last = items.last {
+                items[items.count - 1] = last.isEmpty ? line : last + " " + line
             } else {
                 items.append(line)
+                isNumbered = false
             }
             wraps = true
         }
