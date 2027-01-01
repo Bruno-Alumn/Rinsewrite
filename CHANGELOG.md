@@ -7,9 +7,10 @@ on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
 ### Spanish
 
-- "asique", "derepente", "savemos", "bamos", "vateria" and "hechar" in all its
-  forms are always corrected. Before, "se me acabo la vateria" could become
-  "materia", and "me han hechado del trabajo" "me han hecho".
+- "asique", "derepente", "savemos", "bamos", "vateria" and "hechar" ("me
+  hechan", "hechado", "hechale") are corrected from Light on. Before, "se me
+  acabo la vateria" could become "materia", and "me han hechado del trabajo" "me
+  han hecho".
 - "voy a jijon" becomes "Gijón" and the surname "Jijón". 1.3.2 could make it
   "jirón".
 - "dile que te page ayer no pudo" stays as typed, as it can mean two things.
