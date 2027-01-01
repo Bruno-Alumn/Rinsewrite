@@ -935,9 +935,10 @@ _WITH_K = re.compile(r"(?:okup\w+|pekes?|komodo|kana|kanto|bbk|kite\w*|hike|hake
 # Spanish writes one sound in two ways, depending on the vowel after it: "llego", but "llegue".
 _SAME_SOUND = [(re.compile(a), b) for a, b in (("g(?=[eiéí])", "gu"), ("g(?=[eé])", "gü"), ("q(?=[eiéí])", "qu"), ("(?<=..)c(?=[eé])", "qu"), ("z(?=[eiéí])", "c"), ("j(?=[eiéí])", "g"), ("g(?=[ei])", "j"))]
 
-# A kick, Italian, and names that differ from others by such a letter.
-_RIGHT_SOUND = set("""coce grazie jime jiro marce gimena genny gennie gennifer geremy gessica gesse gean geanne georgie jerard
-    jerardo jerald jeoffrey jina jijon jiovanni jiordano vinzent vinzenzo marzel laurenze constanze maurize patrize zindy zelia luziano graziela nijel""".split())
+# Names that differ from others by such a letter. With a capital the model leaves them alone: "vi a gimena" became "Voy a gimena".
+_PEOPLE = """gimena genny gennie gennifer geremy gessica gesse geanne georgie jerard jerardo jerald jeoffrey jina
+    jiovanni jiordano vinzent vinzenzo marzel laurenze constanze maurize patrize zindy zelia luziano graziela nijel""".split()
+_RIGHT_SOUND = {"coce", "grazie", "jime", "jiro", "marce", "gean", "jijon", *_PEOPLE}  # a kick, Italian, and more names
 _FOREIGN_SOUND = re.compile(r"zi[oa]s?$")  # "Fabrizio", "Lazio", "Venezia"
 _WRONG_SOUND = {"coje", "cojiendo", "haze"}  # the word list has these, from people who misspelled them
 
@@ -1093,6 +1094,7 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"((?:^|(?<=[,.!?¿¡] ))(?:(?:entonces|bueno|oye|pues|y|pero) )?)que(?= (?:hacemos|haces|onda|hora es)\b)", r"\1qué"),
         (r"((?:^|(?<=[,.!?¿¡] ))(?:(?:hola|oye|bueno|ey|hey|buenas|y|pero) )?)que(?= tal\b)", r"\1qué"),
         (r"hiba(s|n|mos)?", r"iba\1"),
+        (rf"(?<![@#./_-])(?-i:{'|'.join(_PEOPLE)})(?![@/_-]|\.\w)", lambda m: m[0].capitalize()),
         (r"((?:me|te|les?|nos|yo|(?:me|te|se) l[oa]s?) )(?-i:page)(?! (?:up|down|rank)\b)", _paid),
         (r"(?<!\bel )iva(s|n|mos)? a(?= \w+r\b)", r"iba\1 a"),
         (r"(que|q|ojal[aá]|qui[sz][aá]s?) valla(s|n|mos)?", r"\1 vaya\2"),

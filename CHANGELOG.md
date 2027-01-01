@@ -9,7 +9,8 @@ on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
 - "te page ayer" becomes "te pagué ayer", and "ya te page" "ya te pagué".
 - "ya no me kree nada" is "ya no me cree nada" again. 1.3.1 made it "creé".
-- Names like "gimena", "genny" and "jerardo" stay as you typed them.
+- Names like "gimena", "genny" and "jerardo" keep their spelling and get a
+  capital. Before, they became "Jimena", "Jenny" and "Gerardo".
 
 ### Settings
 

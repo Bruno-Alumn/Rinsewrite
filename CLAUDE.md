@@ -205,7 +205,8 @@ DMG the way the updater does and publishes it. The in-app updater needs the
   `typo_hints`, compare `prompts.prefix` for all 15 modes with the last release's.
 - "te page" becomes "pagué" only after "ya" or "yo" or before "ayer". A typo with two readings doesn't show
   in correct sentences: put it in place of the right words and count. "que te page" -> "pague" was wrong in
-  264 of 1,117 ("lo que te page"), so it stays. Names in `_RIGHT_SOUND` get no typo hints, or "genny" ends as "gente".
+  264 of 1,117 ("lo que te page"), so it stays. Names in `_PEOPLE` get a capital before the
+  model reads them and no typo hints, or "genny" ends as "gente" and "vi a gimena" as "Voy a gimena".
 - More Spanish misspellings in `_MIXED_UP["es"]` ("tengo ambre", "aser") were tried for 1.3.2 and left out: three
   of five reviews found everyday text they broke that no eval or corpus has ("ay muchas gracias" -> "hay",
   "iva a parte" -> "iba a partir", "la game boy" -> "voy").
