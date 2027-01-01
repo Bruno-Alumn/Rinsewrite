@@ -196,24 +196,19 @@ DMG the way the updater does and publishes it. The in-app updater needs the
 - `prompts._misspelled_sound` corrects Spanish spelled by ear ("llege", "vezes", "recojer") only
   when one swap of letters gives a common word and no other: of 1,537,233 lower-case words in Tatoeba
   it changes 28, all typos. "ya apage" becomes "apagué" by the words right before it
-  (`_I_DID`), where they start a clause ("espero q ya llege" is a wish, and "no sé si llege mañana" too: a rule for the past after "si" was wrong) and if it's a verb in -ar
-  ("ya hacé" was wrong). An accent that was typed stays ("apagé"). No eval has such words.
+  (`_I_DID`), where they start a clause ("espero q ya llege" is a wish) and if it's a verb in -ar
+  ("ya hacé" was wrong). An accent that was typed stays ("apagé"). "te page" stays: "page" is in the word list. No eval has such words.
   Names and words without their accent look like that too ("Jiro", "Gimenez", "jiron"): so do foreign words
   ("Lazio", "zine", "gest"): try /usr/share/dict/propernames, `rare_it.txt` and the like after changing it.
   It only settles text and gives no typo hints: "llege" is in one of the prompt's examples, and its
   hint losing one word cost 1 to 3 points in several evals, English too. After changing
   `typo_hints`, compare `prompts.prefix` for all 15 modes with the last release's.
-- `_MIXED_UP["es"]` also has misspellings the model read as other words ("tengo ambre" -> "Tengo amor").
-  Only those with one possible reading, by the words around them where a real word looks the same ("el
-  asta", "la savia", "un acer"): of 444,657 correct sentences from Tatoeba, typed without capitals,
-  accents or commas as people do, three change, all typos ("voy ha dejar"). Compare with the last
-  release that way after adding one, and prefer a list of words to a shape: "ay que" before any
-  word in -r took "ay que mujer".
-  Correct sentences don't show interjections and brands: "ay muchas gracias" became "hay", "la game boy
-  a casa" "voy". Names in `_RIGHT_SOUND` get no typo hints either, or "genny" ends as "gente".
-  A typo with two readings needs another check, since correct sentences never have it: put it in place of
-  the right words and count. "que te page" -> "pague" was wrong in 264 of 1,117 ("lo que te page"), so it stays.
-  "quando" and "estava" stay, `others.py` takes them for Portuguese.
+- "te page" becomes "pagué" only after "ya" or "yo" or before "ayer". A typo with two readings doesn't show
+  in correct sentences: put it in place of the right words and count. "que te page" -> "pague" was wrong in
+  264 of 1,117 ("lo que te page"), so it stays. Names in `_RIGHT_SOUND` get no typo hints, or "genny" ends as "gente".
+- More Spanish misspellings in `_MIXED_UP["es"]` ("tengo ambre", "aser") were tried for 1.3.2 and left out: three
+  of five reviews found everyday text they broke that no eval or corpus has ("ay muchas gracias" -> "hay",
+  "iva a parte" -> "iba a partir", "la game boy" -> "voy").
 - `test_plain.py` (needs the model and Tatoeba's sentences) types correct
   everyday sentences the way people do and lists what comes back different. It
   finds more than the evals do. Of 250 sentences (seed 2), it changes 7 in
