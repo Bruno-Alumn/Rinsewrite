@@ -209,7 +209,8 @@ DMG the way the updater does and publishes it. The in-app updater needs the
   model reads them and no typo hints, or "genny" ends as "gente" and "vi a gimena" as "Voy a gimena".
 - More Spanish misspellings in `_MIXED_UP["es"]` ("tengo ambre", "aser") were tried for 1.3.2 and left out: three
   of five reviews found everyday text they broke that no eval or corpus has ("ay muchas gracias" -> "hay",
-  "iva a parte" -> "iba a partir", "la game boy" -> "voy").
+  "iva a parte" -> "iba a partir", "la game boy" -> "voy"). 1.3.3 took only those that are no word at all
+  ("asique", "vateria", "hechar"), whatever stands around them. The rest is on `spanish-misspellings`.
 - `test_plain.py` (needs the model and Tatoeba's sentences) types correct
   everyday sentences the way people do and lists what comes back different. It
   finds more than the evals do. Of 250 sentences (seed 2), it changes 7 in

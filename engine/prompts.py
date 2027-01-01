@@ -936,9 +936,9 @@ _WITH_K = re.compile(r"(?:okup\w+|pekes?|komodo|kana|kanto|bbk|kite\w*|hike|hake
 _SAME_SOUND = [(re.compile(a), b) for a, b in (("g(?=[eiéí])", "gu"), ("g(?=[eé])", "gü"), ("q(?=[eiéí])", "qu"), ("(?<=..)c(?=[eé])", "qu"), ("z(?=[eiéí])", "c"), ("j(?=[eiéí])", "g"), ("g(?=[ei])", "j"))]
 
 # Names that differ from others by such a letter. With a capital the model leaves them alone: "vi a gimena" became "Voy a gimena".
-_PEOPLE = """gimena genny gennie gennifer geremy gessica gesse geanne georgie jerard jerardo jerald jeoffrey jina
+_PEOPLE = """gimena gean genny gennie gennifer geremy gessica gesse geanne georgie jerard jerardo jerald jeoffrey jina
     jiovanni jiordano vinzent vinzenzo marzel laurenze constanze maurize patrize zindy zelia luziano graziela nijel""".split()
-_RIGHT_SOUND = {"coce", "grazie", "jime", "jiro", "marce", "gean", "jijon", *_PEOPLE}  # a kick, Italian, and more names
+_RIGHT_SOUND = {"coce", "grazie", "jime", "jiro", "marce", "jijon", *_PEOPLE}  # a kick, Italian, and more names
 _FOREIGN_SOUND = re.compile(r"zi[oa]s?$")  # "Fabrizio", "Lazio", "Venezia"
 _WRONG_SOUND = {"coje", "cojiendo", "haze"}  # the word list has these, from people who misspelled them
 
@@ -952,6 +952,8 @@ def _paid(m: re.Match) -> str:
     """"ya te page" and "no te page ayer" -> pagué. As typed otherwise: "que te page" is as often the past ("lo que te page")."""
     before = m.string[: m.end(1)]
     ago = re.match(r" (?:ayer|anoche)\b", m.string[m.end() :], re.I)
+    if ago and re.search(r"\b(?:d[ií](?:le|les|game)|decile|p[ií]de(?:le|les)|quier\w+|esper\w+|ojal[aá])(?: (?:que|q))?(?: no)? (?:te|les?|se l[oa]s?) $", before, re.I) and re.match(r" \w+ \w", m.string[m.end() :]):
+        return m[0]  # "dile que te page ayer no pudo" may be two sentences
     return m[1] + "pagué" if (ago or _I_DID.search(before)) and not re.search(r"\b(?:me|nos) $", before, re.I) else m[0]
 
 
@@ -1094,7 +1096,17 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"((?:^|(?<=[,.!?¿¡] ))(?:(?:entonces|bueno|oye|pues|y|pero) )?)que(?= (?:hacemos|haces|onda|hora es)\b)", r"\1qué"),
         (r"((?:^|(?<=[,.!?¿¡] ))(?:(?:hola|oye|bueno|ey|hey|buenas|y|pero) )?)que(?= tal\b)", r"\1qué"),
         (r"hiba(s|n|mos)?", r"iba\1"),
-        (rf"(?<![@#./_-])(?-i:{'|'.join(_PEOPLE)})(?![@/_-]|\.\w)", lambda m: m[0].capitalize()),
+        # Not words in Spanish, whatever stands around them. What needs the context broke everyday text ("iva a parte").
+        (r"asique", "así que"),
+        (r"derr?epente", "de repente"),
+        (r"porfa[bv]or", "por favor"),
+        (r"savemos", "sabemos"),
+        (r"(?:(?-i:bamos)|(?:^|(?<=[\n.!?¿¡] )|(?<=[\n¿¡]))bamos)", "vamos"),
+        (r"(?-i:vateria)(s?)", r"batería\1"),
+        (r"hech(ar(?:l[oae]s?|me|te|se|nos|on|[eé]|[aá][sn]?|emos|[ií]a[sn]?)?|[aá]ndo(?:l[oae]s?|me|te|se|nos)?|ad[oa]s?|aba[sn]?|e[sn]?|emos|é|ó)", r"ech\1"),  # not "hecho", "hecha"
+        (r"((?:voy|vas?|vamos|van|iba|fui|fue|fuimos|ir|viaj\w+|lleg\w+|volv\w+|vuelv\w+) a |(?:en|desde|hasta|hacia) )(?-i:jijon)(?![@/_-]|\.\w)", r"\1Gijón"),  # the city
+        (r"(?<![@#./_=&-])(?-i:jijon)(?![@/_-]|\.\w)", "Jijón"),  # the surname
+        (rf"(?<![@#./_=&-])(?-i:{'|'.join(_PEOPLE)})(?![@/_-]|\.\w)", lambda m: m[0].capitalize()),
         (r"((?:me|te|les?|nos|yo|(?:me|te|se) l[oa]s?) )(?-i:page)(?! (?:up|down|rank)\b)", _paid),
         (r"(?<!\bel )iva(s|n|mos)? a(?= \w+r\b)", r"iba\1 a"),
         (r"(que|q|ojal[aá]|qui[sz][aá]s?) valla(s|n|mos)?", r"\1 vaya\2"),
@@ -1236,7 +1248,7 @@ def settle(text: str, lang: str | None) -> str:
             new = _i_did(new) or new  # "ya apage la luz" -> "ya apagué"
         return like(new, m) if new else w
 
-    text = re.sub(r"(?<!['’\w@#/.`-])[^\W\d_]{3,}(?!['’\w@/`-]|\.\w)", word, text)
+    text = re.sub(r"(?<!['’\w@#/.`=&-])[^\W\d_]{3,}(?!['’\w@/`-]|\.\w)", word, text)
     return agree.settle(text, _freqs(code)) if code == "fr" else text
 
 
