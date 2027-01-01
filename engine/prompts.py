@@ -952,6 +952,8 @@ def _paid(m: re.Match) -> str:
     """"ya te page" and "no te page ayer" -> pagué. As typed otherwise: "que te page" is as often the past ("lo que te page")."""
     before = m.string[: m.end(1)]
     ago = re.match(r" (?:ayer|anoche)\b", m.string[m.end() :], re.I)
+    if ago and re.search(r"\b(?:d[ií](?:le|les|game)|decile|p[ií]de(?:le|les)|quier\w+|esper\w+|ojal[aá])(?: (?:que|q))?(?: no)? (?:te|les?|(?:te|se) l[oa]s?) $", before, re.I) and re.match(r" \w+ no \w", m.string[m.end() :], re.I):
+        return m[0]  # "dile que te page ayer no pudo" may be two sentences
     return m[1] + "pagué" if (ago or _I_DID.search(before)) and not re.search(r"\b(?:me|nos) $", before, re.I) else m[0]
 
 
@@ -1024,6 +1026,27 @@ _WOULD = ("like|be|rather|never|do|better|love|have|been|prefer|go|really|had|he
 _HOW = r"(?:bien|mal)(?! \w+[ao]s?\b)|ah[ií]|aqu[ií]|all[ií]|all[aá]|ac[aá]|(?!cuando\b|blando\b)\w+(?:[aiy]e?ndo)"  # what follows "estás", and not "estas"
 _NO_AN = re.compile(r"(?:uni(?!n|mp|d|m)|us[aeiu]|util|eu|ewe|once|one|ouija|ubi|uri|ura|ukr|unanim)|(?:and|are|all|any|its|also|even|every|about|after|again|other|our|out|off|into|instead|als|ill|ive|aint|arent|url|usb|ufo"
                     r"|under|over|among|around|above|across|against|along|although|unless|until|anything|everything|everyone|anyone|including|ass|only|others|isnt|onto|upon|inside|outside|ought|okay|ugh|unlike)$", re.I)
+_NO_ID, _NO_ID_END = r"(?<![@#/_=&-])(?<!\w\.)(?<!\w\?)(?<! \?)", r"(?![@/_=&-]|\.\w)"  # not in "@gimena", "?user=gimena", "asique.es"
+_TO_IT = r"(?:me|te|se|nos|os|l[oae]s?)"
+# Not words in Spanish, whatever stands around them. What needs the context broke everyday text ("iva a parte").
+_NOT_WORDS = [(re.compile(rf"{_NO_ID}(?<![\w'’]){typo}(?![\w'’]){_NO_ID_END}", re.I), right) for typo, right in [
+    (r"asique", "así que"), (r"derr?epente", "de repente"), (r"porfabor", "por favor"), (r"savemos", "sabemos"), (r"bamos", "vamos"), (r"vateria(s?)", r"batería\1"),
+    # All of "hechar", but not "hecho" and "hecha", from hacer.
+    (rf"hech((?:[aá](?:n|mos|is|ste|steis|ron|d|d[oa]s?|ba[sn]?|bamos|bais)|[aá]r(?:{_TO_IT}{{0,2}}|[eé]|[aá][sn]?|emos|[eé]is|[ií]a[sn]?|[ií]amos|amos)|[aá]s(?:e[sn]?|emos)"
+     rf"|[aá]ndo{_TO_IT}{{0,2}}|[aá]{_TO_IT}{{1,2}}|[eé]n?{_TO_IT}{{0,2}}|es|emos|[eé]is|ó))", r"ech\1"),
+]]
+
+
+def _not_a_word(m: re.Match, right: str) -> str:
+    w, new = m[0], m.expand(right).lower()
+    starts = re.search(r"(?:^|[.!?¿¡\n\"“«:]\s*)$", m.string[: m.start()])
+    if w.isupper() and m.string.isupper():
+        return new.upper()
+    if w[0].isupper() and not w.isupper() and not starts:
+        return w  # a name: "Anne Heche"
+    return new[0].upper() + new[1:] if w[0].isupper() and starts else new  # not "ECHEMOS" for one word: the model made it "eCHEMOS"
+
+
 _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for a, b in pairs] for code, pairs in {
     "en": [
         (r"(could|should|would|(?<!the )might|must) of(?! course)", r"\1 have"),
@@ -1094,7 +1117,9 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"((?:^|(?<=[,.!?¿¡] ))(?:(?:entonces|bueno|oye|pues|y|pero) )?)que(?= (?:hacemos|haces|onda|hora es)\b)", r"\1qué"),
         (r"((?:^|(?<=[,.!?¿¡] ))(?:(?:hola|oye|bueno|ey|hey|buenas|y|pero) )?)que(?= tal\b)", r"\1qué"),
         (r"hiba(s|n|mos)?", r"iba\1"),
-        (rf"(?<![@#./_-])(?-i:{'|'.join(_PEOPLE)})(?![@/_-]|\.\w)", lambda m: m[0].capitalize()),
+        (rf"((?:voy|vas?|vais|vamos|van|vay\w+|iba[sn]?|[ií]bamos|ir[eé]?|ir[aá][sn]?|iremos|ir[ií]a\w*|yendo|ido|fui|fuiste|fue|fuimos|fueron|viaj\w+|lleg\w+|volv\w+|vuelv\w+) a |(?:en|desde|hasta|hacia) )(?-i:jijon){_NO_ID_END}", r"\1Gijón"),  # the city
+        (rf"{_NO_ID}(?-i:jijon){_NO_ID_END}", "Jijón"),  # the surname
+        (rf"{_NO_ID}(?-i:{'|'.join(_PEOPLE)}){_NO_ID_END}", lambda m: m[0].capitalize()),
         (r"((?:me|te|les?|nos|yo|(?:me|te|se) l[oa]s?) )(?-i:page)(?! (?:up|down|rank)\b)", _paid),
         (r"(?<!\bel )iva(s|n|mos)? a(?= \w+r\b)", r"iba\1 a"),
         (r"(que|q|ojal[aá]|qui[sz][aá]s?) valla(s|n|mos)?", r"\1 vaya\2"),
@@ -1214,6 +1239,8 @@ def settle(text: str, lang: str | None) -> str:
         return m[0] if not w or m[0].istitle() and re.search(r"\w $", text[: m.start()]) else like(w, m)
 
     text = re.sub(r"(?<![\w'’@#/.`-])[^\W\d_]{4,}(?![\w'’@/`-]|\.\w)", spelled, text)
+    for typo, right in _NOT_WORDS if code == "es" else ():
+        text = typo.sub(lambda m: _not_a_word(m, right), text)
     for mixed_up, meant in _MIXED_UP[code]:
         text = mixed_up.sub(lambda m: like(meant(m) if callable(meant) else m.expand(meant), m), text)
     if code == "en":
@@ -1236,7 +1263,7 @@ def settle(text: str, lang: str | None) -> str:
             new = _i_did(new) or new  # "ya apage la luz" -> "ya apagué"
         return like(new, m) if new else w
 
-    text = re.sub(r"(?<!['’\w@#/.`-])[^\W\d_]{3,}(?!['’\w@/`-]|\.\w)", word, text)
+    text = re.sub(r"(?<!['’\w@#/.`=&-])[^\W\d_]{3,}(?!['’\w@/`-]|\.\w)", word, text)
     return agree.settle(text, _freqs(code)) if code == "fr" else text
 
 
