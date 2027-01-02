@@ -233,6 +233,10 @@ DMG the way the updater does and publishes it. The in-app updater needs the
   71 of 6,000 of ours for another language, those with an accent too many. After changing `mixups.py`, run
   `test_mixups.py` (no model): 600,000 correct sentences, 31 changed, nearly
   all typos in Tatoeba; 462,909 planted mistakes, 105,642 fixed, 50 wrong.
+- None of the evals have "when i feel down", "monday - friday", "the way to long beach" or "she is an rn", which rules
+  broke up to 1.3.7: 1.3.8 changed about 40 such sentences and not one eval result, and 3 of 670,000 Tatoeba sentences.
+  Before adding a rule, write ten correct sentences with the same words in another sense (`test_right_as_typed` has these).
+- Settings' sidebar: `columnVisibility` doesn't keep it from being dragged shut, `canCollapse` on the split view item does.
 - `rare_*.txt` (made by `build_rare_words.py`) holds real words that aren't in
   `words_*.tsv`; they get no typo hints. Without them, 26 of 153 rare words in
   correct sentences from macOS were swapped for others, with them 3.
