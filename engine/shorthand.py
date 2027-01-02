@@ -29,7 +29,7 @@ _ROWS = {
         ("ttyl", "talk to you later"), ("ttys", "talk to you soon"), ("cya", "see you"), ("lmk", "let me know"),
         ("nvm", "never mind"), ("wdym", "what do you mean"), ("idc", "i don't care"), ("idts", "i don't think", _ANY, _I),
         ("idts", "i don't think so"), ("ikr", "i know, right"), ("iykyk", "if you know, you know"), ("tysm", "thank you so much"),
-        ("tyt", "take your time"), ("irl", "in real life"), ("rn", "right now"), ("fyi", "for your information"), ("yh", "yeah"), ("wtv", "whatever"),
+        ("tyt", "take your time"), ("irl", "in real life"), ("rn", "right now", r"(?<!\b(?:an|as) )(?<!\ba )(?<!\bthe )(?<!\bregistered )$", _ANY), ("fyi", "for your information"), ("yh", "yeah"), ("wtv", "whatever"),
         ("np", "no problem", _START, _ANY, _ANY, _END),
         ("ty", "thank you", _START, r" (?:for|so|very|again|see|i|im|ill|u|you|bro|man|dude|guys|all|everyone|love|and|that|both|sir|babe)\b", _START, _END,
          r"\b(?:ok|okay|no|good|cool|nice|fine|sure|yeah|yes|great|perfect|awesome|lovely|do) $", _ANY),
@@ -40,7 +40,7 @@ _ROWS = {
         ("fr", "for real", _ANY, r" tho\b", r"\w $", _END),
         ("fs", "for sure", r"(?:^|\w )$", _END),
         ("sm", "so much", r"\b(?:you|u|her|him|them|hun|it|this|that|thanks) $", _ANY),
-        ("tn", "tonight", r"(?<!\bin )(?<!\bfrom )(?<=\w )$", _END, r"\bwyd $", _ANY),
+        ("tn", "tonight", r"(?<!\bin )(?<!\bfrom )(?<!\bto )(?<!\bnear )(?<!ville )(?<!\bmemphis )(?<=\w )$", _END, r"\bwyd $", _ANY),
         ("nm", "not much", "^$", r" (?:wbu|hbu|u|you|just)\b", "^$", _END),
         *((short, day, (r"(?:(?<!ed )" if short == "sun" else "(?:") + r"\bby|\b(?:on|next|last|until|till|every|since|free|busy|dinner|lunch|brunch|drinks|party)) $", _ANY if short not in ("sat", "sun", "wed") else r"\s*(?:$|[.,!?;:)]|(?:night|morning|evening|afternoon|at|if|for|and|or|then|\d)\b)", r"\bthis $", _END, r"\bthis $",
            r" (?:night|morning|evening|afternoon|at|if|for|and|or|then|\d)\b",
@@ -53,7 +53,7 @@ _ROWS = {
         ("vrmt", "vraiment"), ("vrm", "vraiment"), ("jspr", "j'espère"), ("[aà] tte", "à tout à l'heure"), ("tte [aà] lh", "tout à l'heure"),
         ("tkt", "t'inquiète", _ANY, " pas\\b"), ("tkt", "t'inquiète pas"), ("bcp", "beaucoup"), ("dsl", "désolé"), ("rdv", "rendez-vous"), ("dvt", "devant"),
         ("tjrs", "toujours"), ("tjs", "toujours"), ("tjr", "toujours"), ("qd", "quand"), ("biz", "bisous,", _ANY, " [aà] "), ("biz", "bisous"), ("stp", "s'il te plaît"),
-        ("svp", "s'il vous plaît"), ("ds", "dans"), ("pcq", "parce que"), ("pck", "parce que"), ("pk", "pourquoi"), ("pq", "pourquoi"),
+        ("svp", "s'il vous plaît"), ("ds", "dans", r"(?<!\b(?:un|ma|la|le|du|de) )(?<!\b(?:une|des|mon|ton|les|mes) )(?<!\bnintendo )$", _ANY), ("pcq", "parce que"), ("pck", "parce que"), ("pk", "pourquoi"), ("pq", "pourquoi", r"(?<!\b(?:du|de|le|un) )$", _ANY),
         ("pkoi", "pourquoi"), ("slt", "salut"), ("cc", "coucou", "^$", _ANY), ("bjr", "bonjour"), ("bsr", "bonsoir"), ("tlm", "tout le monde"),
         ("ajd", "aujourd'hui"), ("auj", "aujourd'hui"), ("ojd", "aujourd'hui"), ("msg", "message"), ("jpp", "j'en peux plus"),
         ("jsp", "je sais pas"), ("qqn", "quelqu'un"), ("qqch", "quelque chose"), ("qqc", "quelque chose"), ("jms", "jamais"),
@@ -71,7 +71,7 @@ _ROWS = {
           for said in ("y a", "y avait", "y aura", "y aurait", "y en a", "y en avait", *_SPACED)),
     ],
     "es": [
-        ("ntp", "no te preocupes"), ("tqm", "te quiero mucho"), ("tkm", "te quiero mucho"), ("tmb", "también"), ("tb", "también"), ("tbn", "también"),
+        ("ntp", "no te preocupes"), ("tqm", "te quiero mucho"), ("tkm", "te quiero mucho"), ("tmb", "también"), ("tb", "también", r"(?<!\d )(?<!\d)$", _ANY), ("tbn", "también"),
         *(row for x in ("xq", "pq") for row in ((x, "por qué", r"(?:^|¿|\b(?:s[eé]|di|sabes|sabe|dime) )$", _ANY, _ANY, r"\s*\?", r"[.!?,]\s+$", r"[^.!]*\?"), (x, "porque"))),
         ("xfa", "por favor"), ("xfis", "por favor"), ("grax", "gracias"), ("grx", "gracias"), ("bn", "bien"), ("mñn", "mañana"),
         ("msj", "mensaje"), ("msjs", "mensajes"), ("salu2", "saludos"), ("npi", "no tengo ni idea"), ("vdd", "verdad"), ("bss", "besos"), ("nmms", "no mames"),
@@ -92,7 +92,8 @@ del MEANS["es"]["q"]  # mostly "que"
 MEANS["fr"] |= {"ptdr": "", "mdr": "", "wsh": "", "oklm": ""}
 MEANS["en"] |= {"smh": "", "tbh": "to be honest", "brb": "be right back", "ngl": "not going to lie", "idk": "I don't know", "ofc": "of course"}
 MEANS["es"] |= {"porfa": "por favor", "finde": "fin de semana", "nomas": "no más"}
-SURE = {code: {short for short, _, *where in rows if not where} | {s for s in MEANS[code] if s not in {r[0] for r in rows}} for code, rows in _ROWS.items()}
+_MOSTLY = {"en": {"rn"}, "fr": {"ds", "pq"}, "es": {"tb"}}  # the words before them rule out the rest: "an rn", "2 tb"
+SURE = {code: {short for short, _, *where in rows if not where} | {s for s in MEANS[code] if s not in {r[0] for r in rows}} | _MOSTLY[code] for code, rows in _ROWS.items()}
 
 
 def _said(words: str) -> re.Pattern:

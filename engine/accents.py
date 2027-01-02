@@ -19,6 +19,7 @@ _NEARLY_CERTAIN = {
     "fr": "abîme abîmé pêche pêché âge âges bébé bébés café cafés cinéma cinémas événement événements modèle modèles voilà",
 }
 _CA = re.compile(r"(?<![\w'’./-])ca(?![\w'’/-]|\.\w)")  # not "CA", "ca.fr", or "ca-central-1"
+_MEME, _A_MEME = re.compile(r"\bun $", re.I), re.compile(r"\s*(?:$|[.,!?;:)])| (?:dr[oô]le|de|sur|que|qui|trop)\b", re.I)  # "un meme drole", not "un meme jour"
 _AGED = re.compile(r"(?<![\w'’])(?<!\bun )age(?=s? de \d)|(?<=\best )age\b|(?<=\btr[eè]s )age(?=s?\b)|(?<=\bplus )age(?=s?\b)|(?<=\bsont )age(?=s\b)")  # "age de 12 ans" -> "âgé"; not "l'age de 12 ans"
 _PERSON = re.compile(r"(?:^|\s)(?:je|tu|il|elle|on|qui|ça|ne|me|te|se|ils|elles)\s$|['’]$", re.I)
 _THE = re.compile(r"(?:^|\s)(?:les?|la|une?|des?|du|mon|ma|mes|ton|ta|tes|son|sa|ses|notre|votre|leurs?|ce|cette|ces|aux?|bonnes?)\s$", re.I)
@@ -178,6 +179,8 @@ def put_in(text: str, code: str) -> str:
             return w
         new = forms[0]
         if is_participle(new) and _PERSON.search(text[: m.start()]):  # "il m'ennuye"
+            return w
+        if w == "meme" and _MEME.search(text[: m.start()]) and _A_MEME.match(text, m.end()):
             return w
         if w[0].isupper() and prompts._freqs(code).get(new, 0.0) < 3.5:  # "Ester"
             return w

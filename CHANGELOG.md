@@ -27,6 +27,23 @@ on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 - VoiceOver reads out the result in Try It and the shortcut you recorded, and
   says the shortcut in words in the sidebar.
 
+### Text that was already right
+
+- With Humanize on, opening hours and dates keep their dash: "monday - friday",
+  "9am - noon" and "lun - ven 9h - 18h" got a comma.
+- English: "when i feel down", "i fell sick last week", "the way to long
+  beach", "i know something came up", "your starting salary", "fix your wrong
+  answers", "let it form a crust", "its so nice here", "i took that dose" and
+  "can i sue it" stay as they are.
+- French: "les gens qui habitent ici" is no longer put back to "habite", and
+  "plus d'expérience", "lancer les dés", "un meme drôle" and "quelle est
+  vraiment la différence" stay. Light no longer writes "je ai parlé".
+- Spanish: "haver si vienes" is corrected; it was taken for Catalan.
+- Shorthand that means something else is left alone: an RN at a hospital,
+  Nashville TN, "un ds de maths", "du pq" and "2 tb".
+- Web addresses ending in .fr, .es, .eu, .uk, .ai, .app, .xyz and .tv are kept
+  as typed without a path after them too.
+
 ## 1.3.7
 
 ### Smart apostrophes, casing, and multilingual accuracy

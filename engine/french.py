@@ -29,6 +29,7 @@ _YOU_ALL = {"vous", "votre", "vos"}
 _WHOSE = {w: who for who, words in {"m": "mon ma mes", "t": "ton ta tes", "s": "son sa ses"}.items() for w in words.split()}
 _ASKS = {"ou", "comment", "pourquoi", "quand", "combien", "qui", "quel", "quelle", "quoi"}
 _SMALL = {"un", "une", "des", "de", "d", "du", "le", "la", "les", "l", "a", "au", "aux"}
+_PLENTY, _ONE = {"ceux", "celles", "eux", "gens", "certains", "certaines"}, {"le", "la", "l", "un", "une", "mon", "ma", "ton", "ta", "son", "sa", "ce", "cet", "cette", "notre", "votre", "leur", "chaque"}
 _MANY = {"les", "des", "mes", "tes", "ses", "nos", "vos", "leurs", "deux", "trois", "quatre", "cinq", "plusieurs", "quelques"}
 _NEVER = {"rien", "jamais", "personne", "plus", "aucun", "aucune", "guere"}
 _WHERE = {"a", "de", "sur", "dans", "sous", "pour", "avec", "sans", "chez", "par", "entre", "vers", "avant", "apres"}  # no typos of each other
@@ -135,6 +136,16 @@ def _as_typed(src: str, out: str, grammar: int, humanize: int) -> str:
             return {"moi": "je", "toi": "tu"}.get(na[k - 1], na[k - 1])
         return na[k] if k >= 0 and na[k] in _WHO else ""
 
+    def several(i: int) -> bool:
+        """The "qui" before word i stands for more than one: "les gens qui", not "les amis de ma soeur qui"."""
+        k = next((k for k in range(i - 1, -1, -1) if na[k] == "qui"), 0)
+        for w in reversed(na[max(0, k - 4) : k]):
+            if w in _MANY or w in _PLENTY:
+                return True
+            if w in _ONE or w in _WHO:
+                return False
+        return False
+
     def right(i: int, y: str) -> bool:
         """Word i, a verb, was typed right, and the model's y is another form of it."""
         x, he = na[i], who(i)
@@ -145,6 +156,8 @@ def _as_typed(src: str, out: str, grammar: int, humanize: int) -> str:
         if grammar >= 3 and _tense(y) == "would":  # "je veux" -> "je voudrais"
             return False
         if not typed._known(a[i][0], "fr") and not (he and y and not re.search(_ENDINGS[he], y)):
+            return False
+        if he == "qui" and re.search("[eo]nt$", y) and not re.search("[eo]nt$", x) and several(i):
             return False
         then, now = _tense(x), _tense(y) if y else "past"
         if not he:  # "chacun venait": it must be a verb, and the model may change how many

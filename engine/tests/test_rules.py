@@ -1477,6 +1477,53 @@ class Drift(unittest.TestCase):
                 corrected_indices.append(parts[idx])
         self.assertEqual(corrected_indices, ["normal line"])
 
+    def test_right_as_typed(self):
+        """Everyday text that a rule took for a mistake, with the mistake next to it that the rule is for."""
+        same = None
+        for lang, text, want in [
+            ("English", "when i feel down i call my mom", same), ("English", "i feel off today", same), ("English", "they feel over the moon", same),
+            ("English", "i feel down the stairs", "i fell down the stairs"), ("English", "he feel asleep", "he fell asleep"),
+            ("English", "i fell sick last week", same), ("English", "i dont fell sick", "i don't feel sick"),
+            ("English", "is this the way to hot springs", same), ("English", "on my way to big bear", same), ("English", "this is way to hard", "this is way too hard"),
+            ("English", "i know something came up", same), ("English", "maybe something came up", same),
+            ("English", "sorry something came up", "sorry - something came up"), ("English", "cant make it something came up", "can't make it - something came up"),
+            ("English", "fix your wrong answers", same), ("English", "your starting salary is 50k", same), ("English", "your hungry customers", same),
+            ("English", "your going away party", same), ("English", "your wrong about that", "you're wrong about that"), ("English", "your planning to go", "you're planning to go"),
+            ("English", "let it form a crust", same), ("English", "i got it form him", "i got it from him"), ("English", "it's so nice here it never rains", same),
+            ("English", "good to here from you", "good to hear from you"), ("English", "i took that dose this morning", same), ("English", "that dose not work", "that does not work"),
+            ("English", "take a piece off the top", same), ("English", "can i sue it", same), ("English", "are you new", same), ("English", "i new you would", "i knew you would"),
+            ("English", "take your shoes of", "take your shoes off"), ("English", "the shoes of my sister", same),
+            ("French", "il a 30 ans et a plus d'expérience que moi", same), ("French", "il est sérieux et a toute ma confiance", same),
+            ("French", "salut a plus les gars", "salut à plus les gars"), ("French", "a toute", "à toute"), ("French", "on lance les dés demain", same),
+            ("French", "dés que tu peux", "dès que tu peux"), ("French", "c'est un meme drôle", same), ("French", "dans un meme temps", "dans un même temps"),
+            ("French", "alors quelle est vraiment la différence", same), ("French", "je pense quelle est partie", "je pense qu'elle est partie"),
+            ("Spanish", "haver si vienes", "a ver si vienes"),
+        ]:
+            self.assertEqual(accents.settle(text, lang), want or text)
+        for lang, text, want in [
+            ("en", "she is an rn at the hospital", same), ("en", "im busy rn", "im busy right now"), ("en", "moving to nashville tn", same), ("en", "see you tn", "see you tonight"),
+            ("fr", "j'ai un ds de maths", same), ("fr", "je suis ds le bus", "je suis dans le bus"), ("fr", "il reste du pq ?", same), ("fr", "pq tu dis ça", "pourquoi tu dis ça"),
+            ("es", "un disco de 2 tb", same), ("es", "yo tb voy", "yo también voy"),
+        ]:
+            self.assertEqual(shorthand.write_out(text, lang)[0], want or text)
+        for text, want in [("we are open monday - friday 9 - 5", same), ("open 9am - noon", same), ("lun - ven 9h - 18h", same), ("june – august", "june - august"),
+                           ("worked there 2019 - present", same), ("the plan is good - lets do it", "the plan is good, lets do it"), ("born in may - she was born in june", "born in may, she was born in june")]:
+            self.assertEqual(prompts.humanize_post(text, "English"), want or text)
+        self.assertIsNone(others.name("haver si vienes"))
+        self.assertEqual(others.name("vaig haver de marxar"), "Catalan")
+        self.assertEqual(prompts.typo_hints("N'Golo Kanté est là", "French"), [])
+        for text, kept in [("va sur ca.fr pour voir.", ["ca.fr"]), ("mira en marca.es", ["marca.es"]), ("try claude.ai, or bbc.co.uk", ["claude.ai", "bbc.co.uk"]), ("vale.es verdad", []), ("ok.merci", [])]:
+            self.assertEqual(list(keep.mask(text)[1].values()), kept, text)
+
+    def test_right_corrections_stay(self):
+        """What the model corrects, and putting back what was typed would undo."""
+        for typed_, out in [("les gens qui habite ici", "Les gens qui habitent ici."), ("ceux qui pense ca", "Ceux qui pensent ça."), ("mes voisins qui fait du bruit", "Mes voisins qui font du bruit.")]:
+            self.assertEqual(french.as_typed(typed_, out, 2, 0), out)
+        for typed_ in ("la fille qui habite ici", "les amis de ma soeur qui habite ici"):  # one
+            out = typed_.replace("habite", "habitent")
+            self.assertEqual(french.as_typed(typed_, out, 2, 0), typed_)
+        self.assertEqual(light.as_typed("je l'ai parlé hier", "Je lui ai parlé hier.", "French"), "Je l'ai parlé hier.")
+
 
 if __name__ == "__main__":
     unittest.main()
