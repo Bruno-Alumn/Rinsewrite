@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import XCTest
 @testable import Rinsewrite
 
@@ -12,6 +13,9 @@ final class RinseTests: XCTestCase {
         var answer: ((String) -> Result<Rinsed, Error>)?
         /// Runs before the answer, while the model would be at work.
         var meanwhile: () -> Void = {}
+        var warmed = 0
+        var unloaded = 0
+        var stopped = 0
 
         override func rinse(_ text: String, grammar: Double, humanize: Double, words: [String] = [],
                             completion: @escaping (Result<Rinsed, Error>) -> Void) {
@@ -21,8 +25,9 @@ final class RinseTests: XCTestCase {
                 if let answer = self.answer { completion(answer(text)) }
             }
         }
-        override func warm(grammar: Double, humanize: Double) {}
-        override func unload() {}
+        override func warm(grammar: Double, humanize: Double) { warmed += 1 }
+        override func unload() { unloaded += 1 }
+        override func stop() { stopped += 1 }
     }
 
     /// A file of its own, as other tests may run at the same time.
@@ -576,5 +581,117 @@ final class RinseTests: XCTestCase {
         assertUntouched("The model is ready now. Press ⌥Space again", field: "teh end")
         XCTAssertEqual(pressed, "")
         XCTAssertEqual(beeps, 0)
+    }
+
+    func testNoOpStateAndNoteUpdatesDoNotPublish() {
+        var changes = 0
+        let sub = state.objectWillChange.sink { changes += 1 }
+        defer { sub.cancel() }
+
+        state.engineChanged(to: .ready)
+        state.show(nil)
+        XCTAssertEqual(changes, 0)
+
+        state.show("Same", isProblem: true)
+        let afterFirst = changes
+        XCTAssertGreaterThan(afterFirst, 0)
+        state.show("Same", isProblem: true)
+        XCTAssertEqual(changes, afterFirst)
+    }
+
+    func testIdleUnloadDefersWhileMenuIsOpen() {
+        MenuOpening.startObserving()
+        state.idleMenuRetryDelay = 0.05
+        let menu = NSMenu()
+        NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+        defer { NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu) }
+
+        state.idleUnload()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+        XCTAssertEqual(engine.unloaded, 0)
+
+        NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
+        wait(for: "idle unload after menu closes") { engine.unloaded == 1 }
+    }
+
+    func testShutDownReleasesHotKeyTimersAndEngine() {
+        final class Token {}
+        weak var token: Token?
+        state.makeHotKey = { _, _ in
+            let t = Token()
+            token = t
+            return t
+        }
+        state.shortcut = .standard
+        XCTAssertNotNil(token)
+        state.idleUnloadMinutes = 5
+        state.grammar = 0.75
+        state.show("Hi")
+
+        state.shutDown()
+        XCTAssertNil(token)
+        XCTAssertEqual(engine.stopped, 1)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        XCTAssertEqual(engine.warmed, 0)
+    }
+
+    func testRecordingShortcutRegistersHotKeyOnce() {
+        final class Token {}
+        var registrations = 0
+        state.makeHotKey = { _, _ in
+            registrations += 1
+            return Token()
+        }
+        let recorded = Shortcut(keyCode: 15, flags: [.control], key: "R")
+        state.pauseHotKey(true)
+        state.shortcut = recorded
+        state.pauseHotKey(false)
+        XCTAssertEqual(registrations, 1)
+
+        // Recording the same shortcut again still registers once.
+        state.pauseHotKey(true)
+        state.shortcut = recorded
+        state.pauseHotKey(false)
+        XCTAssertEqual(registrations, 2)
+    }
+
+    func testCanPreviewIgnoresAccessibilityAndEnforcesMaxCharacters() {
+        state.showForSnapshot(.ready, isTrusted: false)
+        XCTAssertTrue(state.canPreview)
+        XCTAssertFalse(state.status.canRinse)
+
+        state.showForSnapshot(.unloaded, isTrusted: false)
+        XCTAssertTrue(state.canPreview)
+        for unavailable in [EngineClient.State.starting, .notInstalled, .failed("boom")] {
+            state.showForSnapshot(unavailable, isTrusted: true)
+            XCTAssertFalse(state.canPreview)
+        }
+
+        state.showForSnapshot(.ready, isTrusted: false)
+        let tooLong = String(repeating: "a", count: AppState.maxCharacters + 1)
+        var failure: String?
+        state.rinsePreview(tooLong) { result in
+            if case .failure(let error) = result { failure = error.localizedDescription }
+        }
+        XCTAssertEqual(failure, AppState.tooLong(AppState.maxCharacters + 1))
+        XCTAssertTrue(engine.asked.isEmpty)
+
+        let ok = expectation(description: "preview ok")
+        state.rinsePreview("teh") { result in
+            XCTAssertEqual(try? result.get(), "the")
+            ok.fulfill()
+        }
+        wait(for: [ok], timeout: 5)
+        XCTAssertEqual(engine.asked.map(\.text), ["teh"])
+    }
+
+    func testWordListDeduplicatesRecapitalizesAndRemoves() {
+        state.addWord("  siobhan ")
+        state.addWord("MLX")
+        state.addWord("Siobhan")
+        state.addWord("   ")
+        XCTAssertEqual(state.words, ["MLX", "Siobhan"])
+        state.removeWord("MLX")
+        XCTAssertEqual(state.words, ["Siobhan"])
     }
 }

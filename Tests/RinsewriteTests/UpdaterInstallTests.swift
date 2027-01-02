@@ -1,11 +1,13 @@
+import AppKit
 import Combine
 import XCTest
 @testable import Rinsewrite
 
 /// Answers the updater's requests in order, without the network.
 private final class StubProtocol: URLProtocol {
-    /// One entry per request: GitHub's JSON, or nil for a Mac that's offline.
+    /// One entry per request: GitHub's JSON, or nil for a failure.
     static var answers: [Data?] = []
+    static var error: Error = URLError(.notConnectedToInternet)
     static var requests = 0
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -15,7 +17,7 @@ private final class StubProtocol: URLProtocol {
         Self.requests += 1
         guard !Self.answers.isEmpty, let body = Self.answers.removeFirst(), let url = request.url,
               let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) else {
-            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+            client?.urlProtocol(self, didFailWithError: Self.error)
             return
         }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
@@ -143,5 +145,161 @@ final class UpdaterInstallTests: XCTestCase {
         // Where macOS runs an app opened straight from Downloads.
         let moved = URL(fileURLWithPath: "/private/var/folders/xx/T/AppTranslocation/\(UUID().uuidString)/d/Rinsewrite.app")
         XCTAssertEqual(Updater.cannotReplace(moved)?.contains("Applications folder"), true)
+    }
+
+    @MainActor
+    func testBackgroundCheckDefersStatusChangeWhileMenuIsOpen() async throws {
+        MenuOpening.startObserving()
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        let suite = "RinsewriteUpdaterMenuTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let updater = Updater(defaults: defaults, session: URLSession(configuration: configuration), currentVersion: "1.0.0")
+        updater.menuRetryDelay = 0.05
+
+        let menu = NSMenu()
+        NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+        defer { NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu) }
+
+        let newer = Data(#"{"tag_name": "v9.0.0", "html_url": "https://github.com", "body": null, "assets": []}"#.utf8)
+        StubProtocol.error = URLError(.notConnectedToInternet)
+        StubProtocol.answers = [newer]
+        await updater.check(userInitiated: false)
+        XCTAssertEqual(updater.status, .idle)
+
+        NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
+        try await Task.sleep(nanoseconds: 150_000_000)
+        XCTAssertEqual(updater.availableRelease?.version, "9.0.0")
+
+        // A manual check started while a deferred background result is pending cancels the deferred one.
+        let updater2 = Updater(defaults: defaults, session: URLSession(configuration: configuration), currentVersion: "1.0.0")
+        updater2.menuRetryDelay = 0.05
+        NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+        StubProtocol.answers = [newer, nil]
+        await updater2.check(userInitiated: false)
+        XCTAssertEqual(updater2.status, .idle)
+        await updater2.check(userInitiated: true)
+        NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
+        try await Task.sleep(nanoseconds: 150_000_000)
+        XCTAssertEqual(updater2.status, .failed("Your Mac isn't connected to the internet."))
+    }
+
+    @MainActor
+    func testInstallIgnoresConcurrentCallWhenBusy() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let app = folder.appendingPathComponent("Rinsewrite.app")
+
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        let suite = "RinsewriteUpdaterBusyTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let updater = Updater(defaults: defaults, session: URLSession(configuration: configuration),
+                              currentVersion: "1.0.0", bundleURL: app)
+        let release = Release(tagName: "v9.0.0", pageURL: URL(string: "https://github.com")!, notes: nil,
+                              assets: [.init(name: "Rinsewrite-9.0.0.dmg", downloadURL: URL(string: "https://example.com/app.dmg")!)])
+        StubProtocol.requests = 0
+        updater.showForSnapshot(.downloading)
+        await updater.install(release)
+        XCTAssertEqual(StubProtocol.requests, 0)
+        XCTAssertEqual(updater.status, .downloading)
+    }
+
+    @MainActor
+    func testDownloadURLErrorClassification() async throws {
+        XCTAssertEqual(Updater.installFailure(URLError(.notConnectedToInternet)), "Your Mac isn't connected to the internet.")
+        XCTAssertEqual(Updater.installFailure(URLError(.dataNotAllowed)), "Your Mac isn't connected to the internet.")
+        XCTAssertEqual(Updater.installFailure(URLError(.timedOut)), "The download timed out. Try again.")
+        XCTAssertEqual(Updater.installFailure(URLError(.networkConnectionLost)), "The connection dropped during the download. Try again.")
+        XCTAssertEqual(Updater.installFailure(URLError(.cannotConnectToHost)), "The download failed. Try again.")
+        XCTAssertEqual(Updater.installFailure(UpdateError("Custom")), "Custom")
+        XCTAssertEqual(Updater.installFailure(NSError(domain: "test", code: 1)), "The update couldn't be installed.")
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let app = folder.appendingPathComponent("Rinsewrite.app")
+
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        let suite = "RinsewriteUpdaterErrorTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            StubProtocol.error = URLError(.notConnectedToInternet)
+        }
+        let updater = Updater(defaults: defaults, session: URLSession(configuration: configuration),
+                              currentVersion: "1.0.0", bundleURL: app)
+        let release = Release(tagName: "v9.0.0", pageURL: URL(string: "https://github.com")!, notes: nil,
+                              assets: [.init(name: "Rinsewrite-9.0.0.dmg", downloadURL: URL(string: "https://example.com/app.dmg")!)])
+        StubProtocol.answers = [nil]
+        StubProtocol.error = URLError(.timedOut)
+        await updater.install(release)
+        XCTAssertEqual(updater.status, .installFailed(release, "The download timed out. Try again."))
+    }
+
+    func testDetachFallsBackToDiskutilUnmountForce() {
+        let mount = URL(fileURLWithPath: "/Volumes/TestMount")
+        var calls: [(String, [String])] = []
+        Updater.detach(mount) { tool, args in
+            calls.append((tool, args))
+        }
+        XCTAssertEqual(calls.count, 1)
+        XCTAssertEqual(calls.first?.0, "/usr/bin/hdiutil")
+        XCTAssertEqual(calls.first?.1, ["detach", "/Volumes/TestMount", "-force"])
+
+        calls.removeAll()
+        Updater.detach(mount) { tool, args in
+            calls.append((tool, args))
+            if tool == "/usr/bin/hdiutil" { throw UpdateError("busy") }
+        }
+        XCTAssertEqual(calls.count, 2)
+        XCTAssertEqual(calls[1].0, "/usr/sbin/diskutil")
+        XCTAssertEqual(calls[1].1, ["unmount", "force", "/Volumes/TestMount"])
+    }
+
+    @MainActor
+    func testRelaunchShutsDownBeforeOpeningNewApp() throws {
+        let suite = "RinsewriteUpdaterRelaunchTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let updater = Updater(defaults: defaults, currentVersion: "1.0.0")
+        var events: [String] = []
+        var createdNewInstance = false
+        let done = expectation(description: "relaunch")
+        updater.prepareForRelaunch = { events.append("shutdown") }
+        updater.openApplication = { _, config, completion in
+            createdNewInstance = config.createsNewApplicationInstance
+            events.append("open")
+            completion(nil, nil)
+        }
+        updater.terminate = {
+            events.append("terminate")
+            done.fulfill()
+        }
+        updater.relaunch(URL(fileURLWithPath: "/Applications/Rinsewrite.app"))
+        wait(for: [done], timeout: 5)
+        XCTAssertEqual(events, ["shutdown", "open", "terminate"])
+        XCTAssertTrue(createdNewInstance)
+
+        // Failure case: shuts down, tries to open, reports status without calling terminate.
+        events.removeAll()
+        let failed = expectation(description: "relaunch failed")
+        let updater2 = Updater(defaults: defaults, currentVersion: "1.0.0")
+        updater2.prepareForRelaunch = { events.append("shutdown") }
+        updater2.openApplication = { _, _, completion in
+            events.append("open")
+            completion(nil, NSError(domain: "test", code: 1))
+            DispatchQueue.main.async { failed.fulfill() }
+        }
+        updater2.terminate = { events.append("terminate") }
+        updater2.relaunch(URL(fileURLWithPath: "/Applications/Rinsewrite.app"))
+        wait(for: [failed], timeout: 5)
+        XCTAssertEqual(events, ["shutdown", "open"])
+        XCTAssertEqual(updater2.status, .failed("Updated. Quit and reopen Rinsewrite to finish."))
     }
 }

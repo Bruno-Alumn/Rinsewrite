@@ -3,6 +3,33 @@
 What changed for people using Rinsewrite. The full list of pull requests is
 on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
+## 1.3.5
+
+### Menu bar and Settings
+
+- The menu bar menu stays open while sliders finish preparing the model, when
+  idle memory unloading is due, or when a daily update check finishes in the
+  background. Clicking a slider without moving it no longer wakes an unloaded
+  model.
+- After an engine crash, Rinsewrite immediately shows it is starting again, so
+  pressing the shortcut queues your rinse instead of failing right away.
+- **Settings › Memory** stops polling memory usage once the Settings window is
+  closed or minimized, and Accessibility changes in System Settings show up as
+  soon as you return to Rinsewrite.
+- **Try It** works as soon as the model is installed, even before Accessibility
+  access is granted, and rejects inputs over 6,000 characters right away.
+- Recording a shortcut explains why plain or Shift-only keys aren't allowed,
+  and registers the new shortcut cleanly once.
+
+### Updates
+
+- Installing an update now releases the shortcut and stops the old engine
+  before launching the new copy, avoiding a brief "Another app uses ⌥Space"
+  warning and doubled memory use.
+- Update downloads report offline, timeout, and dropped-connection errors
+  clearly, ignore duplicate clicks while installing, and fall back cleanly when
+  unmounting a disk image.
+
 ## 1.3.4
 
 ### Light

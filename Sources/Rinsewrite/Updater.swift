@@ -134,7 +134,15 @@ final class Updater: ObservableObject {
     private let defaults: UserDefaults
     private let session: URLSession
     private let currentVersion: String
+    private let bundleURL: URL
     private var timer: Timer?
+    private var deferredStatus: DispatchWorkItem?
+    var menuRetryDelay: TimeInterval = 1
+    var prepareForRelaunch: () -> Void = { AppState.shared.shutDown() }
+    var openApplication: (URL, NSWorkspace.OpenConfiguration, @escaping @Sendable (NSRunningApplication?, Error?) -> Void) -> Void = {
+        NSWorkspace.shared.openApplication(at: $0, configuration: $1, completionHandler: $2)
+    }
+    var terminate: () -> Void = { NSApp.terminate(nil) }
 
     /// The GitHub API. Debug builds can point it elsewhere with the
     /// `updateFeedURL` default, for testing against a local server; release
@@ -149,10 +157,11 @@ final class Updater: ObservableObject {
     }
 
     init(defaults: UserDefaults = .app, session: URLSession = .shared,
-         currentVersion: String = AppVersion.current) {
+         currentVersion: String = AppVersion.current, bundleURL: URL = Bundle.main.bundleURL) {
         self.defaults = defaults
         self.session = session
         self.currentVersion = currentVersion
+        self.bundleURL = bundleURL
         defaults.register(defaults: ["checkForUpdates": true])
         checksAutomatically = defaults.bool(forKey: "checkForUpdates")
     }
@@ -162,7 +171,11 @@ final class Updater: ObservableObject {
     }
 
     /// For `--snapshot`.
-    func showForSnapshot(_ status: Status) { self.status = status }
+    func showForSnapshot(_ status: Status) {
+        deferredStatus?.cancel()
+        deferredStatus = nil
+        self.status = status
+    }
 
     /// At most one automatic check a day. The hourly timer only looks at
     /// when the last check was, so a Mac that sleeps a lot still checks.
@@ -198,11 +211,32 @@ final class Updater: ObservableObject {
         }
     }
 
+    /// Waits for the menu to close before publishing a background check result,
+    /// so it never snaps an open menu shut.
+    private func applyBackgroundStatus(_ next: Status) {
+        deferredStatus?.cancel()
+        deferredStatus = nil
+        guard !isBusy else { return }
+        if MenuOpening.isOpen {
+            let work = DispatchWorkItem { [weak self] in self?.applyBackgroundStatus(next) }
+            deferredStatus = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + menuRetryDelay, execute: work)
+            return
+        }
+        if status != next { status = next }
+    }
+
     /// The daily check shows only what it finds. "Checking…" would take away
     /// an update found earlier for a moment, and close an open menu.
     func check(userInitiated: Bool) async {
         guard !isBusy, userInitiated || !isCheckingDaily else { return }
-        if userInitiated { status = .checking } else { isCheckingDaily = true }
+        if userInitiated {
+            deferredStatus?.cancel()
+            deferredStatus = nil
+            status = .checking
+        } else {
+            isCheckingDaily = true
+        }
         defer { if !userInitiated { isCheckingDaily = false } }
         do {
             let release = try await fetchLatest()
@@ -211,9 +245,11 @@ final class Updater: ObservableObject {
             if !userInitiated, isBusy { return }
             defaults.set(Date(), forKey: "lastUpdateCheck")
             if let release, AppVersion.isNewer(release.version, than: currentVersion) {
-                if release != availableRelease { status = .available(release) }
+                if release != availableRelease {
+                    if userInitiated { status = .available(release) } else { applyBackgroundStatus(.available(release)) }
+                }
             } else if status != .upToDate {
-                status = .upToDate
+                if userInitiated { status = .upToDate } else { applyBackgroundStatus(.upToDate) }
             }
         } catch {
             rlog.error("update check failed: \(error.localizedDescription, privacy: .public)")
@@ -258,8 +294,29 @@ final class Updater: ObservableObject {
         return try JSONDecoder().decode(Release.self, from: data)
     }
 
+    /// What a failed install says, by what actually went wrong.
+    nonisolated static func installFailure(_ error: Error) -> String {
+        if let error = error as? UpdateError { return error.message }
+        if let error = error as? URLError {
+            switch error.code {
+            case .notConnectedToInternet, .dataNotAllowed:
+                return "Your Mac isn't connected to the internet."
+            case .timedOut:
+                return "The download timed out. Try again."
+            case .networkConnectionLost:
+                return "The connection dropped during the download. Try again."
+            default:
+                return "The download failed. Try again."
+            }
+        }
+        return "The update couldn't be installed."
+    }
+
     func install(_ release: Release) async {
-        let target = Bundle.main.bundleURL
+        guard !isBusy else { return }
+        deferredStatus?.cancel()
+        deferredStatus = nil
+        let target = bundleURL
         // Without a download to install, or when not running from an app
         // bundle (`swift run`), send the user to the release page instead.
         guard let archive = release.appArchive, target.pathExtension == "app" else {
@@ -305,7 +362,7 @@ final class Updater: ObservableObject {
             relaunch(target)
         } catch {
             rlog.error("update failed: \(error.localizedDescription, privacy: .public)")
-            status = .installFailed(release, (error as? UpdateError)?.message ?? "The update couldn't be installed.")
+            status = .installFailed(release, Self.installFailure(error))
         }
     }
 
@@ -348,6 +405,17 @@ final class Updater: ObservableObject {
         throw UpdateError("The download couldn't be opened.")
     }
 
+    nonisolated static let detachCommands: [(tool: String, arguments: (String) -> [String])] = [
+        ("/usr/bin/hdiutil", { ["detach", $0, "-force"] }),
+        ("/usr/sbin/diskutil", { ["unmount", "force", $0] }),
+    ]
+
+    nonisolated static func detach(_ mount: URL, runner: (String, [String]) throws -> Void = run) {
+        for (tool, arguments) in detachCommands where FileManager.default.isExecutableFile(atPath: tool) {
+            if (try? runner(tool, arguments(mount.path))) != nil { return }
+        }
+    }
+
     /// Takes the app out of the download (a disk image or a zip) and checks
     /// it's a validly signed Rinsewrite of the version the release says,
     /// before anything touches the installed app.
@@ -356,7 +424,7 @@ final class Updater: ObservableObject {
         do {
             if download.pathExtension == "dmg" {
                 let mount = try attach(download)
-                defer { try? run("/usr/bin/hdiutil", ["detach", mount.path, "-force"]) }
+                defer { detach(mount) }
                 let apps = try FileManager.default.contentsOfDirectory(at: mount, includingPropertiesForKeys: nil)
                     .filter { $0.pathExtension == "app" }
                 try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -388,17 +456,23 @@ final class Updater: ObservableObject {
         return app
     }
 
-    /// Opens the new copy, then quits (which stops the engine).
-    private func relaunch(_ app: URL) {
+    /// Releases the hotkey and stops the engine before opening the new copy,
+    /// so the new instance never races on the shortcut or doubles model memory.
+    func relaunch(_ app: URL) {
+        timer?.invalidate()
+        timer = nil
+        deferredStatus?.cancel()
+        deferredStatus = nil
+        prepareForRelaunch()
         let config = NSWorkspace.OpenConfiguration()
         config.createsNewApplicationInstance = true
-        NSWorkspace.shared.openApplication(at: app, configuration: config) { _, error in
+        openApplication(app, config) { _, error in
             DispatchQueue.main.async {
                 if let error {
                     rlog.error("relaunch failed: \(error.localizedDescription, privacy: .public)")
                     self.status = .failed("Updated. Quit and reopen Rinsewrite to finish.")
                 } else {
-                    NSApp.terminate(nil)
+                    self.terminate()
                 }
             }
         }

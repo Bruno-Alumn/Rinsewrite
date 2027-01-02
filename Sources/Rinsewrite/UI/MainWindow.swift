@@ -7,10 +7,19 @@ import SwiftUI
 /// normally lives only in the menu bar (LSUIElement); while this window is
 /// open it also shows a Dock icon and app menu, like a regular app, and goes
 /// back to menu-bar-only on close.
+protocol ManagedWindow: AnyObject {
+    var isVisible: Bool { get }
+    var isMiniaturized: Bool { get }
+    var styleMask: NSWindow.StyleMask { get }
+}
+
+extension NSWindow: ManagedWindow {}
+
 @MainActor
-final class MainWindow: NSObject, NSWindowDelegate {
+final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     static let shared = MainWindow()
 
+    @Published private(set) var isVisible = false
     private var window: NSWindow?
     private var titleUpdates: AnyCancellable?
     let navigation = SettingsNavigation()
@@ -20,6 +29,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
         let window = self.window ?? makeWindow()
         self.window = window
         if let page { navigation.page = page }
+        if !isVisible { isVisible = true }
         NSApp.setActivationPolicy(.regular)
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -56,16 +66,31 @@ final class MainWindow: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        if isVisible { isVisible = false }
         Self.backToMenuBar(closing: notification.object as? NSWindow)
     }
 
-    /// Hides the Dock icon and app menu again, unless another Rinsewrite
-    /// window (Settings or the welcome window) is still open.
-    static func backToMenuBar(closing: NSWindow?) {
-        let othersOpen = NSApp.windows.contains {
-            $0 !== closing && $0.isVisible && $0.styleMask.contains(.titled)
+    func windowDidMiniaturize(_ notification: Notification) {
+        if isVisible { isVisible = false }
+    }
+
+    func windowDidDeminiaturize(_ notification: Notification) {
+        if !isVisible { isVisible = true }
+    }
+
+    static func shouldReturnToMenuBar(closing: ManagedWindow?, windows: [ManagedWindow]) -> Bool {
+        !windows.contains {
+            $0 !== closing && ($0.isVisible || $0.isMiniaturized) && $0.styleMask.contains(.titled)
         }
-        if !othersOpen { NSApp.setActivationPolicy(.accessory) }
+    }
+
+    /// Hides the Dock icon and app menu again, unless another Rinsewrite
+    /// window (Settings or the welcome window) is still open or minimized.
+    static func backToMenuBar(closing: NSWindow?) {
+        guard let app = NSApp else { return }
+        if shouldReturnToMenuBar(closing: closing, windows: app.windows) {
+            app.setActivationPolicy(.accessory)
+        }
     }
 }
 

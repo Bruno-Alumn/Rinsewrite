@@ -123,7 +123,7 @@ struct TryItField: View {
 
     init(state: AppState, outcome: TryIt.Outcome? = nil) {
         self.state = state
-        _tryIt = StateObject(wrappedValue: TryIt(outcome: outcome, canRinse: { state.status.canRinse },
+        _tryIt = StateObject(wrappedValue: TryIt(outcome: outcome, canRinse: { state.canPreview },
                                                  rinse: { state.rinsePreview($0, completion: $1) }))
     }
 
@@ -195,20 +195,31 @@ struct ShortcutRecorder: View {
         }
     }
 
+    enum KeyAction: Equatable {
+        case cancel
+        case record(Shortcut)
+        case refuse(String)
+    }
+
+    static func action(for event: NSEvent) -> KeyAction {
+        if event.keyCode == 53 { return .cancel } // Esc
+        if let recorded = Shortcut(event: event) { return .record(recorded) }
+        return .refuse(Shortcut.requirement)
+    }
+
     private func start() {
         refusal = nil
         state.pauseHotKey(true)
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            if event.keyCode == 53 { // Esc
+            switch Self.action(for: event) {
+            case .cancel:
                 stop()
-            } else if let recorded = Shortcut(event: event) {
+            case .record(let recorded):
                 state.shortcut = recorded
                 stop()
-            } else if !event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
+            case .refuse(let message):
                 NSSound.beep()
-                refusal = Shortcut.requirement
-            } else {
-                NSSound.beep()
+                refusal = message
             }
             return nil
         }

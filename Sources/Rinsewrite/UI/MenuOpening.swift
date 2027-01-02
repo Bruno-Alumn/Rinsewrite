@@ -7,15 +7,25 @@ import AppKit
 final class MenuOpening: NSObject {
     private static let shared = MenuOpening()
 
-    private var handlers: [(NSMenu) -> Void] = []
-    /// The open menu, while it's open.
-    private weak var menu: NSMenu?
+    private struct WeakMenu {
+        weak var menu: NSMenu?
+    }
 
-    static var isOpen: Bool { shared.menu != nil }
+    private var handlers: [(NSMenu) -> Void] = []
+    /// Open menus while tracking; weak so a menu that disappears without
+    /// didEndTrackingNotification never wedges `isOpen`.
+    private var openMenus: [WeakMenu] = []
+    private var pendingNotify: [WeakMenu] = []
+
+    static var isOpen: Bool { shared.openMenus.contains { $0.menu != nil } }
 
     static func observe(_ handler: @escaping (NSMenu) -> Void) {
         shared.startObserving()
         shared.handlers.append(handler)
+    }
+
+    static func startObserving() {
+        shared.startObserving()
     }
 
     private var observing = false
@@ -31,23 +41,40 @@ final class MenuOpening: NSObject {
 
     @objc private func began(_ note: Notification) {
         guard let menu = note.object as? NSMenu else { return }
-        self.menu = menu
-        notify()
+        openMenus.removeAll { $0.menu == nil }
+        if !openMenus.contains(where: { $0.menu === menu }) {
+            openMenus.append(WeakMenu(menu: menu))
+        }
+        notify(menu)
     }
 
     /// Items arrive one at a time; call back once after each batch.
     @objc private func added(_ note: Notification) {
-        guard let menu, note.object as? NSMenu === menu else { return }
-        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(notify), object: nil)
-        perform(#selector(notify), with: nil, afterDelay: 0, inModes: [.common, .eventTracking])
+        guard let menu = note.object as? NSMenu,
+              openMenus.contains(where: { $0.menu === menu }) else { return }
+        pendingNotify.removeAll { $0.menu == nil }
+        if !pendingNotify.contains(where: { $0.menu === menu }) {
+            pendingNotify.append(WeakMenu(menu: menu))
+        }
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(flushNotify), object: nil)
+        perform(#selector(flushNotify), with: nil, afterDelay: 0, inModes: [.common, .eventTracking])
     }
 
     @objc private func ended(_ note: Notification) {
-        if note.object as? NSMenu === menu { menu = nil }
+        let ended = note.object as? NSMenu
+        openMenus.removeAll { $0.menu == nil || $0.menu === ended }
+        pendingNotify.removeAll { $0.menu == nil || $0.menu === ended }
     }
 
-    @objc private func notify() {
-        guard let menu else { return }
+    @objc private func flushNotify() {
+        let menus = pendingNotify.compactMap(\.menu)
+        pendingNotify.removeAll()
+        for menu in menus where openMenus.contains(where: { $0.menu === menu }) {
+            notify(menu)
+        }
+    }
+
+    private func notify(_ menu: NSMenu) {
         for handler in handlers { handler(menu) }
         Self.dimEmptySubmenus(in: menu)
     }

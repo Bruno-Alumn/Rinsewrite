@@ -183,6 +183,9 @@ struct WelcomeView: View {
         }
         .frame(width: 460)
         .onAppear { state.refreshTrust() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            state.refreshTrust()
+        }
     }
 
     /// The next step once access is granted, so that's when it stands out.
