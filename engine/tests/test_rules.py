@@ -1531,6 +1531,7 @@ class Drift(unittest.TestCase):
         for lang, text, out, want in [("English", "she is an rn at the hospital", "She is an engineer at the hospital.", "She is an rn at the hospital."),
                                       ("French", "il reste du pq ?", "Il reste du pain ?", "Il reste du pq ?"), ("Spanish", "un disco de 2 tb", "Un disco de 2 litros.", "Un disco de 2 tb.")]:
             self.assertIn(typed.as_typed(text, out, lang, 3, 0), (want, out))
+        self.assertEqual(typed.as_typed("she is an rn at the hospital", "She is a RN at the hospital.", "English", 2, 0), "She is an RN at the hospital.")
         for typed_, out in [("les gens qui habite ici", "Les gens qui habitent ici."), ("ceux qui pense ca", "Ceux qui pensent ça."), ("mes voisins qui fait du bruit", "Mes voisins qui font du bruit.")]:
             self.assertEqual(french.as_typed(typed_, out, 2, 0), out)
         for typed_ in ("la fille qui habite ici", "les amis de ma soeur qui habite ici"):  # one

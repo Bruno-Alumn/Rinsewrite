@@ -372,6 +372,10 @@ def spelling_as_typed(src: str, out: str, lang: str | None) -> str:
     return out
 
 
+_AN_RN = re.compile(r"\ban ([fhlmnrsx][bcdfghj-np-tv-xz]{1,3})\b", re.I)  # said letter by letter: "an rn", "an mri", "an NFL game"
+_A_RN = re.compile(r"\b(a) ([fhlmnrsx][bcdfghj-np-tv-xz]{1,3})\b", re.I)
+
+
 def as_typed(src: str, out: str, lang: str | None, grammar: int, humanize: int, hints: list | tuple = ()) -> str:
     """out, with the words the model swapped for others back as they were in src. grammar and
     humanize are the sliders' steps; hints are src's likely typos."""
@@ -379,6 +383,9 @@ def as_typed(src: str, out: str, lang: str | None, grammar: int, humanize: int, 
     if not code:
         return out
     out = who_as_typed(src, _no_answer(src, out), lang)
+    if code == "en":  # "an rn" -> "a RN"
+        said = {m[1].lower() for m in _AN_RN.finditer(src)}
+        out = _A_RN.sub(lambda m: m[1] + "n " + m[2] if m[2].lower() in said else m[0], out)
     if code != "en" and re.search(r"\w i \w", src):  # Catalan's "and", not English "I": "xavi i laia"
         out = re.sub(r"(?<=\w )I(?= \w)", "i", out)
     word = _WHOLE if code == "en" else _WORD
