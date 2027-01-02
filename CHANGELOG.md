@@ -34,15 +34,15 @@ on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 - English: "when i feel down", "i fell sick last week", "the way to long
   beach", "i know something came up", "your starting salary", "fix your wrong
   answers", "let it form a crust", "its so nice here", "i took that dose" and
-  "can i sue it" stay as they are.
+  "can i sue that company" stay as they are.
 - French: "les gens qui habitent ici" is no longer put back to "habite", and
   "plus d'expérience", "lancer les dés", "un meme drôle" and "quelle est
   vraiment la différence" stay. Light no longer writes "je ai parlé".
 - Spanish: "haver si vienes" is corrected; it was taken for Catalan.
 - Shorthand that means something else is left alone: an RN at a hospital,
   Nashville TN, "un ds de maths", "du pq" and "2 tb".
-- Web addresses ending in .fr, .es, .eu, .uk, .ai, .app, .xyz and .tv are kept
-  as typed without a path after them too.
+- Web addresses ending in .fr, .eu, .uk, .ai, .app, .xyz and .tv are kept as
+  typed without a path after them too, and .es ones at the end of a sentence.
 
 ## 1.3.7
 

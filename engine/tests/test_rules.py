@@ -1491,18 +1491,27 @@ class Drift(unittest.TestCase):
             ("English", "your going away party", same), ("English", "your wrong about that", "you're wrong about that"), ("English", "your planning to go", "you're planning to go"),
             ("English", "let it form a crust", same), ("English", "i got it form him", "i got it from him"), ("English", "it's so nice here it never rains", same),
             ("English", "good to here from you", "good to hear from you"), ("English", "i took that dose this morning", same), ("English", "that dose not work", "that does not work"),
-            ("English", "take a piece off the top", same), ("English", "can i sue it", same), ("English", "are you new", same), ("English", "i new you would", "i knew you would"),
+            ("English", "take a piece off the top", same), ("English", "can i sue that company", same), ("English", "can i sue it", "can i use it"), ("English", "are you new", same), ("English", "i new you would", "i knew you would"),
             ("English", "take your shoes of", "take your shoes off"), ("English", "the shoes of my sister", same),
             ("French", "il a 30 ans et a plus d'expérience que moi", same), ("French", "il est sérieux et a toute ma confiance", same),
             ("French", "salut a plus les gars", "salut à plus les gars"), ("French", "a toute", "à toute"), ("French", "on lance les dés demain", same),
             ("French", "dés que tu peux", "dès que tu peux"), ("French", "c'est un meme drôle", same), ("French", "dans un meme temps", "dans un même temps"),
             ("French", "alors quelle est vraiment la différence", same), ("French", "je pense quelle est partie", "je pense qu'elle est partie"),
             ("Spanish", "haver si vienes", "a ver si vienes"),
+            # What a narrower rule must still correct.
+            ("English", "he doesnt fell sick", "he doesn't feel sick"), ("English", "if your hungry i can cook", "if you're hungry i can cook"), ("English", "your wrong bro", "you're wrong bro"),
+            ("English", "when your planning for the week", "when you're planning for the week"), ("English", "your acting so weird", "you're acting so weird"), ("English", "that dose the trick", "that does the trick"),
+            ("English", "a piece off the cake", "a piece of the cake"), ("English", "she feel down yesterday", "she fell down yesterday"), ("English", "i feel off my bike", "i fell off my bike"), ("English", "i feel off my game", same),
+            ("English", "cant talk something came up", "can't talk - something came up"), ("English", "can you hear me form there", "can you hear me from there"), ("English", "do it form home", "do it from home"),
+            ("English", "im on the way to there house", "i'm on the way to their house"),
+            ("French", "je pense quelle est vraiment gentille", "je pense qu'elle est vraiment gentille"), ("French", "parce quelle est vraiment la meilleure", "parce qu'elle est vraiment la meilleure"),
+            ("French", "je crois quelle a leur numéro", "je crois qu'elle a leur numéro"), ("French", "alors quelle est leur adresse", same), ("French", "alors quelle est vraiment gentille", "alors qu'elle est vraiment gentille"),
+            ("French", "a plus on se voit demain", "à plus on se voit demain"), ("French", "et a plus le temps", same), ("French", "appelle les dés que tu peux", "appelle les dès que tu peux"),
         ]:
             self.assertEqual(accents.settle(text, lang), want or text)
         for lang, text, want in [
             ("en", "she is an rn at the hospital", same), ("en", "im busy rn", "im busy right now"), ("en", "moving to nashville tn", same), ("en", "see you tn", "see you tonight"),
-            ("fr", "j'ai un ds de maths", same), ("fr", "je suis ds le bus", "je suis dans le bus"), ("fr", "il reste du pq ?", same), ("fr", "pq tu dis ça", "pourquoi tu dis ça"),
+            ("fr", "j'ai un ds de maths", same), ("fr", "mets les ds le sac", "mets les dans le sac"), ("en", "do you want to tn", "do you want to tonight"), ("en", "i moved to tn", same), ("fr", "je suis ds le bus", "je suis dans le bus"), ("fr", "il reste du pq ?", same), ("fr", "pq tu dis ça", "pourquoi tu dis ça"),
             ("es", "un disco de 2 tb", same), ("es", "yo tb voy", "yo también voy"),
         ]:
             self.assertEqual(shorthand.write_out(text, lang)[0], want or text)
@@ -1512,11 +1521,16 @@ class Drift(unittest.TestCase):
         self.assertIsNone(others.name("haver si vienes"))
         self.assertEqual(others.name("vaig haver de marxar"), "Catalan")
         self.assertEqual(prompts.typo_hints("N'Golo Kanté est là", "French"), [])
-        for text, kept in [("va sur ca.fr pour voir.", ["ca.fr"]), ("mira en marca.es", ["marca.es"]), ("try claude.ai, or bbc.co.uk", ["claude.ai", "bbc.co.uk"]), ("vale.es verdad", []), ("ok.merci", [])]:
+        for text, kept in [("va sur ca.fr pour voir.", ["ca.fr"]), ("mira en marca.es", ["marca.es"]), ("try example.ai, or bbc.co.uk", ["example.ai", "bbc.co.uk"]), ("vale.es verdad", []), ("ok.merci", []),
+                           ("check bbc.co.uk/news/dont-miss-this", ["bbc.co.uk/news/dont-miss-this"]), ("open myapp.app/teh-guide?ref=rn now", ["myapp.app/teh-guide?ref=rn"]), ("lemonde.fr/ecole/a-venir", ["lemonde.fr/ecole/a-venir"])]:
             self.assertEqual(list(keep.mask(text)[1].values()), kept, text)
 
     def test_right_corrections_stay(self):
         """What the model corrects, and putting back what was typed would undo."""
+        # Shorthand left alone because of the words before it isn't written out at Polished either.
+        for lang, text, out, want in [("English", "she is an rn at the hospital", "She is an engineer at the hospital.", "She is an rn at the hospital."),
+                                      ("French", "il reste du pq ?", "Il reste du pain ?", "Il reste du pq ?"), ("Spanish", "un disco de 2 tb", "Un disco de 2 litros.", "Un disco de 2 tb.")]:
+            self.assertIn(typed.as_typed(text, out, lang, 3, 0), (want, out))
         for typed_, out in [("les gens qui habite ici", "Les gens qui habitent ici."), ("ceux qui pense ca", "Ceux qui pensent ça."), ("mes voisins qui fait du bruit", "Mes voisins qui font du bruit.")]:
             self.assertEqual(french.as_typed(typed_, out, 2, 0), out)
         for typed_ in ("la fille qui habite ici", "les amis de ma soeur qui habite ici"):  # one

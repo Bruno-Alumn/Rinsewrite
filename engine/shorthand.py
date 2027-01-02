@@ -40,7 +40,7 @@ _ROWS = {
         ("fr", "for real", _ANY, r" tho\b", r"\w $", _END),
         ("fs", "for sure", r"(?:^|\w )$", _END),
         ("sm", "so much", r"\b(?:you|u|her|him|them|hun|it|this|that|thanks) $", _ANY),
-        ("tn", "tonight", r"(?<!\bin )(?<!\bfrom )(?<!\bto )(?<!\bnear )(?<!ville )(?<!\bmemphis )(?<=\w )$", _END, r"\bwyd $", _ANY),
+        ("tn", "tonight", r"(?<!\bin )(?<!\bfrom )(?<!\b(?:going|drive) to )(?<!\bmoving to )(?<!\bdriving to )(?<!\b(?:move|trip|back) to )(?<!\bmoved to )(?<!\bnear )(?<!ville )(?<!\bmemphis )(?<=\w )$", _END, r"\bwyd $", _ANY),
         ("nm", "not much", "^$", r" (?:wbu|hbu|u|you|just)\b", "^$", _END),
         *((short, day, (r"(?:(?<!ed )" if short == "sun" else "(?:") + r"\bby|\b(?:on|next|last|until|till|every|since|free|busy|dinner|lunch|brunch|drinks|party)) $", _ANY if short not in ("sat", "sun", "wed") else r"\s*(?:$|[.,!?;:)]|(?:night|morning|evening|afternoon|at|if|for|and|or|then|\d)\b)", r"\bthis $", _END, r"\bthis $",
            r" (?:night|morning|evening|afternoon|at|if|for|and|or|then|\d)\b",
@@ -53,7 +53,7 @@ _ROWS = {
         ("vrmt", "vraiment"), ("vrm", "vraiment"), ("jspr", "j'espère"), ("[aà] tte", "à tout à l'heure"), ("tte [aà] lh", "tout à l'heure"),
         ("tkt", "t'inquiète", _ANY, " pas\\b"), ("tkt", "t'inquiète pas"), ("bcp", "beaucoup"), ("dsl", "désolé"), ("rdv", "rendez-vous"), ("dvt", "devant"),
         ("tjrs", "toujours"), ("tjs", "toujours"), ("tjr", "toujours"), ("qd", "quand"), ("biz", "bisous,", _ANY, " [aà] "), ("biz", "bisous"), ("stp", "s'il te plaît"),
-        ("svp", "s'il vous plaît"), ("ds", "dans", r"(?<!\b(?:un|ma|la|le|du|de) )(?<!\b(?:une|des|mon|ton|les|mes) )(?<!\bnintendo )$", _ANY), ("pcq", "parce que"), ("pck", "parce que"), ("pk", "pourquoi"), ("pq", "pourquoi", r"(?<!\b(?:du|de|le|un) )$", _ANY),
+        ("svp", "s'il vous plaît"), ("ds", "dans", r"(?<!\b(?:un|ma|la|le|du|de) )(?<!\b(?:une|des|mon|ton|les|mes) )(?<!\bnintendo )$", _ANY, r"\b(?:les|le|la|de) $", r" (?:le|la|les|mon|ma|mes|ton|ta|tes|son|sa|ses|ce|cette|nos|vos|notre|votre|leurs?)\b| l['’]"), ("pcq", "parce que"), ("pck", "parce que"), ("pk", "pourquoi"), ("pq", "pourquoi", r"(?<!\b(?:du|de|le|un) )$", _ANY),
         ("pkoi", "pourquoi"), ("slt", "salut"), ("cc", "coucou", "^$", _ANY), ("bjr", "bonjour"), ("bsr", "bonsoir"), ("tlm", "tout le monde"),
         ("ajd", "aujourd'hui"), ("auj", "aujourd'hui"), ("ojd", "aujourd'hui"), ("msg", "message"), ("jpp", "j'en peux plus"),
         ("jsp", "je sais pas"), ("qqn", "quelqu'un"), ("qqch", "quelque chose"), ("qqc", "quelque chose"), ("jms", "jamais"),
@@ -92,8 +92,7 @@ del MEANS["es"]["q"]  # mostly "que"
 MEANS["fr"] |= {"ptdr": "", "mdr": "", "wsh": "", "oklm": ""}
 MEANS["en"] |= {"smh": "", "tbh": "to be honest", "brb": "be right back", "ngl": "not going to lie", "idk": "I don't know", "ofc": "of course"}
 MEANS["es"] |= {"porfa": "por favor", "finde": "fin de semana", "nomas": "no más"}
-_MOSTLY = {"en": {"rn"}, "fr": {"ds", "pq"}, "es": {"tb"}}  # the words before them rule out the rest: "an rn", "2 tb"
-SURE = {code: {short for short, _, *where in rows if not where} | {s for s in MEANS[code] if s not in {r[0] for r in rows}} | _MOSTLY[code] for code, rows in _ROWS.items()}
+SURE = {code: {short for short, _, *where in rows if not where} | {s for s in MEANS[code] if s not in {r[0] for r in rows}} for code, rows in _ROWS.items()}
 
 
 def _said(words: str) -> re.Pattern:
