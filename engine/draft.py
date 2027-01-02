@@ -41,9 +41,10 @@ def guess(text: str, lang: str | None, grammar: int, hints: list[tuple[str, list
 
         def word(m: re.Match) -> str:
             w = m.group(0)
-            return _cased(written_out.get(w.lower()) or prompts.with_apostrophe(w.lower(), lang) or w, w)
+            low = w.lower().replace("’", "'")
+            return _cased(written_out.get(low) or prompts.with_apostrophe(low, lang) or w, w)
 
-        text = re.sub(r"[^\W\d_]+(?:'[^\W\d_]+)?", word, text)
+        text = re.sub(r"[^\W\d_]+(?:['’][^\W\d_]+)?", word, text)
     if grammar >= 2:
         if lang == "English":
             text = re.sub(r"\bi\b(?!\.\w)", "I", text)

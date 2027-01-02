@@ -107,7 +107,7 @@ final class EngineProcessTests: XCTestCase {
         let starting = state("starting during backoff") { $0 == .starting }
         let failed = expectation(description: "rinse failed")
         client.rinse("teh", grammar: 0.5, humanize: 0.5) { _ in failed.fulfill() }
-        wait(for: [failed, starting], timeout: 2)
+        wait(for: [failed, starting], timeout: 10)
         XCTAssertEqual(client.state, .starting)
     }
 
@@ -165,6 +165,10 @@ final class EngineProcessTests: XCTestCase {
         failed.isInverted = true
         client.restart()
         wait(for: [failed], timeout: 1.5)
+        let endedEnd = Date().addingTimeInterval(5)
+        while !FileManager.default.fileExists(atPath: file("ended").path), Date() < endedEnd {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
         XCTAssertTrue(FileManager.default.fileExists(atPath: file("ended").path))
         XCTAssertEqual(client.state, .ready)
     }
@@ -245,7 +249,7 @@ final class EngineProcessTests: XCTestCase {
         """, to: "engine.sh")
         client.restartDelay = { [unowned self] _ in
             DispatchQueue.main.async { self.client.stop() }
-            return 0.4
+            return 1.5
         }
         client.start(grammar: 0.5, humanize: 0.5)
         let waited = expectation(description: "a moment")

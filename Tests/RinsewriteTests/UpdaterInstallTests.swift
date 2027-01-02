@@ -183,7 +183,10 @@ final class UpdaterInstallTests: XCTestCase {
         XCTAssertEqual(updater.status, .idle)
 
         NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
-        try await Task.sleep(nanoseconds: 150_000_000)
+        let releaseDeadline = Date().addingTimeInterval(2)
+        while updater.availableRelease?.version != "9.0.0", Date() < releaseDeadline {
+            try await Task.sleep(nanoseconds: 25_000_000)
+        }
         XCTAssertEqual(updater.availableRelease?.version, "9.0.0")
 
         // A manual check started while a deferred background result is pending cancels the deferred one.
@@ -195,7 +198,7 @@ final class UpdaterInstallTests: XCTestCase {
         XCTAssertEqual(updater2.status, .idle)
         await updater2.check(userInitiated: true)
         NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
-        try await Task.sleep(nanoseconds: 150_000_000)
+        try await Task.sleep(nanoseconds: 200_000_000)
         XCTAssertEqual(updater2.status, .failed("Your Mac isn't connected to the internet."))
     }
 

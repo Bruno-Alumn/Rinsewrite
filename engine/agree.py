@@ -57,7 +57,7 @@ _SETTLED = [(re.compile(rf"(?<![\w'’-]){a}(?![\w'’-])", re.I), b) for a, b i
     (rf"{_START}(je|tu) c['’]?est?(?= (?:pas|plus|jamais|rien|bien|d[ée]j[àa]|m[êe]me|que|o[uù]|comment|si|pourquoi|quand|quoi|ce)\b)", r"\1\2 sais"),  # "je c'est pas"
     (r"(je (?:ne )?(?:lui |leur |l['’]|t['’]|vous |les |y ))(?:est|es|et)(?= (?:(?:pas|bien|d[ée]j[àa]|trop|tout|jamais|rien|encore|juste) )*(?:\w{2,}é|dit|fait|mis|pris|vus?|vendu|rendu|promis|perdu|cru|lu|"
      r"r[ée]pondu|attendu|entendu|offert|ouvert|[ée]crit)\b)", r"\1ai"),  # "je lui est dit"
-    (r"j['’]?est(?= \w)", "j'ai"),
+    (r"j['’]est(?= \w)", "j'ai"),
     (r"((?:je |tu |il |elle |on )[mts]['’])on(?= (?:fous|fout|fiche|vais|vas|va|sors|sort|occupe|souviens)\b)", r"\1en"),
     # "j'ai perdue mon portefeuille"; not "les clés que j'ai perdues", which agrees
     (r"((?<!qu['’])(?<!que )(?:j['’]ai|t['’]as|tu as|il a|elle a|on a|nous avons|vous avez|ils ont|elles ont) (?:(?:pas|bien|d[ée]j[àa]|encore|trop|m[êe]me|enfin|juste) )*\w{2,}(?:é|[^aeiouqg]u|[^aeiou]i))(?:es?|(?<=é)s)"

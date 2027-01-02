@@ -215,7 +215,7 @@ def is_typed(text: str, lang: str | None) -> bool:
         return False
     if words[0][0].islower() or any(w.islower() and (w in prompts._SLANG or w in MEANS[code] or not typed._exists(w, code)) for w in words):
         return True
-    return not re.search(r"[.!?…:)\"”»]\s*$", text) and not any(p.search(text.replace("’", "'")) for p in prompts._AI_TELLS)
+    return not re.search(r"[.!?…:)\"”»]\s*$", text) and not any(p.search(text.replace("’", "'")) for p in (*prompts._AI_TELLS, _AI_TELLS, _STIFF))
 
 
 _AI_TELLS = re.compile(  # what chatbots write in Spanish and French, plus comma openers in English; prompts.py has the English ones
@@ -236,14 +236,19 @@ _STIFF = re.compile(  # letters and learned English, which Casual is there to lo
 def by_hand(text: str, lang: str | None) -> bool:
     """A person typed this, by all signs, and not to a stranger: Natural and Casual leave such text as it is. Without
     a sign, a longer text may be a chatbot's, and so may one with long words: "We are excited to announce"."""
+    plain = text.replace("’", "'")
+    if lang not in prompts._CODES or any(p.search(plain) for p in (*prompts._AI_TELLS, _AI_TELLS)):
+        return False
     if is_typed(text, lang):
         return True
-    if lang not in prompts._CODES or any(p.search(text.replace("’", "'")) for p in (*prompts._AI_TELLS, _AI_TELLS, _STIFF)):
-        return False
     words = re.findall(r"[^\W\d_]+", text)
-    if len(words) < 8 or re.search(r"[!?]{2}|\.{3}|…|\w{3}[.!?] [a-zà-ÿ]", text) or lang == "Spanish" and any(text.count(a) < text.count(b) for a, b in ("¿?", "¡!")) or (
-            lang == "French" and re.search(r"\w pas(?! (?:de|du|d'|si)\b)(?!\w)", text) and not re.search(r"\b(?:ne\b|n['’])|non pas", text, re.I)):  # "on peut pas laisser ça"
+    if re.search(r"[!?]{2}|\.{3}|…|\w{3}[.!?] [a-zà-ÿ]", text) or lang == "Spanish" and any(text.count(a) < text.count(b) for a, b in ("¿?", "¡!")) or (
+            lang == "French" and re.search(r"\w pas(?! (?:de|du|d'|si)\b)(?!\w)", plain) and not re.search(r"\b(?:ne\b|n['’])|non pas", text, re.I)):  # "on peut pas laisser ça"
         return len(words) <= 60
+    if _STIFF.search(plain):
+        return False
+    if len(words) < 8:
+        return True
     avg, long_share = (4.8, 0.2) if lang == "English" else (5.5, 0.3)
     return len(words) <= 30 and sum(map(len, words)) < avg * len(words) and sum(len(w) > 7 for w in words) < long_share * len(words)
 

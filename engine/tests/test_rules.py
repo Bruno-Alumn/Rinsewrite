@@ -7,12 +7,13 @@ import time
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import accents
+import agree
 import draft
 import keep
 import light
 import minimal
 import others
-import accents
 import french
 import prompts
 import shorthand
@@ -1362,6 +1363,119 @@ class Drift(unittest.TestCase):
         self.assertTrue(minimal.is_typed("Nos vemos mañana", "Spanish"))
         self.assertFalse(minimal.is_typed("Moreover, this pivotal solution lets us delve into the details.", "English"))
         self.assertFalse(minimal.is_typed("I'll see you tomorrow.", "English"))
+        # Formal / AI text without a final period is not typed-by-hand, while casual "!!" is.
+        for lang, text in [
+            ("English", "I would like to request a refund for my order"),
+            ("Spanish", "Claro, espero que este mensaje te ayude"),
+            ("French", "Veuillez trouver ci-joint le document"),
+            ("French", "N'hésitez pas à me contacter si vous avez besoin d'aide"),
+        ]:
+            self.assertFalse(minimal.is_typed(text, lang), text)
+            self.assertFalse(minimal.by_hand(text, lang), text)
+        for text in ("It is so good!!", "I am so excited!!"):
+            self.assertTrue(minimal.by_hand(text, "English"), text)
+
+    def test_smart_quotes_and_all_caps_and_false_positives(self):
+        # macOS Smart Quotes (’): contractions stay intact in typo_hints, same_words, draft, and French proper names.
+        for text in ("I couldn’t find it.", "She wasn’t ready.", "We weren’t invited.", "He hasn’t called.", "They hadn’t arrived.", "You shouldn’t go."):
+            self.assertEqual(prompts.typo_hints(text, "English"), [], text)
+        self.assertEqual(draft.guess("I couldn’t find it.", "English", 2, prompts.typo_hints("I couldn’t find it.", "English")), "I couldn’t find it.")
+        self.assertTrue(prompts.same_words("I didn’t go there", "I didn't go there."))
+        self.assertEqual(prompts.dropped_words("I couldn’t find it.", "I couldn't find it."), [])
+        self.assertEqual(prompts.novel_words("I couldn’t find it.", "I couldn't find it."), [])
+        self.assertEqual(french.as_typed("j'ai vu N’Golo Kanté", "J'ai vu N’Golo Kanté.", 2, 0), "J'ai vu N’Golo Kanté.")
+        self.assertEqual(french.as_typed("tu connais M’Bappé ?", "Tu connais M’Bappé ?", 2, 0), "Tu connais M’Bappé ?")
+        self.assertEqual(french.as_typed("j’crois que oui", "J’crois que oui.", 2, 0), "J’crois que oui.")
+        self.assertEqual(french.as_typed("je vais a ndjamena", "Je vais à N'Djamena.", 2, 0), "Je vais à N'Djamena.")
+        # IndexError guard when French model output has no words.
+        self.assertEqual(french.as_typed("Bonjour", "😊", 2, 0), "😊Bonjour ")
+        self.assertEqual(french.as_typed("A", "", 2, 0), "A ")
+        # Light demonstrative at index 0 and all-caps preservation through accents.settle + light.as_typed.
+        self.assertEqual(light.as_typed("esta casa es grande", "este casa es grande", "Spanish"), "esta casa es grande")
+        self.assertEqual(light.as_typed("este libro es bueno", "esta libro es bueno", "Spanish"), "este libro es bueno")
+        self.assertEqual(accents.settle("ayudame PORFAVOR te lo pido", "Spanish"), "ayúdame POR FAVOR te lo pido")
+        self.assertEqual(accents.settle("please DONT do that", "English"), "please DON'T do that")
+        self.assertEqual(accents.settle("I CANT believe it", "English"), "I CAN'T believe it")
+        self.assertEqual(accents.settle("literally NOONE cares", "English"), "literally NO ONE cares")
+        self.assertEqual(accents.settle("that is ALOT of money", "English"), "that is A LOT of money")
+        self.assertEqual(accents.settle("no lo creo ENSERIO", "Spanish"), "no lo creo EN SERIO")
+        raw = "me voy A LA PLAYA PORFAVOR"
+        self.assertEqual(light.as_typed(accents.settle(raw, "Spanish"), "me voy a la playa, por favor.", "Spanish", raw=raw), "me voy A LA PLAYA, POR FAVOR.")
+        raw2 = "ayudame AVECES no puedo"
+        self.assertEqual(light.as_typed(accents.settle(raw2, "Spanish"), "ayúdame, a veces no puedo.", "Spanish", raw=raw2), "ayúdame, A VECES no puedo.")
+        # Spanish _HAVE subject agreement & abeces/beces split.
+        for text in ("el as perdido de la baraja", "tengo el as guardado", "ella as dicho eso", "el e visto eso", "el an venido"):
+            self.assertEqual(accents.settle(text, "Spanish"), text)
+        self.assertEqual(accents.settle("el a venido y yo e visto", "Spanish"), "el ha venido y yo he visto")
+        self.assertEqual(prompts.settle("a beces voy al cine", "Spanish"), "a veces voy al cine")
+        self.assertEqual(prompts.settle("muchas beces te dije", "Spanish"), "muchas veces te dije")
+        self.assertEqual(prompts.settle("abeces voy al cine", "Spanish"), "a veces voy al cine")
+        # UK/US loanword non-pairs.
+        self.assertEqual(typed.spelling_as_typed("notre dame", "noter dame", "English"), "noter dame")
+        # English mixups & prompts.settle false positives.
+        for text in (
+            "please no!", "Oh please no, not again", "I changed my answer from yes to no.",
+            "It's just past my bedtime", "We drove just past the store", "I need an I.D. card",
+            "the pay of the workers", "the switch of my phone", "some shoes of my sister",
+            "I went though it was raining",
+            "Because something came up at work.", "He said something came up.", "Unfortunately something came up.",
+        ):
+            self.assertEqual(prompts.settle(text, "English"), text)
+        self.assertEqual(prompts.settle("please no that I care", "English"), "please know that I care")
+        self.assertEqual(prompts.settle("I don't no.", "English"), "I don't know.")
+        # French false positives in french.py, agree.py, accents.py.
+        self.assertEqual(french.as_typed("tu as mis te chaussures", "Tu as mis tes chaussures.", 2, 0), "Tu as mis tes chaussures.")
+        self.assertEqual(french.as_typed("j'ai vu me amis", "J'ai vu mes amis.", 2, 0), "J'ai vu mes amis.")
+        self.assertEqual(french.as_typed("je heurte le mur", "Je heurte le mur.", 2, 0), "Je heurte le mur.")
+        self.assertEqual(french.as_typed("la SA a décidé", "La SA a décidé.", 2, 0), "La SA a décidé.")
+        self.assertEqual(agree.settle("on utilise Jest pour les tests", prompts._freqs("fr")), "on utilise Jest pour les tests")
+        self.assertEqual(agree.settle("j'est mangé", prompts._freqs("fr")), "j'ai mangé")
+        self.assertEqual(accents.settle("va sur ca.fr pour voir", "French"), "va sur ca.fr pour voir")
+        self.assertEqual(accents.settle("déployé sur ca-central-1", "French"), "déployé sur ca-central-1")
+        self.assertEqual(accents.settle("il est genre trop sympa", "French"), "il est genre trop sympa")
+        self.assertEqual(accents.settle("elle est genre super cool", "French"), "elle est genre super cool")
+        # Shorthand bare sentence-end "sat" stays past tense, while explicit weekday contexts still expand.
+        for text in ("the teacher sat.", "my friend sat.", "while John sat.", "where everyone sat."):
+            self.assertEqual(shorthand.write_out(text, "en")[0], text)
+        self.assertEqual(shorthand.write_out("see you on sat", "en")[0], "see you on saturday")
+        self.assertEqual(shorthand.write_out("dinner sat night", "en")[0], "dinner saturday night")
+
+    def test_engine_rule_invariants(self):
+        # keep.py: balanced URL brackets, regex metachar own words, and numbers_as_typed edge separators.
+        masked, kept = keep.mask("see https://en.wikipedia.org/wiki/Foo_(bar) and C++ today", ["C++"])
+        self.assertEqual(keep.unmask(masked, kept), "see https://en.wikipedia.org/wiki/Foo_(bar) and C++ today")
+        self.assertEqual(keep.numbers_as_typed("1,000 and 1.000", "1.000 and 1,000"), "1,000 and 1.000")
+        self.assertEqual(keep.numbers_as_typed("10,000 CHF", "10'000 CHF"), "10'000 CHF")
+        self.assertEqual(keep.numbers_as_typed("10,000 €", "10\u202f000 €"), "10\u202f000 €")
+        # others.py: line_language switches only on clear lines, join keeps stand-ins intact.
+        self.assertEqual(others.line_language("ok", "English"), "English")
+        self.assertEqual(others.line_language("on se voit demain soir", "English"), "French")
+        self.assertEqual(others.line_language("nos vemos mañana por la tarde", "English"), "Spanish")
+        # verbs.py: going_as_typed restores dropped "voy a" and skips non-Spanish.
+        self.assertEqual(verbs.going_as_typed("no se si voy a poder ir", "No sé si poder ir.", "Spanish"), "No sé si voy a poder ir.")
+        self.assertEqual(verbs.going_as_typed("voy a poder", "poder", "English"), "poder")
+        # agree.py: direct subject-verb & participle agreement invariants.
+        fr = prompts._freqs("fr")
+        self.assertEqual(agree.settle("vous faisez quoi et nous somme prêts", fr), "vous faites quoi et nous sommes prêts")
+        self.assertEqual(agree.settle("c'est moi qui a raison", fr), "c'est moi qui ai raison")
+        self.assertEqual(agree.settle("elles sont parti tôt", fr), "elles sont parties tôt")
+        self.assertEqual(agree.settle("j'ai perdue mon sac", fr), "j'ai perdu mon sac")
+        self.assertEqual(agree.settle("j'ai oublie mon sac", fr), "j'ai oublie mon sac")
+        # light.py: loose mode skips word reversions while keeping capitals.
+        self.assertEqual(light.as_typed("Hello WORLD", "greetings, universe.", "English", loose=True), "Greetings, UNIVERSE.")
+        # engine.py: mixed-language line starting with a stand-in URL/email is not uppercased, and tabbed blockquotes stay quoted.
+        self.assertTrue(keep.STAND_IN.match("https://a1.com es genial"))
+        self.assertTrue(keep.STAND_IN.match("a1@a.com es mi correo"))
+        parts = keep.BREAKS.split("> quoted\tcol2\nnormal line")
+        in_quote = False
+        corrected_indices = []
+        for idx in range(0, len(parts), 2):
+            at_start = idx == 0 or parts[idx - 1] != "\t"
+            if at_start:
+                in_quote = parts[idx].lstrip().startswith(">")
+            if not in_quote:
+                corrected_indices.append(parts[idx])
+        self.assertEqual(corrected_indices, ["normal line"])
 
 
 if __name__ == "__main__":

@@ -111,7 +111,7 @@ def _as_typed(src: str, out: str, grammar: int, humanize: int) -> str:
             new += "" if new[-1] in "'’" else " "
             if j and j == len(b):
                 start, new = b[j - 1].end(), " " + new.rstrip()
-            elif not j and new[0].isupper():
+            elif not j and j < len(b) and new[0].isupper():
                 back.append((start, start + 1, out[start].lower()))
             back.append((start, start, new))
             return
@@ -172,7 +172,7 @@ def _as_typed(src: str, out: str, grammar: int, humanize: int) -> str:
                 if nb[s] != na[v + 1] or nb[s : w + 1] in [na[k : k + w + 1 - s] for k in range(len(na))] or not _same_verb(na[v], nb[w]) or out[b[s].end() : b[w].start()].strip(" '’").count("-") or s and "-" in out[b[s - 1].end() : b[s].start()]:
                     continue
                 first = v
-                while first and (na[first - 1] in _WHOM | _NOT | _ASKS) and nb[max(0, s - 1)] != na[first - 1]:
+                while first and (na[first - 1] in _WHOM | _NOT | _ASKS) and (not s or nb[s - 1] != na[first - 1]):
                     first -= 1
                 new = src[a[first].start() : a[v + 1].end()]
                 new = new[0].upper() + new[1:] if out[b[s].start()].isupper() else new
@@ -265,7 +265,7 @@ def _as_typed(src: str, out: str, grammar: int, humanize: int) -> str:
             following = na[m + 1] if m + 1 < len(a) else ""
             if prev == "chez" and y in _SMALL and x not in _SMALL | _WHOM:  # "chez lea" -> "chez la"
                 back.append((b[n].start(), b[n].end(), a[m][0].capitalize()))
-            elif x in _WHOSE and (y in _WHOSE and _WHOSE[x] != _WHOSE[y] or y in ("le", "la", "les", "ce", "cet", "cette") or x != "ses" and y == "ces") or x in _WHOM and y in _WHOSE:  # "son mari" -> "ton mari"
+            elif x in _WHOSE and (y in _WHOSE and _WHOSE[x] != _WHOSE[y] or y in ("le", "la", "les", "ce", "cet", "cette") or x != "ses" and y == "ces") or x in _WHOM and y in _WHOSE and y != x + "s":  # "son mari" -> "ton mari"
                 put(m, m + 1, n, n + 1)
             elif {x, y} <= _WHERE - {"a", "avant", "apres"} or {x, y} <= {"a", "de"} and _is_verb(following) or {x, y} <= _THIS:  # "chercher à manger" -> "de"
                 put(m, m + 1, n, n + 1)
@@ -296,15 +296,16 @@ def _as_typed(src: str, out: str, grammar: int, humanize: int) -> str:
                 put(m, m + 1, n, n + 1)
     for start, end, new in sorted(back, reverse=True):
         out = out[:start] + new + out[end:]
-    out = re.sub(r"\b([mts])a (?=[aeiouéèêâîô])(?!onz|ouistiti)", r"\1on ", out, flags=re.I)  # "ma amie"
+    out = re.sub(r"\b([mts])a (?=[aeiouéèêâîô])(?!onz|ouistiti)", lambda m: m[0] if m[0][:2].isupper() else m[1] + "on ", out, flags=re.I)  # "ma amie", not "la SA a décidé"
     out = re.sub(r"\bdes['’](?=\w)", "des ", out, flags=re.I)
     out = re.sub(r"\b([Ss])i (?=ils?\b)", r"\1'", out)
     out = re.sub(r"\b(t)ous (?=le monde\b)", r"\1out ", out, flags=re.I)
     out = re.sub(r"\bce (?=apr[èe]s-midi)", "cet ", out)
-    out = re.sub(r"(?<![\w-])([jmtsn])e (?=[aeiouéèêâîô]|h(?:abit|ab|es|ésit|eur))", r"\1'", out, flags=re.I)  # "si je étais"
+    out = re.sub(r"(?<![\w-])([jmtsn])e (?=[aeiouéèêâîô]|h(?:abit|ab|es|ésit|eur(?!t)))", r"\1'", out, flags=re.I)  # "si je étais", not "je heurte"
     if not re.search(r"\b[àa] (?:lui|eux|elles?)\b", src, re.I) and re.search(r"\b(?:lui|leur) ", src, re.I):  # "je leur ai demandé conseil à eux"
         out = re.sub(r"(?<=\w) à (?:lui|eux|elles?)\b(?! ?-)", "", out)
-    return re.sub(r"(?<![\w'’])([mtsnlcdj]|qu)['’](?!sais\b)(?=([bcdfgjklmnpqrstvwxz]\w+))", lambda m: m[1] + "e " if f"{m[1]}'{m[2]}".lower() not in src.lower() else m[0], out, flags=re.I)  # "m'pardonner"
+    src_low = src.lower().replace("’", "'")
+    return re.sub(r"(?<![\w'’])([mtsnlcdj]|qu)['’](?!sais\b)(?=([bcdfgjklmnpqrstvwxz]\w+))", lambda m: m[0] if m[2][0].isupper() or f"{m[1]}'{m[2]}".lower() in src_low else m[1] + "e ", out, flags=re.I)  # "m'pardonner"
 
 
 def _woman(na: list[str], i: int, x: str, y: str) -> bool:

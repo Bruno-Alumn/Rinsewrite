@@ -296,6 +296,7 @@ _CLITIC = r"(?:me|te|se|le|les|lo|la|los|las|nos)"
 _PARTICIPLE = r"(?:\w{2,}[ai]do|hecho|dicho|visto|puesto|escrito|abierto|roto|muerto|vuelto|sido|ido)"
 _HAD = set("he has ha hemos han habia habias habiamos habian".split())
 _HAVE = re.compile(rf"\b((?:ya|no|nunca|siempre|todav[ií]a|aun|a[uú]n|q|que|[eé]l|ella|yo|usted|{_CLITIC})) (a|e|as|an) (?={_PARTICIPLE}\b)", re.I)
+_HAVE_WHO = {"el": "a", "ella": "a", "usted": "a", "yo": "e"}
 _SLIPPED = re.compile(r"\b(se (?:me|te|le|nos|les)) (\w{2,}o)\b", re.I)  # "se me olvido": it can only be the past
 _THEY_DID = re.compile(r"\b(nos|se|(?:me|te|les?)(?= (?:llego|encanto|costo|toco(?= \w+[aei]r\b)|falto(?= (?:el|la|un|una|uno|dos|\w+[aei]r)\b(?! respeto))|(?<=me )falto(?= (?:el|al) respeto)|gusto(?= (?:el|la|los|las|tus?|mis?|sus?|que|mucho (?:el|la|tu)))\b)\b)) (\w{2,}o)\b", re.I)  # "nos mando", "se alargo", "te llego": not "I"
 _I_DID = re.compile(r"((?:^|[.!?]\s+)(?:(?:ya|ayer|anoche|hoy|casi|tambi[eé]n|nunca) )*(?:me|te|les?|(?:se|te|me) l[oa]s?)) (\w{3,}e)\b(?! (?:o no|lo que|quien)\b)", re.I)  # "me quede dormido"
@@ -370,7 +371,7 @@ def settle(text: str, lang: str | None) -> str:
         return f"{m[1]} {new}" if sure and not m[2].isupper() else m[0]
 
     text = _WHAT_THEY_DID.sub(past, _WHO_MADE.sub(r"\1hacía", text))
-    text = _HAVE.sub(lambda m: f"{m[1]} h{m[2].lower()} ", text)
+    text = _HAVE.sub(lambda m: m[0] if (only := _HAVE_WHO.get(prompts._norm(m[1]))) and m[2].lower() != only else f"{m[1]} h{m[2].lower()} ", text)
     text = _SLIPPED.sub(past, text)
     text = _I_DID.sub(i_did, _THEY_DID.sub(past, text))
     text = _I_SAY_I_DID.sub(lambda m: i_did(re.match(r"(.*) (\w+)$", m[0], re.S), 1.8), text)  # not "creo que tarde o temprano"

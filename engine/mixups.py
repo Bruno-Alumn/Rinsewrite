@@ -43,7 +43,8 @@ _ROWS = [
     ("to", "too", "way im youre hes shes its theyre were am is are was were been feel feels looks look sounds seems a little bit got getting get", "busy tired expensive scared drunk weak lazy picky sleepy nervous tight heavy sweet spicy salty bad dark bright "
                   "stupid easy difficult risky crowded complicated boring cute funny hard big small early far loud hot cold old young short sick ugly dirty noisy"),
     ("to", "too", "not", "bad sure shabby far late long happy keen"),
-    ("no", "know", _WILL + " already ever barely", "$ of about yet yall " + _WHAT + " " + _ME + " i he she we they the my your this until til"),
+    ("no", "know", "will wont cant can could couldnt should shouldnt would wouldnt might may must dont didnt doesnt never gonna gotta wanna ill youll theyll id lets already ever barely", "$ of about yet yall " + _WHAT + " " + _ME + " i he she we they the my your this until til"),
+    ("no", "know", "to please", "of about yet yall " + _WHAT + " " + _ME + " i he she we they the my your this until til"),
     ("no", "know", "i you we they ya", _WHAT + " " + _ME + " i he she we they the my your this about"),
     ("no", "know", "me him them us lemme", _WHAT + " asap"),
     ("now", "know", "dont didnt doesnt wont wouldnt", "$ " + _WHAT + " anything anyone him her them me you yet the about"),
@@ -74,7 +75,7 @@ _ROWS = [
     ("loose", "lose", _WILL, "weight my your his her our their the a everything anything money hope sleep control sight this that " + _ME),
     ("weather", "whether", "wonder wondering know knows sure care decide matter ask asked see tell", "or i he she we they you its hes shes theyre to"),
     ("past", "passed", "", "away out"),
-    ("past", "passed", "i he she we they daughter son has have had just", "my the his her their your"),
+    ("past", "passed", "i he she we they daughter son has have had", "my the his her their your"),
     ("peace", "piece", "a", "of"),
     ("brake", "break", "lunch coffee spring summer winter christmas short a", "$ from"),
     ("brake", "break", "", "up"),
@@ -96,7 +97,7 @@ _ROWS = [
     ("off", "of", "out lot kind all some front because end most couple tired rest piece cup side sense none full afraid", "us them time people money these it my your his her their our the this that"),
     ("though", "thought", "i he she we they never always just really", "that you it he she i we they about of the this was"),
     ("though", "through", "all", "the my"),
-    ("though", "through", "going go went walked walking looked passed way halfway", "the my your his her this that it"),
+    ("though", "through", "going go went walked walking looked passed way halfway", "the my your his her this that"),
     ("threw", "through", "all", "the my"),
     ("threw", "through", "going go went walked walking looked passed way halfway been", "the my your his her this that it"),
     ("thing", "think", "i dont didnt doesnt really you we they cant would will", "i he she we they you its hes shes that the about so of it im theyre youre"),
@@ -134,7 +135,7 @@ _SAME = {"u": "you", "ur": "your", "ya": "you", "r": "are", "n": "and", "nd": "a
 # Phrases a row would break: "by the way", "a peace of mind".
 _NOT = re.compile(
     r"\b(?:no one|by the (?:way|time|end|looks|book|river|sea|window|door|pool|side)|by (?:my|your|his|her) (?:side|\w*self)|by any (?:chance|means)|by an?y? (?:lot|bit|mile|little|few|long)"
-    r"|(?:looked|looking|spoken|talked|listened|lied|referred|used|belonged|responded|read|sung|written) (?:up |forward )?to by|overstay\w* your|peace of mind|your right to|[,;] your (?:home|back|sweet)|find out their|their (?:still|just|never|always|really) (?:is|was|are|were|has|seems|remains|might|can|(?:is|was)n['’]?t)|to slow (?:down|the)|never by|an i (?:at|in|and))\b", re.I)
+    r"|(?:looked|looking|spoken|talked|listened|lied|referred|used|belonged|responded|read|sung|written) (?:up |forward )?to by|overstay\w* your|peace of mind|your right to|[,;] your (?:home|back|sweet)|find out their|their (?:still|just|never|always|really) (?:is|was|are|were|has|seems|remains|might|can|(?:is|was)n['’]?t)|to slow (?:down|the)|never by|an i (?:at|in|and)|(?:the|a|some|my|your|his|her|our|their) (?:pay|switch|shoes) of)\b", re.I)
 _WORD = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*")
 _ENDED, _OTHER = re.compile(r"\s*(?:$|[.,!?;:…)\n])"), re.compile(r"\s*[-–—,;:(\"“]+\s*$")
 
@@ -147,7 +148,7 @@ def settle(text: str) -> str:
     plain = []
     for m in words:  # "IM" and "US" are no pronouns
         w = re.sub("['’]", "", m[0].lower())
-        whole = not re.match(r"[-/\d@_]", text[m.end() :]) and not re.search(r"[-/\d@_]$", text[: m.start()])  # not the "i" of "i386"
+        whole = not re.match(r"[-/\d@_]|\.\w", text[m.end() :]) and not re.search(r"[-/\d@_]$", text[: m.start()])  # not the "i" of "i386" or "I.D."
         plain.append(_SAME.get(w, w) if whole and not (m[0].isupper() and len(m[0]) > 1) else "")
 
     def before(i: int) -> str:
