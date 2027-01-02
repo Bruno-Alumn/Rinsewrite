@@ -546,7 +546,7 @@ final class RinseTests: XCTestCase {
     /// The model gets ready while the menu is open: ⌘C would go to the menu, and a change closes it.
     func testTheMenuIsOpenWhenTheModelIsReady() {
         (field, selection) = ("teh end", "teh end")
-        MenuOpening.observe { _ in }
+        MenuOpening.startObserving()
         let menu = NSMenu()
         func post(_ name: Notification.Name) { NotificationCenter.default.post(name: name, object: menu) }
         defer { post(NSMenu.didEndTrackingNotification) }
@@ -693,5 +693,81 @@ final class RinseTests: XCTestCase {
         XCTAssertEqual(state.words, ["MLX", "Siobhan"])
         state.removeWord("MLX")
         XCTAssertEqual(state.words, ["Siobhan"])
+    }
+
+    func testShutDownCancelsPendingEarlyPress() {
+        state.earlyPress.limit = 0.15
+        state.showForSnapshot(.starting, isTrusted: true)
+        state.rinse()
+        XCTAssertTrue(state.isWaitingToRinse)
+        XCTAssertTrue(state.earlyPress.isWaiting)
+
+        state.shutDown()
+        XCTAssertFalse(state.isWaitingToRinse)
+        XCTAssertFalse(state.earlyPress.isWaiting)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+        XCTAssertEqual(beeps, 0)
+        XCTAssertNil(state.note)
+    }
+
+    func testFailedRepressInTerminalCancelsPendingEarlyPress() {
+        (field, selection) = ("teh end", "teh end")
+        pressEarly()
+        XCTAssertTrue(state.isWaitingToRinse)
+
+        id = "com.apple.Terminal"
+        state.rinse()
+        XCTAssertFalse(state.isWaitingToRinse)
+        XCTAssertFalse(state.earlyPress.isWaiting)
+        XCTAssertTrue(state.noteIsProblem)
+        XCTAssertEqual(state.note, "Rinsing doesn't work in a terminal")
+
+        state.engineChanged(to: .ready)
+        XCTAssertEqual(state.note, "Rinsing doesn't work in a terminal")
+    }
+
+    func testMigrateFromTextFixCopiesOnceAndDoesNotOverwrite() throws {
+        let oldSuite = "TextFixOld-\(UUID().uuidString)"
+        let newSuite = "TextFixNew-\(UUID().uuidString)"
+        let old = try XCTUnwrap(UserDefaults(suiteName: oldSuite))
+        let new = try XCTUnwrap(UserDefaults(suiteName: newSuite))
+        defer {
+            old.removePersistentDomain(forName: oldSuite)
+            new.removePersistentDomain(forName: newSuite)
+        }
+        old.set(0.25, forKey: "grammar")
+        old.set(1.0, forKey: "humanize")
+        old.set(10, forKey: "idleUnloadMinutes")
+        old.set(false, forKey: "autoSelect")
+
+        AppState.migrateFromTextFix(to: new, from: old)
+        XCTAssertEqual(new.double(forKey: "grammar"), 0.25)
+        XCTAssertEqual(new.double(forKey: "humanize"), 1.0)
+        XCTAssertEqual(new.integer(forKey: "idleUnloadMinutes"), 10)
+        XCTAssertEqual(new.bool(forKey: "wholeField"), false)
+
+        // Subsequent launch must not overwrite newer settings.
+        new.set(0.75, forKey: "grammar")
+        AppState.migrateFromTextFix(to: new, from: old)
+        XCTAssertEqual(new.double(forKey: "grammar"), 0.75)
+    }
+
+    func testRinsePreviewMapsOtherLanguageToErrorAndFreeMemoryGuardsState() {
+        engine.answer = { .success(.init(text: $0, otherLanguage: "Catalan")) }
+        let done = expectation(description: "preview other language")
+        state.rinsePreview("bon dia") { result in
+            if case .failure(let error) = result {
+                XCTAssertEqual(error.localizedDescription, AppState.cantCorrect("Catalan"))
+                done.fulfill()
+            }
+        }
+        wait(for: [done], timeout: 5)
+
+        state.showForSnapshot(.unloaded, isTrusted: true)
+        state.freeMemory()
+        XCTAssertEqual(engine.unloaded, 0)
+        state.showForSnapshot(.ready, isTrusted: true)
+        state.freeMemory()
+        XCTAssertEqual(engine.unloaded, 1)
     }
 }

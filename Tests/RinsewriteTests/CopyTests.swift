@@ -577,7 +577,14 @@ final class CopyTests: XCTestCase {
             write("newer")
             pause(isPasted ? 1.2 : 0.1) // also once that second is over
             XCTAssertTrue(TextReplacer.hasNewCopy)
-            if isPasted { TextReplacer.paste("the message"); TextReplacer.readTime = 0.3; pause(2); TextReplacer.readTime = 5 } else { TextReplacer.restoreNow() }
+            if isPasted {
+                TextReplacer.paste("the message")
+                TextReplacer.readTime = 0.3
+                defer { TextReplacer.readTime = 5 }
+                pause(2)
+            } else {
+                TextReplacer.restoreNow()
+            }
             XCTAssertEqual(text, "newer")
             TextReplacer.pasteboard = .forTests()
         }
@@ -937,14 +944,19 @@ final class CopyTests: XCTestCase {
     func testPicturesInAWebPage() {
         for html in [#"<p>look at</p><img src="data:image/png;base64,AA=="><p>teh chart</p>"#, #"look <IMG alt='a > b' src=x>"#, #"<img alt="Chart" src="x">"#,
                      #"<img class="emoji" alt="🙂"><img src="x" alt="">"#, #"<img src="data:image/png;base64,iVBOeMoJIAAA==">"#, "<img/src=x>", "<img\nsrc=x>", "é <img src=x width=200 height=100>",
-                     #"<img src="x" alt="Q3" width="1in">"#, #"<img src="x" style="max-width:0px">"#] {
+                     #"<img src="x" alt="Q3" width="1in">"#, #"<img src="x" style="max-width:0px">"#,
+                     #"<!-- note --><img src="x">"#, #"<!-- a-b --><img src=x>"#,
+                     #"<!--><img src="x">"#, #"<!---><img src="x">"#] {
             XCTAssertTrue(WebPicture.isIn(Data(html.utf8)), html)
         }
         for html in ["", "<", "<img", "<img ", "<img a=\"", "<img =>".replacingOccurrences(of: ">", with: ""), "<b>look at</b> teh chart", "&lt;img src=x&gt;", #"look <img class="c-emoji" data-stringify-text=":smile:">"#, #"<img src="x" alt="🙂">"#,
                      #"<img src='x' alt=':partyparrot:'>"#, "<image-list>look</image-list>", #"<img src="x" alt="1️⃣">"#, #"<img src="x" alt="ℹ️">"#, #"<img data-emoji-id="4" src="x">"#,
-                     // A list's checkbox, and what tells a sender that their mail was opened.
+                     // A list's checkbox, commented-out HTML images, and tracking pixels.
                      #"<img src="data:image/png;base64,iVBORw" alt="unchecked" aria-roledescription="checkbox" />"#, #"<img width="1" height="1" src="https://t.example/x.gif" alt="">"#,
-                     #"<img src="x" style="Width: 1px; height:1px">"#, #"<img src="x" style="display: none">"#] {
+                     #"<img src="x" style="Width: 1px; height:1px">"#, #"<img src="x" style="display: none">"#,
+                     #"<!--[if mso]><img src=x><![endif]--><p>teh text</p>"#, #"<!-- <img src=x> -->"#, #"<!-- <img src=x>"#,
+                     #"<img src="x" style="display: none !important;">"#, #"<img src="x" style="width: 1px !important; height: 1px !important">"#,
+                     #"<img src="x" width=" 1PX ">"#, #"<img src="x" style="visibility: hidden">"#] {
             XCTAssertFalse(WebPicture.isIn(Data(html.utf8)), html)
         }
         // Megabytes, and tags that never end.

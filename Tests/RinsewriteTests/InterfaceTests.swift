@@ -47,11 +47,13 @@ final class InterfaceTests: XCTestCase {
     }
 
     /// Drawing the menu opens it for real: a click in it must not change your settings.
-    func testPicturesCannotChangeSettings() {
+    func testPicturesCannotChangeSettings() throws {
+        let suite = "UnchangingDefaultsTests-\(UUID().uuidString)"
+        let real = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { real.removePersistentDomain(forName: suite) }
         let key = "testPicturesCannotChangeSettings"
-        defer { UserDefaults.standard.removeObject(forKey: key) }
-        UserDefaults.standard.set("yours", forKey: key)
-        let settings = UnchangingDefaults()
+        real.set("yours", forKey: key)
+        let settings = try XCTUnwrap(UnchangingDefaults(suiteName: suite))
         XCTAssertEqual(settings.string(forKey: key), "yours")
         settings.set("other", forKey: key)
         settings.set(["other"], forKey: key)
@@ -62,7 +64,7 @@ final class InterfaceTests: XCTestCase {
         settings.set(URL(fileURLWithPath: "/"), forKey: key)
         settings.set(nil as Any?, forKey: key)
         settings.removeObject(forKey: key)
-        XCTAssertEqual(UserDefaults.standard.string(forKey: key), "yours")
+        XCTAssertEqual(real.string(forKey: key), "yours")
     }
 
     @MainActor func testMenuOpeningTracksNestedMenusAndDeallocation() {
@@ -136,7 +138,10 @@ final class InterfaceTests: XCTestCase {
             }
         }
 
-        let mainWindow = MainWindow()
+        let suite = "MainWindowTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let mainWindow = MainWindow(defaults: defaults)
         let note = Notification(name: NSWindow.willCloseNotification)
         XCTAssertFalse(mainWindow.isVisible)
         mainWindow.windowDidDeminiaturize(note)
@@ -171,5 +176,81 @@ final class InterfaceTests: XCTestCase {
                        .record(Shortcut(keyCode: 15, flags: [.control], key: "R")))
         XCTAssertEqual(ShortcutRecorder.action(for: try key(49, chars: " ", flags: [.option])),
                        .record(.standard))
+        let repeated = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                      timestamp: 0, windowNumber: 0, context: nil,
+                                                      characters: "r", charactersIgnoringModifiers: "r",
+                                                      isARepeat: true, keyCode: 15))
+        XCTAssertEqual(ShortcutRecorder.action(for: repeated), .ignore)
+    }
+
+    @MainActor func testWelcomePrimaryActionAndVoiceOverCraft() throws {
+        XCTAssertEqual(WelcomeView.primaryAction(isTrusted: false, model: .notInstalled), .openSettings)
+        XCTAssertEqual(WelcomeView.primaryAction(isTrusted: false, model: .ready(note: nil)), .openSettings)
+        XCTAssertEqual(WelcomeView.primaryAction(isTrusted: false, model: .failed("boom")), .openSettings)
+        XCTAssertEqual(WelcomeView.primaryAction(isTrusted: true, model: .notInstalled), .installEngine)
+        XCTAssertEqual(WelcomeView.primaryAction(isTrusted: true, model: .loading()), .done)
+        XCTAssertEqual(WelcomeView.primaryAction(isTrusted: true, model: .ready(note: nil)), .done)
+        XCTAssertEqual(WelcomeView.primaryAction(isTrusted: true, model: .failed("boom")), .done)
+
+        let rawGlyphs = CharacterSet(charactersIn: "⌥⌃⌘⇧↖↩")
+        XCTAssertNil(Shortcut.spokenRequirement.rangeOfCharacter(from: rawGlyphs), Shortcut.spokenRequirement)
+        let special = Shortcut(keyCode: 115, flags: [.control, .shift], key: "\u{F729}").renamed
+        for shortcut in [Shortcut.standard, special] {
+            for whole in [true, false] {
+                let rinse = RinsePage.wholeFieldFooter(wholeField: whole, shortcutTaken: false, shortcut: shortcut)
+                XCTAssertNil(rinse.spoken.rangeOfCharacter(from: rawGlyphs), rinse.spoken)
+                XCTAssertTrue(rinse.spoken.contains(shortcut.spoken), rinse.spoken)
+
+                let welcome = WelcomeView.readyFooter(wholeField: whole, shortcut: shortcut)
+                XCTAssertNil(welcome.spoken.rangeOfCharacter(from: rawGlyphs), welcome.spoken)
+                XCTAssertTrue(welcome.spoken.contains(shortcut.spoken), welcome.spoken)
+                XCTAssertTrue(welcome.spoken.contains("Command Z"), welcome.spoken)
+            }
+        }
+        let shortcutFooter = ShortcutPage.readyFooter(wholeField: true)
+        XCTAssertNil(shortcutFooter.spoken.rangeOfCharacter(from: rawGlyphs), shortcutFooter.spoken)
+        XCTAssertTrue(shortcutFooter.spoken.contains("Command Z"), shortcutFooter.spoken)
+
+        // MenuSliderItem hides its visual label from VoiceOver while keeping slider label + value description.
+        let item = MenuSliderItem(heading: "Grammar", names: Levels.grammar, get: { 0.5 }, set: { _ in }, haptic: {})
+        let controls = item.buildControlsForTesting()
+        XCTAssertFalse(controls.label.isAccessibilityElement())
+        XCTAssertEqual(controls.slider.accessibilityLabel(), "Grammar")
+        XCTAssertEqual(controls.slider.accessibilityValueDescription(), "Standard")
+
+        // Dim empty/unusable submenus without touching unpopulated or usable ones.
+        let root = NSMenu()
+        let unusableSub = NSMenu()
+        let disabledItem = NSMenuItem(title: "Disabled", action: nil, keyEquivalent: "")
+        disabledItem.isEnabled = false
+        unusableSub.addItem(disabledItem)
+        unusableSub.addItem(.separator())
+        let unusableHost = NSMenuItem(title: "Unusable", action: nil, keyEquivalent: "")
+        unusableHost.submenu = unusableSub
+        root.addItem(unusableHost)
+
+        let emptyHost = NSMenuItem(title: "Empty", action: nil, keyEquivalent: "")
+        emptyHost.submenu = NSMenu()
+        root.addItem(emptyHost)
+
+        MenuOpening.dimEmptySubmenus(in: root)
+        XCTAssertFalse(unusableHost.isEnabled)
+        XCTAssertTrue(emptyHost.isEnabled)
+
+        // WelcomeWindow persists completion to its injected defaults only.
+        let suite = "WelcomeWindowTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertTrue(WelcomeWindow.isNeeded(defaults: defaults))
+        let welcome = WelcomeWindow(defaults: defaults)
+        welcome.windowWillClose(Notification(name: NSWindow.willCloseNotification))
+        XCTAssertFalse(WelcomeWindow.isNeeded(defaults: defaults))
+
+        // SettingsNavigation migrates legacy integer tab index and persists string selection.
+        defaults.set(2, forKey: SettingsNavigation.lastPageKey)
+        let nav = SettingsNavigation(defaults: defaults)
+        XCTAssertEqual(nav.page, .memory)
+        nav.page = .words
+        XCTAssertEqual(defaults.string(forKey: SettingsNavigation.lastPageKey), "words")
     }
 }

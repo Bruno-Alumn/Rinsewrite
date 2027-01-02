@@ -161,6 +161,13 @@ final class AppState: ObservableObject {
         setupTimer?.tolerance = waiting ? 0.5 : 30
     }
 
+    private func cancelEarlyPress() {
+        earlyPress.cancel()
+        endOfWait?.cancel()
+        endOfWait = nil
+        if isWaitingToRinse { isWaitingToRinse = false }
+    }
+
     func shutDown() {
         hotKey = nil
         setupTimer?.invalidate()
@@ -171,8 +178,7 @@ final class AppState: ObservableObject {
         warmWork = nil
         noteWork?.cancel()
         noteWork = nil
-        endOfWait?.cancel()
-        endOfWait = nil
+        cancelEarlyPress()
         activity.map(ProcessInfo.processInfo.endActivity)
         activity = nil
         TextReplacer.restoreNow()
@@ -205,7 +211,10 @@ final class AppState: ObservableObject {
         let trusted = Permissions.isTrusted
         guard trusted != accessibilityTrusted else { return }
         accessibilityTrusted = trusted
-        if !trusted, setupTimer != nil { checkSetup() } // watch for it coming back
+        if !trusted {
+            cancelEarlyPress()
+            if setupTimer != nil { checkSetup() } // watch for it coming back
+        }
     }
 
     private func registerHotKey() {
@@ -264,10 +273,11 @@ final class AppState: ObservableObject {
         if let endOfWait {
             endOfWait.cancel()
             self.endOfWait = nil
-            isWaitingToRinse = false
+            if isWaitingToRinse { isWaitingToRinse = false }
         }
         refreshTrust()
         guard accessibilityTrusted else {
+            cancelEarlyPress()
             Permissions.requestIfNeeded()
             return
         }
@@ -402,6 +412,7 @@ final class AppState: ObservableObject {
     }
 
     private func fail(_ message: String?, isAboutEngine: Bool = false) {
+        cancelEarlyPress()
         stopRinsing()
         beep()
         show(message, isProblem: true, isAboutEngine: isAboutEngine)
@@ -517,9 +528,8 @@ final class AppState: ObservableObject {
     // MARK: Migration
 
     /// Settings from the app's working name, TextFix, carried over once.
-    private static func migrateFromTextFix(to defaults: UserDefaults) {
-        guard !defaults.bool(forKey: "migratedFromTextFix"),
-              let old = UserDefaults(suiteName: "local.textfix") else { return }
+    static func migrateFromTextFix(to defaults: UserDefaults, from old: UserDefaults? = UserDefaults(suiteName: "local.textfix")) {
+        guard !defaults.bool(forKey: "migratedFromTextFix"), let old else { return }
         defaults.set(true, forKey: "migratedFromTextFix")
         for key in ["grammar", "humanize", "idleUnloadMinutes"] {
             if let value = old.object(forKey: key) { defaults.set(value, forKey: key) }

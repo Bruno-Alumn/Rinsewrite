@@ -35,6 +35,7 @@ struct Shortcut: Codable, Equatable {
     }
 
     static let requirement = "Use ⌃, ⌘ with ⌥, or ⌥Space, so it doesn't clash with typing or app commands."
+    static let spokenRequirement = "Use Control, Command with Option, or Option Space, so it doesn't clash with typing or app commands."
 
     var flags: NSEvent.ModifierFlags { NSEvent.ModifierFlags(rawValue: modifiers) }
 

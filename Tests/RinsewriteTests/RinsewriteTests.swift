@@ -19,6 +19,14 @@ final class ShortcutTests: XCTestCase {
         XCTAssertFalse(Shortcut.isAllowed([.shift], keyCode: 15))            // ⇧R
         XCTAssertFalse(Shortcut.isAllowed([.option], keyCode: 14))           // ⌥E types é
         XCTAssertFalse(Shortcut.isAllowed([.command], keyCode: 8))           // ⌘C
+        XCTAssertFalse(Shortcut.isAllowed([.command], keyCode: 49))          // ⌘Space (Spotlight)
+        XCTAssertFalse(Shortcut.isAllowed([.shift], keyCode: 49))            // ⇧Space
+        XCTAssertFalse(Shortcut.isAllowed([.option, .shift], keyCode: 15))   // ⌥⇧R
+        XCTAssertTrue(Shortcut.isAllowed([.option, .shift], keyCode: 49))    // ⌥⇧Space
+        XCTAssertTrue(Shortcut.isAllowed([.option, .command], keyCode: 49))  // ⌥⌘Space
+        // Lock/function flags are stripped on init.
+        let cleaned = Shortcut(keyCode: 15, flags: [.control, .capsLock, .numericPad, .function], key: "R")
+        XCTAssertEqual(cleaned.flags, [.control])
     }
 
     /// Shift is part of the shortcut's name, so the key keeps its own: ⌃⇧1, not ⌃⇧!.
@@ -111,10 +119,44 @@ final class StatusTests: XCTestCase {
         XCTAssertEqual(AppState.cantCorrect("Catalan"), "This looks like Catalan. Rinsewrite corrects English, Spanish and French")
     }
 
-    func testAttention() {
+    func testAttention() throws {
         XCTAssertTrue(Status.needsAccess.needsAttention)
         XCTAssertTrue(Status.notInstalled.needsAttention)
+        XCTAssertTrue(Status.failed("boom").needsAttention)
         XCTAssertFalse(Status.ready(note: nil).needsAttention)
+        XCTAssertFalse(Status.loading().needsAttention)
+        XCTAssertFalse(Status.rinsing.needsAttention)
+        XCTAssertFalse(Status.unloaded.needsAttention)
+
+        for status in [Status.needsAccess, .notInstalled, .loading(), .ready(note: nil), .rinsing, .unloaded, .failed("boom")] {
+            XCTAssertNotNil(NSImage(systemSymbolName: status.symbol, accessibilityDescription: nil), status.symbol)
+        }
+
+        // Outdated engine changes title, detail, and button label cleanly.
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let prevSupport = ProcessInfo.processInfo.environment["RINSEWRITE_SUPPORT"]
+        let prevLog = ProcessInfo.processInfo.environment["RINSEWRITE_LOG"]
+        let logFile = dir.appendingPathComponent("test.log")
+        setenv("RINSEWRITE_SUPPORT", dir.path, 1)
+        setenv("RINSEWRITE_LOG", logFile.path, 1)
+        defer {
+            if let prevSupport { setenv("RINSEWRITE_SUPPORT", prevSupport, 1) } else { unsetenv("RINSEWRITE_SUPPORT") }
+            if let prevLog { setenv("RINSEWRITE_LOG", prevLog, 1) } else { unsetenv("RINSEWRITE_LOG") }
+            try? FileManager.default.removeItem(at: dir)
+        }
+        XCTAssertEqual(Status.notInstalled.title, "Engine not installed")
+        XCTAssertEqual(Status.installActionTitle, "Install Engine…")
+        XCTAssertEqual(Status.notInstalled.detail?.contains("1 GB"), true)
+        XCTAssertFalse(EngineClient.hasLog)
+
+        try "outdated".write(to: dir.appendingPathComponent("installing"), atomically: true, encoding: .utf8)
+        XCTAssertEqual(Status.notInstalled.title, "Engine needs an update")
+        XCTAssertEqual(Status.installActionTitle, "Update Engine…")
+        XCTAssertEqual(Status.notInstalled.detail?.contains("keeps the model"), true)
+
+        try "log".write(to: logFile, atomically: true, encoding: .utf8)
+        XCTAssertTrue(EngineClient.hasLog)
     }
 }
 
@@ -122,13 +164,15 @@ final class StatusTests: XCTestCase {
 /// clipboard of its own.
 final class TextReplacerTests: XCTestCase {
     override func setUp() {
-        TextReplacer.pasteboard = NSPasteboard.withUniqueName()
+        TextReplacer.pasteboard = .forTests()
         write("yours")
     }
 
     override func tearDown() {
+        TextReplacer.unrestored?.later?.cancel()
+        TextReplacer.unrestored = nil
         TextReplacer.pasteboard.releaseGlobally()
-        TextReplacer.pasteboard = .general
+        TextReplacer.pasteboard = .forTests()
     }
 
     private func write(_ text: String) {

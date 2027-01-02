@@ -82,7 +82,7 @@ private struct AttentionSection: View {
                         .foregroundStyle(.orange)
                 }
                 if status == .notInstalled {
-                    Button("Install Engine…") { EngineClient.openInstaller() }
+                    Button(Status.installActionTitle) { EngineClient.openInstaller() }
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 if case .failed = status {
@@ -133,8 +133,25 @@ private struct AttentionSection: View {
 
 // MARK: - Rinse
 
-private struct RinsePage: View {
+struct RinsePage: View {
     @ObservedObject var state: AppState
+
+    static func wholeFieldFooter(wholeField: Bool, shortcutTaken: Bool, shortcut: Shortcut) -> (display: String, spoken: String) {
+        if shortcutTaken {
+            let text = wholeField ? "If you select text, only that is rinsed." : "Only text you select is rinsed."
+            return (text, text)
+        }
+        if wholeField {
+            return (
+                "Press \(shortcut.display) in any text field. If you select text, only that is rinsed.",
+                "Press \(shortcut.spoken) in any text field. If you select text, only that is rinsed."
+            )
+        }
+        return (
+            "Select text in any app, then press \(shortcut.display).",
+            "Select text in any app, then press \(shortcut.spoken)."
+        )
+    }
 
     var body: some View {
         Form {
@@ -152,8 +169,9 @@ private struct RinsePage: View {
             Section {
                 Toggle("Rinse the whole field when nothing is selected", isOn: $state.wholeField)
             } footer: {
-                formFooter(state.shortcutTaken ? (state.wholeField ? "If you select text, only that is rinsed." : "Only text you select is rinsed.")
-                    : state.wholeField ? "Press \(state.shortcut.display) in any text field. If you select text, only that is rinsed." : "Select text in any app, then press \(state.shortcut.display).")
+                let note = Self.wholeFieldFooter(wholeField: state.wholeField, shortcutTaken: state.shortcutTaken, shortcut: state.shortcut)
+                formFooter(note.display)
+                    .accessibilityLabel(note.spoken)
             }
 
             Section {
@@ -230,9 +248,17 @@ private struct WordsPage: View {
 
 // MARK: - Shortcut
 
-private struct ShortcutPage: View {
+struct ShortcutPage: View {
     @ObservedObject var state: AppState
     @State private var refusal: String?
+
+    static func readyFooter(wholeField: Bool) -> (display: String, spoken: String) {
+        let scope = wholeField ? "with text selected or not" : "on the text you select"
+        return (
+            "Works in any app, \(scope). Undo with ⌘Z in that app.",
+            "Works in any app, \(scope). Undo with Command Z in that app."
+        )
+    }
 
     var body: some View {
         Form {
@@ -244,6 +270,7 @@ private struct ShortcutPage: View {
             } footer: {
                 if let refusal {
                     formFooter(refusal)
+                        .accessibilityLabel(refusal == Shortcut.requirement ? Shortcut.spokenRequirement : refusal)
                 } else if state.shortcutTaken {
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
                         Image(systemName: "exclamationmark.triangle.fill")
@@ -254,7 +281,9 @@ private struct ShortcutPage: View {
                             .accessibilityLabel("Another app uses \(state.shortcut.spoken). Choose different keys.")
                     }
                 } else {
-                    formFooter("Works in any app, \(state.wholeField ? "with text selected or not" : "on the text you select"). Undo with ⌘Z in that app.")
+                    let note = Self.readyFooter(wholeField: state.wholeField)
+                    formFooter(note.display)
+                        .accessibilityLabel(note.spoken)
                 }
             }
         }
@@ -356,9 +385,12 @@ private struct GeneralPage: View {
             Section {
                 LabeledContent("Welcome window") {
                     Button("Show") { WelcomeWindow.shared.show() }
+                        .accessibilityLabel("Show Welcome window")
                 }
                 LabeledContent("Engine log") {
                     Button("Open") { NSWorkspace.shared.open(EngineClient.logURL) }
+                        .disabled(!EngineClient.hasLog)
+                        .accessibilityLabel("Open engine log")
                 }
                 LabeledContent("Something not working?") {
                     Button("Report a Problem…", action: report)

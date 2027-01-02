@@ -9,7 +9,13 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
     static let shared = WelcomeWindow()
 
     private nonisolated static let finishedKey = "hasFinishedWelcome"
+    private let defaults: UserDefaults
     private var window: NSWindow?
+
+    init(defaults: UserDefaults = .app) {
+        self.defaults = defaults
+        super.init()
+    }
 
     nonisolated static func isNeeded(defaults: UserDefaults = .app) -> Bool {
         !defaults.bool(forKey: finishedKey)
@@ -48,12 +54,30 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        UserDefaults.app.set(true, forKey: Self.finishedKey)
+        defaults.set(true, forKey: Self.finishedKey)
         MainWindow.backToMenuBar(closing: notification.object as? NSWindow)
     }
 }
 
 struct WelcomeView: View {
+    enum PrimaryAction: Equatable {
+        case openSettings, installEngine, done
+    }
+
+    static func primaryAction(isTrusted: Bool, model: Status) -> PrimaryAction {
+        if !isTrusted { return .openSettings }
+        if model == .notInstalled { return .installEngine }
+        return .done
+    }
+
+    static func readyFooter(wholeField: Bool, shortcut: Shortcut) -> (display: String, spoken: String) {
+        let lead = wholeField ? "Select text, or click into a text field," : "Select text"
+        return (
+            "\(lead) and press \(shortcut.display). Undo with ⌘Z.",
+            "\(lead) and press \(shortcut.spoken). Undo with Command Z."
+        )
+    }
+
     @ObservedObject var state: AppState
     let done: () -> Void
 
@@ -112,6 +136,7 @@ struct WelcomeView: View {
                         } else {
                             Text(state.shortcut.display)
                                 .font(.body.monospaced())
+                                .accessibilityLabel(state.shortcut.spoken)
                         }
                     } label: {
                         Label {
@@ -150,15 +175,17 @@ struct WelcomeView: View {
                     }
                 } footer: {
                     VStack(spacing: 6) {
-                        if model == .notInstalled {
-                            formFooter("Installing sets up Python and downloads the language model, about 1 GB. It runs in Terminal.")
+                        if model == .notInstalled, let detail = model.detail {
+                            formFooter(detail)
                         }
                         if case .failed(let message) = model {
                             formFooter(message)
                             // Before access is granted, Settings asks for that instead.
                             if state.accessibilityTrusted { formFooter("If it keeps stopping, reinstall it in Settings.") }
                         } else if model != .notInstalled, !state.shortcutTaken {
-                            formFooter("\(state.wholeField ? "Select text, or click into a text field," : "Select text") and press \(state.shortcut.display). Undo with ⌘Z.")
+                            let note = Self.readyFooter(wholeField: state.wholeField, shortcut: state.shortcut)
+                            formFooter(note.display)
+                                .accessibilityLabel(note.spoken)
                         }
                     }
                 }
@@ -171,7 +198,7 @@ struct WelcomeView: View {
                 Text("You'll find Rinsewrite in the menu bar.")
                     .foregroundStyle(.secondary)
                 Spacer()
-                if state.accessibilityTrusted {
+                if primaryAction == .done {
                     Button("Done", action: done)
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
@@ -188,13 +215,17 @@ struct WelcomeView: View {
         }
     }
 
+    private var primaryAction: PrimaryAction {
+        Self.primaryAction(isTrusted: state.accessibilityTrusted, model: model)
+    }
+
     /// The next step once access is granted, so that's when it stands out.
     @ViewBuilder private var installButton: some View {
-        if state.accessibilityTrusted {
-            Button("Install Engine…") { EngineClient.openInstaller() }
+        if primaryAction == .installEngine {
+            Button(Status.installActionTitle) { EngineClient.openInstaller() }
                 .buttonStyle(.borderedProminent)
         } else {
-            Button("Install Engine…") { EngineClient.openInstaller() }
+            Button(Status.installActionTitle) { EngineClient.openInstaller() }
         }
     }
 

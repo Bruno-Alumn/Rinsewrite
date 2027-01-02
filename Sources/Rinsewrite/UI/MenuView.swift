@@ -14,7 +14,7 @@ struct MenuView: View {
             button("Open System Settings") { Permissions.openSystemSettings() }
         }
         if status == .notInstalled {
-            button("Install Engine…") { EngineClient.openInstaller() }
+            button(Status.installActionTitle) { EngineClient.openInstaller() }
         }
         if case .failed = status {
             button("Try Again") { state.engine.restart() }

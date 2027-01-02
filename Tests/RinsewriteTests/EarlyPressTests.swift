@@ -123,12 +123,39 @@ final class EarlyPressTests: XCTestCase {
         XCTAssertEqual(outcomes, [.gaveUp])
     }
 
+    func testCancelDropsPendingWaitWithoutCallback() {
+        press.limit = 0.15
+        press.wait { [unowned self] in outcomes.append($0) }
+        XCTAssertTrue(press.isWaiting)
+        press.cancel()
+        XCTAssertFalse(press.isWaiting)
+        pause(0.25)
+        press.engineChanged(to: .ready)
+        XCTAssertEqual(outcomes, [])
+    }
+
+    func testEngineFailureAfterMovingOnEndsAsForgotten() {
+        for failure in [EngineClient.State.failed("no"), .notInstalled] {
+            outcomes = []
+            press.wait { [unowned self] in outcomes.append($0) }
+            app = 2
+            press.engineChanged(to: failure)
+            XCTAssertEqual(outcomes, [.forgotten])
+            app = 1
+        }
+    }
+
     /// After a crash the engine starts again, and only what says so stays.
-    func testANoteEndsWhenTheEngineStartsAgain() {
-        let state = AppState.shared
+    func testANoteEndsWhenTheEngineStartsAgain() throws {
+        let suite = FileManager.default.temporaryDirectory.appendingPathComponent("EarlyPressTests-\(UUID().uuidString)").path
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defaults.set(true, forKey: "migratedFromTextFix")
+        let state = AppState(defaults: defaults, engine: EngineClient(), beep: {})
         defer {
-            state.show(nil)
-            state.showForSnapshot(.ready, isTrusted: true)
+            state.shutDown()
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(atPath: suite + ".plist")
         }
         state.showForSnapshot(.ready, isTrusted: true)
         state.show("Rinsed")
