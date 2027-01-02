@@ -67,7 +67,7 @@ def infinitives(word: str) -> frozenset[str]:
             if w[:i].endswith(a):
                 stems.add(w[: i - len(a)] + b)
         for a, b in (("ie", "e"), ("ue", "o"), ("i", "e"), ("u", "o")):  # pienso, duermo, pido, durmio
-            stems |= {b.join(s.rsplit(a, 1)) for s in list(stems) if a in s[-5:]}
+            stems |= {b.join(s.rsplit(a, 1)) for s in list(stems) if a in s[-5:] and not (a in ("ie", "ue") and s.endswith("i"))}
         found |= {s + e for s in stems if len(s) > 1 for e in ("ar", "er", "ir") if s + e in known}
     return frozenset(found)
 
@@ -204,6 +204,30 @@ def it_as_typed(src: str, out: str, lang: str | None) -> str:
     return _IT.sub(lambda m: m[1] + m[3] if was(m[1] + m[3]) and not was(m[0]) else m[0], out)
 
 
+_VOS = re.compile(r"\w{2,}[áéí]s?$")  # how Argentina and others say "tú"
+_VOS_NOT = frozenset("qué esté estés está estás pié bebé bebés mamá mamás parís pará creé tomás olé prevé fué".split())
+
+
+@lru_cache(maxsize=4096)
+def _real_verb(inf: str) -> bool:
+    """inf is a Spanish verb in _verbs(), not a foreign loan like "quer", "user" or "border"."""
+    if inf not in _verbs():
+        return False
+    f, stem, end = prompts._freqs("es"), inf[:-2], inf[-2:]
+    signs = ("ando", "amos", "aba", "ado") if end == "ar" else ("iendo", "emos", "ía", "ido") if end == "er" else ("iendo", "imos", "ía", "ido")
+    return any(stem + s in f for s in signs)
+
+
+def _is_vos(w: str) -> bool:
+    w = w.lower()
+    if not _VOS.search(w) or w in _VOS_NOT:
+        return False
+    norm = prompts._norm(w)
+    if w.endswith("é") and _real_verb(norm[:-1] + "ar"):  # "usé", "amé", "maté" are preterites, not voseo
+        return False
+    return _real_verb(norm.rstrip("s") + "r")
+
+
 def as_typed(src: str, out: str, lang: str | None, formal: bool = False) -> str:
     """out, with the verbs whose person or tense changed back in the form they have in src."""
     if lang != "Spanish":
@@ -219,6 +243,13 @@ def as_typed(src: str, out: str, lang: str | None, formal: bool = False) -> str:
             if (set(gone) <= _PRONOUN | {"lo", "la", "los", "las"} and infinitives(ys[j])
                     and not any(w in near.split() or w != "os" and any(len(n) > len(w) + 1 and n.endswith(w) and infinitives(n[: -len(w)]) for n in near.split()) for w in gone)):
                 back.append((words[j], " ".join([*typed[i:i2], ys[j].lower()])))
+        if op == "equal" and not formal:  # "no sabés" -> "no sabes", "comprá pan" -> "compra pan"
+            for n, k in zip(range(i, i2), range(j, j2)):
+                if ys[k].lower() == prompts._norm(typed[n]) and _is_vos(typed[n]):
+                    if back and back[-1][0] == words[k]:  # delete already put a pronoun before this verb
+                        back[-1] = (words[k], f"{back[-1][1].rsplit(' ', 1)[0]} {typed[n].lower()}")
+                    else:
+                        back.append((words[k], typed[n]))
         if op != "replace":
             continue
         even = i2 - i == j2 - j

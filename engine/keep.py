@@ -309,6 +309,26 @@ def before_smiley(out: str, src: str) -> str:
     return out[:-1] if out.endswith(".") and not out.endswith("..") and src.rstrip()[-1:] != "." else out
 
 
+_NUMBER = re.compile(r"(?<![\w.,])(?:\d+(?:[.,]\d+)+|\d{1,3}(?:[ \u00a0\u202f'’]\d{3})+(?:[.,]\d+)?)(?![\d_]|[eE][+-]?\d)")
+
+
+def numbers_as_typed(out: str, src: str) -> str:
+    """out with the marks in its numbers that src has: "10.000" is ten thousand in Spanish, and "10,000" ten."""
+    typed = [m[0] for m in _NUMBER.finditer(src)]
+    if not typed:
+        return out
+    same: dict[tuple[str, ...], str | None] = {}
+    for n in typed:
+        k = tuple(re.findall(r"\d+", n))
+        same[k] = n if k not in same or same[k] == n else None
+    return _NUMBER.sub(lambda m: m[0] if m[0] in typed else same.get(tuple(re.findall(r"\d+", m[0]))) or m[0], out)
+
+
+def apostrophes_as_typed(out: str, src: str) -> str:
+    """out with curly apostrophes if src has no others. The model writes straight ones, and left "l’heure" beside "c'est"."""
+    return re.sub(r"(?<=\w)'(?=\w)", "’", out) if "’" in src and "'" not in src else out
+
+
 def lost(src: str, out: str) -> int:
     """How many stand-ins of the masked src are missing, repeated, made up or run into the
     next word ("https://a1.com/lol") in out."""

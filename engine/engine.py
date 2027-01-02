@@ -20,6 +20,7 @@ import accents
 import draft
 import french
 import keep
+import light
 import minimal
 import mlx_vlm
 import others
@@ -196,7 +197,10 @@ class Engine:
 
     def warm(self, grammar: float, humanize: float):
         """Load the model if needed and pre-fill the prompt for these slider values."""
-        self._prefix_for(prompts.mode_for(grammar, humanize))
+        level = prompts.mode_for(grammar, humanize)
+        if prompts.split_mode(level)[0] < 2 and prompts.split_mode(level)[1] > 0:  # what a person typed is read without Humanize
+            self._prefix_for(prompts.without_humanize(level))
+        self._prefix_for(level)
 
     # -- generation -------------------------------------------------------
     def correct(self, text: str, grammar: float, humanize: float, words: list[str] | tuple = ()) -> dict:
@@ -204,15 +208,19 @@ class Engine:
         Links, emails, handles, code and the writer's own `words` never reach the model (keep.py)."""
         t0 = time.time()
         level = prompts.mode_for(grammar, humanize)
+        steps = dict(zip(("grammar_step", "humanize_step"), prompts.split_mode(level)))
         given, text = text, unicodedata.normalize("NFC", text)  # an accent of its own, as in file names, reads as a letter
         prose = keep.without_tokens(text)
         lang = prompts.detect_lang(prose)  # whole text: more reliable than per line
+        # Natural and Casual leave what a person typed as it is, but the model rewords it then, and from Standard on
+        # corrects more of its grammar too. Minimal and Light leave grammar alone.
+        if steps["grammar_step"] < 2 and minimal.by_hand(prose, lang):
+            level = prompts.without_humanize(level)
         parts = keep.BREAKS.split(text)  # lines at even positions, the breaks between them at odd
         r: dict = {"tokens": 0}
         in_code, several, other, ours = False, len(parts) > 1, None, 0
         if not several and (name := others.name(prose)):  # Catalan would come back as Spanish
-            return {**r, "text": given, "ms": round((time.time() - t0) * 1000), "lang": None, "other": name,
-                    **dict(zip(("grammar_step", "humanize_step"), prompts.split_mode(level)))}
+            return {**r, "text": given, "ms": round((time.time() - t0) * 1000), "lang": None, "other": name, **steps}
         for i in range(0, len(parts), 2):
             fence = parts[i].lstrip().startswith("```")
             # Code blocks, and "> " quotes of what someone else wrote, stay as they are.
@@ -240,9 +248,7 @@ class Engine:
             r["other"] = other
         r["text"] = "".join(parts)
         r["ms"] = round((time.time() - t0) * 1000)
-        r["grammar_step"], r["humanize_step"] = prompts.split_mode(level)
-        r["lang"] = lang
-        return r
+        return {**r, **steps, "lang": lang}
 
     def _correct_line(self, line: str, level: int, lang: str | None, prose: str, cell: bool = False,
                       words: list[str] | tuple = ()) -> dict:
@@ -306,7 +312,11 @@ class Engine:
         out = accents.settle(r["text"], lang) if grammar else r["text"]
         if humanize > 0:
             out = prompts.humanize_post(out, lang, prose)
-        out = shorthand.put_back(keep.restore_emoji(out, masked), short, grammar)
+        else:
+            out = keep.apostrophes_as_typed(out, as_is)
+        out = shorthand.put_back(keep.restore_emoji(keep.numbers_as_typed(out, as_is), masked), short, grammar)
+        if grammar == 1:
+            out = light.as_typed(accents.settle(as_is, lang), out, lang, loose=humanize > 0)
         if item or in_capitals:
             out = keep.tidy_item(out, masked)
         if in_capitals:
@@ -502,6 +512,7 @@ class Engine:
             fixed = shorthand.as_typed(core, fixed, prompts._CODES.get(lang or "", ""))
         if lang == "French":
             fixed = french.as_typed(core, fixed, g, h)
+        fixed = typed.spelling_as_typed(core, fixed, lang)
         fixed = verbs.as_typed(core, verbs.whom_as_typed(core, fixed, lang, formal=g >= 4), lang, formal=g >= 4)
         fixed = verbs.it_as_typed(core, verbs.going_as_typed(core, fixed, lang), lang)
         return {"text": lead + fixed + trail, "tokens": len(out), "ids": ids, "raw": raw, "out": out, "rows": self._rows,

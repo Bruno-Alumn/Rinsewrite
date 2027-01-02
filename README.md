@@ -287,7 +287,8 @@ How releases are signed and notarized: [docs/RELEASING.md](docs/RELEASING.md).
   small words that were right too (`engine/french.py`), and a check catches
   invented words and numbers, a swapped speaker and a changed language, and
   retries. At Minimal, only the garbled words are taken from the model's text;
-  everything else stays as you typed it (`engine/minimal.py`).
+  everything else stays as you typed it (`engine/minimal.py`). Light also takes
+  misspelled and mixed-up words from it (`engine/light.py`).
 
 </details>
 

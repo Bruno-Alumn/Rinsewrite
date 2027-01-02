@@ -30,7 +30,9 @@ and French, never translates. Public repo: github.com/Bruno-Alumn/Rinsewrite.
   same for French, and its small words, "son" or "ton", and feminine endings),
   `agree.py` (French verb mistakes that need no judgement: "tu peut", "on c'est
   trompé", "j'ai fais"), `minimal.py` (at Minimal, takes only the garbled words from the
-  model's text and leaves the rest as typed; `unslip` moves misplaced spaces at every step), `main.py`
+  model's text and leaves the rest as typed; `unslip` moves misplaced spaces at every step;
+  `by_hand` tells text a person typed from a chatbot's or a letter), `light.py` (at Light, puts
+  back what the model changed that was neither misspelled, mixed up nor a wrong form), `main.py`
   (stdin/stdout loop). `tests/` are evals against the real model, except
   `test_rules.py`, which needs no model and runs in CI. A new engine
   file must be added to `ENGINE_FILES` in the Makefile; `make bundle` fails
@@ -185,6 +187,15 @@ DMG the way the updater does and publishes it. The in-app updater needs the
   correct sentences as both the typed text and the model's: of 80,000 from
   Tatoeba per language, plain and typed without accents, it changes 0 in
   English, about 5 in French and 7 in Spanish.
+- At Light the model changes words that were right ("dieta" -> "día"), and `light.words` puts them back. Each
+  limit in it has two sides, and `make eval` shows neither. Too strict, and typos stay: the first version lost
+  one in twenty. `test_slips.py` (needs the model and Tatoeba's sentences) counts them on 250 sentences per
+  language with one planted slip each. Too loose, and names and slang become other words: give it real
+  messages and read every word that changes.
+- Minimal and Light read what a person typed without Humanize (`minimal.by_hand`): with Casual's prompt the
+  model reworded a third of it. From Standard on they can't: Natural also corrects more grammar (learners'
+  mistakes 109 of 119, with Humanize Off 89), though it changes about twice as many right words. Undoing only
+  its rewording there is the next thing to try.
 - `accents.settle` (with `prompts.settle`, `agree.settle` and `verbs.settle`) corrects text
   without the model, so it may only hold what is certain. After changing it, run
   `engine/tests/test_clean.py` (no model) over macOS's own text, Lexique and
