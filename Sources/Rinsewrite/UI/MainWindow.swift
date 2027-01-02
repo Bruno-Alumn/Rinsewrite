@@ -36,6 +36,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         if let page { navigation.page = page }
         if !isVisible { isVisible = true }
         NSApp.setActivationPolicy(.regular)
+        if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -81,6 +82,11 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
 
     func windowDidDeminiaturize(_ notification: Notification) {
         if !isVisible { isVisible = true }
+    }
+
+    /// Settings or the welcome window, on screen. The menu bar icon is a window too, without a title bar.
+    static func hasOpenWindow(in windows: [ManagedWindow]) -> Bool {
+        windows.contains { $0.isVisible && !$0.isMiniaturized && $0.styleMask.contains(.titled) }
     }
 
     static func shouldReturnToMenuBar(closing: ManagedWindow?, windows: [ManagedWindow]) -> Bool {
@@ -167,6 +173,7 @@ private struct SettingsSidebarHeader: View {
                 Text("Rinsewrite")
                     .font(.headline)
                 Text(state.status.title)
+                    .accessibilityLabel(state.shortcut.spelledOut(in: state.status.title))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     // As many lines as it takes: a note about a rinse that
@@ -209,11 +216,30 @@ struct SettingsIcon: View {
     }
 }
 
+/// Without that button, a sidebar dragged shut couldn't be opened again.
+/// SwiftUI has no setting for it: `columnVisibility` doesn't stop the drag.
+private struct OpenSidebar: NSViewRepresentable {
+    final class Finder: NSView {
+        override func viewDidMoveToWindow() {
+            // A moment later it's in the split view.
+            DispatchQueue.main.async { [weak self] in
+                var view: NSView? = self
+                while let next = view, !(next is NSSplitView) { view = next.superview }
+                let controller = (view as? NSSplitView)?.delegate as? NSSplitViewController
+                controller?.splitViewItems.first?.canCollapse = false
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> NSView { Finder() }
+    func updateNSView(_ view: NSView, context: Context) {}
+}
+
 private extension View {
     /// The sidebar is always shown; there's nothing to hide it for.
     @ViewBuilder func hidingSidebarToggle() -> some View {
         if #available(macOS 14, *) {
-            toolbar(removing: .sidebarToggle)
+            toolbar(removing: .sidebarToggle).background(OpenSidebar())
         } else {
             self
         }

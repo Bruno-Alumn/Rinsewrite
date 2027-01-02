@@ -36,6 +36,13 @@ _PAST = {"fais": "fait", "dis": "dit", "écris": "écrit", "ecris": "ecrit", "pr
          **dict.fromkeys(("etait", "était", "etais", "étais"), "été")}
 
 
+def _or_which(m: re.Match) -> str:
+    """"je pense qu'elle est", but a question at the start stays: "alors quelle est vraiment la différence", "dis quelle est leur adresse"."""
+    asks = re.fullmatch("(?:alors|dis) ", m[1], re.I) and re.search(r"(?:^|[,.!?;:]\s*|\n)$", m.string[: m.start()])
+    which = r" (?:est|[ée]tait|sera|soit) (?:(?:vraiment|donc|selon \w+,?|exactement|finalement) )?(?:l['’]|(?:la|le|les|ma|mon|ta|ton|sa|son|votre|notre|leur|cette|cet|ce|celle|celui)\b)"
+    return m[0] if asks and re.match(which, m.string[m.end() :], re.I) else m[1] + "qu'elle"
+
+
 def _done(w: str) -> str:
     """"arrete" -> "arrêté"."""
     import accents  # it imports this file
@@ -70,7 +77,7 @@ _SETTLED = [(re.compile(rf"(?<![\w'’-]){a}(?![\w'’-])", re.I), b) for a, b i
     (r"(ils sont (?:(?:pas|d[ée]j[àa]|tous|enfin|bien) )?)(parti|venu|arriv[ée]|all[ée]|rest[ée]|tomb[ée]|sorti|rentr[ée]|pass[ée]|mont[ée]|descendu|revenu|devenu|n[ée])", lambda m: f"{m[1]}{re.sub('e$', 'é', m[2])}s"),
     (r"(elle est (?:(?:pas|d[ée]j[àa]|enfin|bien) )?)(parti|venu|sorti|descendu|revenu|devenu)", r"\1\2e"),
     (r"((?:dis|dit|disait|pense|penses|pensait|crois|croit|croyait|esp[eè]re|parce|faut|faudrait|veut|veux|voudrais|trouve|para[iî]t|s[uû]re?|jure|peur|alors|pour|avant) )quelle"
-     r"(?= (?:est|[ée]tait|sera|a|va|avait|veut|peut|doit|fait|vient|vienne|soit|ait|aille|fasse|puisse|ne|n['’]\w+|m['’]\w+|t['’]\w+|me|te|se|s['’]\w+|viendrai?t?)\b(?! (?:l['’]|(?:la|le|les|ma|mon|ta|ton|sa|son|votre|notre|cette|cet|ce|tu|vous)\b)))", r"\1qu'elle"),
+     r"(?= (?:est|[ée]tait|sera|a|va|avait|veut|peut|doit|fait|vient|vienne|soit|ait|aille|fasse|puisse|ne|n['’]\w+|m['’]\w+|t['’]\w+|me|te|se|s['’]\w+|viendrai?t?)\b(?! (?:l['’]|(?:la|le|les|ma|mon|ta|ton|sa|son|votre|notre|cette|cet|ce|tu|vous)\b)))", _or_which),
     (r"(^|(?<=[,.!?] )|(?:et|pk|pourquoi|quand|mais|que|si|comme|vu que|puisque) )ta(?= (?:pas |bien |d[ée]j[àa] )?(?:manger|dormir?|parler|trouver|acheter|regarder|appeler|oublier|gagner|payer|jouer|essayer|envoyer|demander|passer|commencer|penser|laisser|rater)\b)", r"\1t'as"),
     (r"((?:il|elle|on|qui|[cç]a) )([mt])a(?= (?:pas |bien |d[ée]j[àa] )?(?:manger|dormir?|parler|trouver|acheter|regarder|appeler|oublier|gagner|payer|jouer|essayer|envoyer|demander|passer|commencer|penser|laisser|rater|aider|donner|inviter|montrer|rappeler)\b)", r"\1\2'a"),
     (r"((?:est|es|suis|sont|sommes|[êe]tes|sera[is]?|serez|seront|[ée]ta(?:is|it|ient)|[êe]tre|soi[st]|soient|pas|plus|encore|toujours|d[ée]j[àa]|tous|toutes|maison|bureau|par|jusque|reste[sr]?) )la(?=\s*(?:$|[.!?]))", r"\1là"),

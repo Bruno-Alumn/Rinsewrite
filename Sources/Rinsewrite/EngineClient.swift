@@ -63,6 +63,8 @@ class EngineClient {
     var loadTimeout: TimeInterval = 180
     /// The wait before each restart after a crash. Six in a row, and it's given up.
     var restartDelay: (_ restarts: Int) -> TimeInterval = { Double($0) }
+    /// How long an engine that was asked to end gets before it's made to.
+    var endTime: TimeInterval = 2
 
     static var supportDirectory: URL {
         if let path = ProcessInfo.processInfo.environment["RINSEWRITE_SUPPORT"] { return URL(fileURLWithPath: path) }
@@ -172,11 +174,23 @@ class EngineClient {
     /// Ends the engine, if one runs, without the restart `handleExit` would
     /// give it, and fails what was waiting for it.
     private func forgetProcess() {
-        process?.terminate()
+        process.map(end)
         process = nil
         stdin = nil
         for (_, callback) in pending { callback(.failure(EngineError.stopped)) }
         pending.removeAll()
+    }
+
+    /// One that's stuck may not answer the polite request, and while it lives
+    /// a write to it waits, and every write to the next engine behind that one.
+    private func end(_ engine: Process) {
+        guard engine.isRunning else { return }
+        engine.terminate()
+        queue.asyncAfter(deadline: .now() + endTime) {
+            guard engine.isRunning else { return }
+            rlog.error("the engine didn't end when asked")
+            kill(engine.processIdentifier, SIGKILL)
+        }
     }
 
     private var lastSliders = (0.5, 0.5)
@@ -247,7 +261,7 @@ class EngineClient {
                 guard self.launches == launch, self.state == .starting else { return }
                 rlog.error("the engine didn't finish loading")
                 self.state = .failed("The engine took too long to load.")
-                p.terminate()
+                self.end(p)
             }
         } catch {
             state = .failed("Couldn't start the engine: \(error.localizedDescription)")
@@ -268,10 +282,12 @@ class EngineClient {
             return
         }
         state = .starting
-        let (g, h) = lastSliders
+        let launch = launches
         queue.asyncAfter(deadline: .now() + restartDelay(restarts)) {
-            // Unless Try Again got there first.
-            if self.process == nil, !self.stopping, self.state != .notInstalled { self.launch(grammar: g, humanize: h) }
+            // Unless Try Again got there first, whatever became of that.
+            guard self.launches == launch, self.process == nil, !self.stopping, self.state != .notInstalled else { return }
+            let (g, h) = self.lastSliders // as they are now
+            self.launch(grammar: g, humanize: h)
         }
     }
 
@@ -343,7 +359,7 @@ class EngineClient {
                 guard let callback = self.pending.removeValue(forKey: id) else { return }
                 rlog.error("no answer to a rinse in time, restarting the engine")
                 callback(.failure(EngineError(message: "The engine got stuck, so nothing was changed. Try again")))
-                asked?.terminate() // handleExit starts a new one
+                asked.map(self.end) // handleExit starts a new one
             }
         }
     }

@@ -19,11 +19,13 @@ _ENDS = "$ but lol haha tho though about because if when now today tonight tomor
 # typed, meant, words before ("" for any), words after ("" for any), and those after that.
 # ^ starts a sentence, "," comes after other punctuation, $ ends a clause.
 _ROWS = [
-    ("your", "you're", "", "the so gonna gunna kidding joking overreacting mistaken wrong hungry an probably definitely able already still"),
+    ("your", "you're", "", "the so gonna gunna kidding joking overreacting an probably definitely able already still"),
+    ("your", "you're", "", "mistaken wrong hungry", _ENDS + " about and here there by in it its im i he she we they the this that them not no or my dont just then please even since until already let lets go come grab eat bro man dude babe mate girl guys sorry sometimes always too"),
     ("your", "you're", "", "welcome", "$ to and but for"),
     ("your", "you're", "", "supposed allowed", "to"),
-    ("your", "you're", _START, "not going trying planning doing getting making acting starting done gone lying scared interested always never too really in on at a my just all both like as sure "
+    ("your", "you're", _START, "not going trying doing getting making done gone lying scared interested always never too really in on at a my just all both like as sure "
                                "probably absolutely here there"),
+    ("your", "you're", _START, "planning acting starting", "to a the on like it this that my our your all weird crazy strange funny so very too up out as off different suspicious sus childish stupid something school work college uni monday tuesday wednesday thursday friday saturday sunday " + _TIME),
     ("your", "you're", _START, "right late early awesome amazing crazy funny cute beautiful sweet busy free sick tired good fine ok okay back home ready lucky mad angry sorry pretty very coming leaving", _ENDS),
     ("you're", "your", "", "own favorite favourite"),
     ("youre", "your", "", "own favorite favourite"),
@@ -70,7 +72,7 @@ _ROWS = [
     ("where", "were", "we they", "going not at in on so just all having supposed talking gonna trying"),
     ("here", "hear", "didnt couldnt cant barely", ""),
     ("here", "hear", "you", "about that"),
-    ("here", "hear", "to good nice great glad sorry happy", "about that from it"),
+    ("here", "hear", "to", "about that from it"),
     ("hear", "here", "stay over right im youre is are was be been get got from come came out", "$ now yet all " + _TIME.replace(" about", "")),
     ("loose", "lose", _WILL, "weight my your his her our their the a everything anything money hope sleep control sight this that " + _ME),
     ("weather", "whether", "wonder wondering know knows sure care decide matter ask asked see tell", "or i he she we they you its hes shes theyre to"),
@@ -91,7 +93,8 @@ _ROWS = [
     ("sell", "sale", "for", "$"),
     ("quite", "quiet", "be keep stay very too so really pretty", "$ and please today tonight"),
     ("form", "from", "home far away back coming comes came come heard hear graduated text call message email letter apart down got get getting works working work is are was it me you them", "his her here there him me you us them my your their our this that home work school mom mum dad the a where all other another"),
-    ("dose", "does", "^ how what when where why who it he she that this", "it he she that this the anyone anybody your my not"),
+    ("dose", "does", "^ how what when where why who it he she", "it he she that this the anyone anybody your my not"),
+    ("dose", "does", "that this", "it the anyone anybody your my not"),  # not "took that dose this morning"
     ("of", "off", "turned get getting put went ran shoes pay pissed dozed switched switch broke kicked took fell", "$ the my your his her their our and at to in on"),
     ("off", "of", "one", "us them these those"),
     ("off", "of", "out lot kind all some front because end most couple tired rest piece cup side sense none full afraid", "us them time people money these it my your his her their our the this that"),
@@ -101,8 +104,13 @@ _ROWS = [
     ("threw", "through", "all", "the my"),
     ("threw", "through", "going go went walked walking looked passed way halfway been", "the my your his her this that it"),
     ("thing", "think", "i dont didnt doesnt really you we they cant would will", "i he she we they you its hes shes that the about so of it im theyre youre"),
-    ("fell", "feel", "dont didnt doesnt can cant ill always you i", "like better that about free sorry good safe well sick bad"),
-    ("feel", "fell", "i he she we they", "asleep off down over"),
+    ("fell", "feel", "dont didnt doesnt can cant ill always you i", "like better that about free sorry good safe well bad"),
+    ("fell", "feel", "dont didnt doesnt can cant ill", "sick"),  # "i fell sick"
+    ("feel", "fell", "i he she we they", "asleep"),
+    ("feel", "fell", "he she", "off down over"),
+    ("feel", "fell", "i we they", "down", "the stairs"),
+    ("feel", "fell", "i we they", "off over", "the my his her our their"),  # "when i feel down i"
+    ("feel", "fell", "i we they", "over", "$ and on"),
     ("lead", "led", "has have had was", "to"),
     ("accept", "except", "everyone everybody anything everything nobody", "for me him her you the"),
     ("except", "accept", "cant didnt wont dont please wouldnt will to", "the my your his her it this that our"),
@@ -135,7 +143,17 @@ _SAME = {"u": "you", "ur": "your", "ya": "you", "r": "are", "n": "and", "nd": "a
 # Phrases a row would break: "by the way", "a peace of mind".
 _NOT = re.compile(
     r"\b(?:no one|by the (?:way|time|end|looks|book|river|sea|window|door|pool|side)|by (?:my|your|his|her) (?:side|\w*self)|by any (?:chance|means)|by an?y? (?:lot|bit|mile|little|few|long)"
-    r"|(?:looked|looking|spoken|talked|listened|lied|referred|used|belonged|responded|read|sung|written) (?:up |forward )?to by|overstay\w* your|peace of mind|your right to|[,;] your (?:home|back|sweet)|find out their|their (?:still|just|never|always|really) (?:is|was|are|were|has|seems|remains|might|can|(?:is|was)n['’]?t)|to slow (?:down|the)|never by|an i (?:at|in|and)|(?:the|a|some|my|your|his|her|our|their) (?:pay|switch|shoes) of)\b", re.I)
+    r"|(?:looked|looking|spoken|talked|listened|lied|referred|used|belonged|responded|read|sung|written) (?:up |forward )?to by|overstay\w* your|peace of mind|your right to|[,;] your (?:home|back|sweet)|find out their|their (?:still|just|never|always|really) (?:is|was|are|were|has|seems|remains|might|can|(?:is|was)n['’]?t)|to slow (?:down|the)|never by|an i (?:at|in|and)|(?:the|a|some|my|your|his|her|our|their) (?:pay|switch|shoes) of(?= \w))\b", re.I)
+# What's right about a word with these before and after it, and only about that word.
+_RIGHT = {w: [(re.compile(rf"(?:{before})$", re.I), re.compile(after, re.I)) for before, after in rows] for w, rows in {
+    "to": [(r"\b(?:the|my|your|his|her|our|their) way ", "")],  # "the way to hot springs"
+    "your": [("", r"[ -]going(?:[ -]away (?:party|gift|present|card|drinks)|[ -]rate)\b")],
+    "form": [(r"\b(?:lets?|helps?|makes?|made|can|could|will|would|does|did you|do you) (?:(?:it|me|you|them|us) )?", r" (?:an?|the|this|that|your|my|our|another)\b")],
+    "new": [(r"\b(?:is|are|was|were|am) (?:i|he|she|we|they|you|u) ", "")],
+    "feel": [("", r" over the moon\b| off (?:my|his|her|our|their|the) (?:game|best|charts)\b| down (?:the most|my (?:spine|back|neck|legs?|arms?))\b")],
+    "off": [(r"\b(?:take|took|taking|cut|break|broke|chip|chipped|tear|tore|bite|bit|knock|knocked|snap|snapped|slice|sliced) (?:a|another|one) (?:piece|cup) ", "")],
+    "sue": [("", r" (?:this|that) (?:\w+ )?(?:company|landlord|guy|man|woman|person|hospital|doctor|school|store|shop|place|dude|bank|airline|driver|lawyer|city|idiot|jerk)\b")],
+}.items()}
 _WORD = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*")
 _ENDED, _OTHER = re.compile(r"\s*(?:$|[.,!?;:…)\n])"), re.compile(r"\s*[-–—,;:(\"“]+\s*$")
 
@@ -169,6 +187,8 @@ def settle(text: str) -> str:
         if not rows or not plain[i]:
             continue
         typed, last, then = m[0].lower().replace("’", "'"), before(i), after(i)
+        if any(ahead.search(text[: m.start()]) and behind.match(text, m.end()) for ahead, behind in _RIGHT.get(typed, ())):
+            continue
         for was, meant, ahead, behind, later in rows:
             if was != typed or not (last and then) or ahead and last not in ahead or behind and then not in behind:
                 continue

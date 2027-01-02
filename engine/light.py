@@ -334,6 +334,8 @@ class _Change:
         x, y, code = self.na[k], self.nb[n], self.code
         if x == y:
             return True
+        if code == "fr" and (p := _ELISION.match(self.a[k][0])) and _plain(p[2]) == y:  # "je l'ai parlé" isn't "je ai parlé"
+            return False
         if not x.isalpha() or not y.isalpha():
             return False
         new = self.b[n][0]

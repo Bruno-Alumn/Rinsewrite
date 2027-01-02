@@ -114,6 +114,9 @@ final class Updater: ObservableObject {
         /// Installing didn't work; the release is kept so the user can
         /// retry or download it by hand.
         case installFailed(Release, String)
+        /// Installed, but the new version didn't open. This one's engine has
+        /// stopped, so all that's left is to quit.
+        case needsReopening
     }
 
     @Published private(set) var status: Status = .idle
@@ -138,6 +141,7 @@ final class Updater: ObservableObject {
     private var timer: Timer?
     private var deferredStatus: DispatchWorkItem?
     var menuRetryDelay: TimeInterval = 1
+    var isMidRinse: () -> Bool = { AppState.shared.isMidRinse }
     var prepareForRelaunch: () -> Void = { AppState.shared.shutDown() }
     var openApplication: (URL, NSWorkspace.OpenConfiguration, @escaping @Sendable (NSRunningApplication?, Error?) -> Void) -> Void = {
         NSWorkspace.shared.openApplication(at: $0, configuration: $1, completionHandler: $2)
@@ -208,7 +212,7 @@ final class Updater: ObservableObject {
 
     private var isBusy: Bool {
         switch status {
-        case .checking, .downloading, .installing: true
+        case .checking, .downloading, .installing, .needsReopening: true
         default: false
         }
     }
@@ -413,7 +417,7 @@ final class Updater: ObservableObject {
 
     nonisolated static let detachCommands: [(tool: String, arguments: (String) -> [String])] = [
         ("/usr/bin/hdiutil", { ["detach", $0, "-force"] }),
-        ("/usr/sbin/diskutil", { ["unmount", "force", $0] }),
+        ("/usr/sbin/diskutil", { ["eject", $0] }), // `unmount` would leave the image attached
     ]
 
     nonisolated static func detach(_ mount: URL, runner: (String, [String]) throws -> Void = run) {
@@ -464,7 +468,11 @@ final class Updater: ObservableObject {
 
     /// Releases the hotkey and stops the engine before opening the new copy,
     /// so the new instance never races on the shortcut or doubles model memory.
-    func relaunch(_ app: URL) {
+    /// A rinse that's under way is finished first, within reason.
+    func relaunch(_ app: URL, waitingUntil end: Date = Date().addingTimeInterval(60)) {
+        if isMidRinse(), Date() < end {
+            return DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.relaunch(app, waitingUntil: end) }
+        }
         timer?.invalidate()
         timer = nil
         deferredStatus?.cancel()
@@ -476,7 +484,7 @@ final class Updater: ObservableObject {
             DispatchQueue.main.async {
                 if let error {
                     rlog.error("relaunch failed: \(error.localizedDescription, privacy: .public)")
-                    self.status = .failed("Updated. Quit and reopen Rinsewrite to finish.")
+                    self.status = .needsReopening
                 } else {
                     self.terminate()
                 }

@@ -258,7 +258,7 @@ final class UpdaterInstallTests: XCTestCase {
         XCTAssertEqual(updater.status, .installFailed(release, "The download timed out. Try again."))
     }
 
-    func testDetachFallsBackToDiskutilUnmountForce() {
+    func testDetachFallsBackToDiskutilEject() {
         let mount = URL(fileURLWithPath: "/Volumes/TestMount")
         var calls: [(String, [String])] = []
         Updater.detach(mount) { tool, args in
@@ -275,7 +275,7 @@ final class UpdaterInstallTests: XCTestCase {
         }
         XCTAssertEqual(calls.count, 2)
         XCTAssertEqual(calls[1].0, "/usr/sbin/diskutil")
-        XCTAssertEqual(calls[1].1, ["unmount", "force", "/Volumes/TestMount"])
+        XCTAssertEqual(calls[1].1, ["eject", "/Volumes/TestMount"])
     }
 
     @MainActor
@@ -288,6 +288,13 @@ final class UpdaterInstallTests: XCTestCase {
         var events: [String] = []
         var createdNewInstance = false
         let done = expectation(description: "relaunch")
+        // A rinse that's under way is finished first.
+        var looks = 0
+        updater.isMidRinse = {
+            looks += 1
+            if looks == 3 { events.append("rinsed") }
+            return looks < 3
+        }
         updater.prepareForRelaunch = { events.append("shutdown") }
         updater.openApplication = { _, config, completion in
             createdNewInstance = config.createsNewApplicationInstance
@@ -300,13 +307,14 @@ final class UpdaterInstallTests: XCTestCase {
         }
         updater.relaunch(URL(fileURLWithPath: "/Applications/Rinsewrite.app"))
         wait(for: [done], timeout: 5)
-        XCTAssertEqual(events, ["shutdown", "open", "terminate"])
+        XCTAssertEqual(events, ["rinsed", "shutdown", "open", "terminate"])
         XCTAssertTrue(createdNewInstance)
 
         // Failure case: shuts down, tries to open, reports status without calling terminate.
         events.removeAll()
         let failed = expectation(description: "relaunch failed")
         let updater2 = Updater(defaults: defaults, currentVersion: "1.0.0")
+        updater2.isMidRinse = { true } // one that never ends isn't waited for
         updater2.prepareForRelaunch = { events.append("shutdown") }
         updater2.openApplication = { _, _, completion in
             events.append("open")
@@ -314,10 +322,16 @@ final class UpdaterInstallTests: XCTestCase {
             DispatchQueue.main.async { failed.fulfill() }
         }
         updater2.terminate = { events.append("terminate") }
-        updater2.relaunch(URL(fileURLWithPath: "/Applications/Rinsewrite.app"))
+        updater2.relaunch(URL(fileURLWithPath: "/Applications/Rinsewrite.app"), waitingUntil: Date().addingTimeInterval(0.3))
         wait(for: [failed], timeout: 5)
         XCTAssertEqual(events, ["shutdown", "open"])
-        XCTAssertEqual(updater2.status, .failed("Updated. Quit and reopen Rinsewrite to finish."))
+        XCTAssertEqual(updater2.status, .needsReopening)
+        // Its engine has stopped: no other check or update may start from here.
+        Task { @MainActor in await updater2.check(userInitiated: true) }
+        let waited = expectation(description: "a moment")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { waited.fulfill() }
+        wait(for: [waited], timeout: 5)
+        XCTAssertEqual(updater2.status, .needsReopening)
     }
 
     @MainActor

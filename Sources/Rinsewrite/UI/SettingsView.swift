@@ -124,7 +124,9 @@ private struct AttentionSection: View {
         let alert = NSAlert()
         alert.messageText = "Reset Accessibility Access?"
         alert.informativeText = "Use this when Rinsewrite is switched on in System Settings › Privacy & Security › Accessibility but still can't rinse. Rinsewrite is removed from that list, then asks to be allowed again."
-        alert.addButton(withTitle: "Reset").hasDestructiveAction = true
+        let reset = alert.addButton(withTitle: "Reset")
+        reset.hasDestructiveAction = true
+        reset.keyEquivalent = "" // Return shouldn't take the access away
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         Permissions.reset()

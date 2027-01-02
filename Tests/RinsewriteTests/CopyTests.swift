@@ -590,6 +590,84 @@ final class CopyTests: XCTestCase {
         }
     }
 
+    /// The same where the app doesn't say what's selected, and ⌘A came first. Its first ⌘C may still be
+    /// answered, but you pressed a key just before this.
+    func testWhatYouCopyAfterTheWholeFieldStays() {
+        for isLong in [false, true] {
+            write("yours")
+            var presses = 0
+            answer = { key in
+                if key == "c" { presses += 1 }
+                if key == "c", presses == 2 { self.after(0.02) { self.write("teh message") } }
+            }
+            XCTAssertEqual(copied(), .text("teh message"))
+            pause(0.2)
+            touched += 1
+            write("newer")
+            if isLong { pause(2.8) } // also once no answer can come any more
+            XCTAssertTrue(TextReplacer.hasNewCopy)
+            XCTAssertFalse(isConfirmed())
+            XCTAssertEqual(TextReplacer.slowApps, []) // the app was quick
+            TextReplacer.restoreNow()
+            XCTAssertEqual(text, "newer")
+            TextReplacer.forgetCopy()
+            TextReplacer.pasteboard = .forTests()
+        }
+    }
+
+    /// Without a key or a click it's the app's late answer, which goes.
+    func testALateAnswerAfterTheWholeFieldIsNotYours() {
+        var presses = 0
+        answer = { key in
+            if key == "c" { presses += 1 }
+            if key == "c", presses == 2 { self.after(0.02) { self.write("the selection") } }
+        }
+        XCTAssertEqual(copied(), .text("the selection"))
+        pause(0.1)
+        write("teh message")
+        XCTAssertFalse(TextReplacer.hasNewCopy)
+        XCTAssertFalse(isConfirmed())
+        XCTAssertEqual(TextReplacer.slowApps, [1])
+        TextReplacer.restoreNow()
+        XCTAssertEqual(text, "yours")
+    }
+
+    /// In an app known to be late it is too, even if you typed meanwhile.
+    func testALateAnswerWhileYouTypeIsNotYours() {
+        TextReplacer.slowApps = [1]
+        var presses = 0
+        answer = { key in
+            if key == "c" { presses += 1 }
+            if key == "c", presses == 2 { self.after(0.02) { self.write("the selection") } }
+        }
+        XCTAssertEqual(copied(), .text("the selection"))
+        pause(0.1)
+        touched += 1
+        write("teh message")
+        XCTAssertFalse(TextReplacer.hasNewCopy)
+        TextReplacer.restoreNow()
+        XCTAssertEqual(text, "yours")
+    }
+
+    /// Some apps give a place that can't be: -1, or the largest number there is.
+    func testASelectionThatIsNowhere() throws {
+        let (place, written) = (TextReplacer.systemPlace, TextReplacer.systemWritten)
+        let field = AXUIElementCreateApplication(0) // never asked
+        for (location, length, isPlace) in [(-1, 5, false), (NSNotFound, 0, false), (NSNotFound, 2, false), (2, -1, false), (0, 5, true), (6, 5, true)] {
+            TextReplacer.readAttribute = { name, _ in
+                var range = CFRange(location: location, length: length)
+                switch name {
+                case kAXSelectedTextRangeAttribute: return AXValueCreate(.cfRange, &range)
+                case kAXNumberOfCharactersAttribute: return 11 as CFNumber
+                case kAXValueAttribute: return "hello world" as CFString
+                default: return nil
+                }
+            }
+            XCTAssertEqual(place(field) != nil, isPlace, "\(location), \(length)")
+            XCTAssertEqual(written(field, NSRange(location: location, length: length)) != nil, isPlace, "\(location), \(length)")
+        }
+    }
+
     func testNothingYouTypedIsKept() {
         answer = { if $0 == "c" { self.after(0.02) { self.write("teh message") } } }
         XCTAssertEqual(copied(wholeField: false), .text("teh message"))

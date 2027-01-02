@@ -340,7 +340,9 @@ enum TextReplacer {
                 noticeCopies(after: max(1, answersEnd.timeIntervalSinceNow))
                 guard case .text(let text) = copied else { return completion(copied) }
                 if mayBeOld, unconfirmed == nil { unconfirmed = (text, pasteboard.changeCount, Date(), app) }
-                if unconfirmed == nil, unanswered.isEmpty { answered = (text, pasteboard.changeCount) }
+                // In an app known to answer late, a new clipboard is more likely that than your copy.
+                let isSure = unconfirmed == nil && unanswered.isEmpty
+                if isSure || app.map(slowApps.contains) != true { answered = (text, pasteboard.changeCount) }
                 if let field = focusedField(), let place = place(field), place.length > 0 {
                     copiedFrom = (field, place, written(field, NSRange(location: place.location, length: place.length)) ?? text)
                 }
@@ -462,7 +464,8 @@ enum TextReplacer {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             let isSame = pasteboard.changeCount == copied.changeCount
                 || isRewritten(copied.text)
-            if !isSame, let app = copied.app { slowApps.insert(app) }
+            // Not slow if it was you who copied something else.
+            if !isSame, !hasNewCopy, let app = copied.app { slowApps.insert(app) }
             then(isSame)
         }
     }
@@ -557,20 +560,23 @@ enum TextReplacer {
     static var hasTypedOverAll: Bool { selectedAll != nil && sinceCopy == .typedOver }
 
     /// Some apps give out only the whole text of a field.
-    private static func systemWritten(in field: AXUIElement, range: NSRange) -> String? {
+    static func systemWritten(in field: AXUIElement, range: NSRange) -> String? {
         var place = CFRange(location: range.location, length: range.length), text: CFTypeRef?
         if let value = AXValueCreate(.cfRange, &place),
            AXUIElementCopyParameterizedAttributeValue(field, kAXStringForRangeParameterizedAttribute as CFString, value, &text) == .success,
            let text = text as? String, !text.isEmpty { return text }
-        guard let all = attribute(kAXValueAttribute, of: field) as? NSString, NSMaxRange(range) <= all.length else { return nil }
+        guard let all = attribute(kAXValueAttribute, of: field) as? NSString, range.location >= 0, range.length >= 0,
+              range.location <= all.length, range.length <= all.length - range.location else { return nil }
         return all.substring(with: range)
     }
 
-    private static func systemPlace(in field: AXUIElement) -> Place? {
+    static func systemPlace(in field: AXUIElement) -> Place? {
         guard let value = selectedRange(in: field)?.value,
               let characters = attribute(kAXNumberOfCharactersAttribute, of: field) as? Int else { return nil }
         var range = CFRange()
         AXValueGetValue(value, .cfRange, &range)
+        // Some apps say -1 or the largest number there is for "nowhere", which can't be counted with.
+        guard [range.location, range.length, characters].allSatisfy((0...Int(Int32.max)).contains) else { return nil }
         return Place(location: range.location, length: range.length, characters: characters)
     }
 
@@ -606,7 +612,8 @@ enum TextReplacer {
         return isTouched && !isRewritten(answered.text)
     }
 
-    /// The answer to the last ⌘C, when no other can still come.
+    /// The text copied last, and the clipboard's count then. Another answer
+    /// may still come; a key or a click since tells your copy from that.
     private(set) static var answered: (text: String, changeCount: Int)?
 
     /// The text to paste, handed over when an app asks for it.

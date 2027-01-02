@@ -405,6 +405,15 @@ def looks_ai(text: str) -> bool:
 
 
 _NUM = r"(?:(?<=\d)|(?<=\d[%$€£])|(?<=\d[aApP][mM])|(?<=\d [aApP][mM]))"  # after a number: 5, 5%, 9am, 9 AM
+_DAY = (r"(?:(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?s?|lun(?:di|es)?|mar(?:di|tes)|mer(?:credi)|mi[eé]rcoles|jeu(?:di)?|jueves"
+        r"|ven(?:dredi)?|viernes|sam(?:edi)?|s[aá]bado|dim(?:anche)?|domingo)")
+_MONTH = (r"(?:jan(?:uary)?|feb(?:ruary)?|march|april|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?"
+          r"|janvier|f[eé]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[eé]cembre"
+          r"|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)")
+_CLOCK = r"(?:\d{1,2}(?:[:.h]\d{2}|\s?[ap]m|\s?h)|noon|midnight|midday|midi|minuit|mediod[ií]a|medianoche)"
+# Both ends of a range are of a kind: "monday - friday", "9am - noon", "june - august", "2019 - present".
+_RANGE = re.compile(rf"(?<![\w.:])(?:{_DAY} ?[-—–] ?{_DAY}|{_MONTH} ?[-—–] ?{_MONTH}|{_CLOCK} ?[-—–] ?{_CLOCK}"
+                    r"|(?:19|20)\d\d ?[-—–] ?(?:present|now|today|aujourd['’]hui|maintenant|hoy|ahora|actualidad))(?!\w)", re.I)
 _NO_END = r"(?<![.!?])(?<![.!?][\"'”’»)])"  # not after a sentence: "Thanks! — Bob" gets no comma
 
 
@@ -416,8 +425,10 @@ def humanize_post(text: str, lang: str | None = "English", src: str | None = Non
         text = _CONNECTOR_RE.sub(lambda m: m.group(2).upper() if m.start() < 2 or text[m.start() - 2] in ".!?"
                                  else m.group(2), text)
     t = re.sub(rf"{_NUM}\s*[—–]\s*(?=[$€£]?\d)|(?<=\w)–(?=\w)", "-", text)  # ranges: 9–5, $5–$10, Mon–Fri
+    t = _RANGE.sub(lambda m: re.sub(r"[-—–]", "\uE000", m[0]), t)
     t = re.sub(rf"(?<=\S){_NO_END}\s*[—–]\s*(?=\S)", ", ", t)               # dashes → comma
     t = re.sub(rf"(?<=\S){_NO_END}(?!{_NUM}\s+-\s+[$€£]?\d)\s+-\s+(?=\S)", ", ", t)  # spaced hyphen used as dash
+    t = t.replace("\uE000", "-")
     t = t.replace("“", '"').replace("”", '"').replace("‘", "'").replace("’", "'")
     t = re.sub(r"\*\*(.+?)\*\*", r"\1", t)           # bold
     if looks_ai(src if src is not None else text):
@@ -1055,17 +1066,21 @@ def _not_a_word(m: re.Match, right: str) -> str:
     return new[0].upper() + new[1:] if w[0].isupper() and starts else new  # not "ECHEMOS" for one word: the model made it "eCHEMOS"
 
 
+_NO_WAY = "".join(rf"(?<!\b{w} )" for w in ("the", "my", "your", "his", "her", "our", "their"))  # "on the way to long beach"
+
+# "on lance les dés demain", not "appelle les dés que tu peux"
+_DICE = re.compile(r"\b(?:(?:des|aux|mes|tes|ses|deux|trois|cinq|six)|(?:lan[cç]|jou|jet|roul|pip|tir|perd|achet|ramass|pren)\w* les) $", re.I)
 _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for a, b in pairs] for code, pairs in {
     "en": [
         (r"(could|should|would|(?<!the )might|must) of(?! course)", r"\1 have"),
-        (r"(theres|there['’]s|there (?:is|are|was|were)|way|far|its|it['’]s|is|are|was|were) to "
+        (_NO_WAY + r"(theres|there['’]s|there (?:is|are|was|were)|way|far|its|it['’]s|is|are|was|were) to "
          r"(many|much|few|late|early|big|small|far|expensive|hard|hot|cold|loud|tired|old|young)", r"\1 too \2"),
-        (r"(way|far|its|it['’]s) to (long(?! for)|short|slow(?! (?:down|the|my|your|things))|fast)", r"\1 too \2"),
+        (_NO_WAY + r"(way|far|its|it['’]s) to (long(?! for)|short|slow(?! (?:down|the|my|your|things))|fast)", r"\1 too \2"),
         (r"nto", "not"),
         (r"(is|are|was|were|too|so|came|come|comes|got|get|gets|getting|feels?) lose(?=\s*(?:$|[.,!?;]|(?:and|but|so|again|now|agian)\b))", r"\1 loose"),
         (r"noone", "no one"),
         (r"(\w+['’]ll|(?:i|you|he|she|we|they)ll|will|to|gonna) beat(?= (?:the|my|ur|your) (?:gym|airport|station|office|party|house|bar|beach|park|restaurant|mall|store|library|hospital|hotel|bus stop|cafe|pool)\b)", r"\1 be at"),
-        (r"(?<!\bif )(?<!\bwhen )(?<!\bthat )(?<!\band )(?<!\bbut )(?<!\bthink )(?<!\bbecause )(?<!\bsince )(?<!\bunless )(?<!\bso )(?<!\bor )(?<!\bthen )(?<!\bsaid )(?<!\bsays )(?<!\bheard )(?<!\bguess )(?<!\bhope )(?<!\bmeans )(?<!\bunfortunately )(?<!\bsuddenly )(?<!\bapparently )(?<!\bclearly )(?<!\bactually )(?<!\byesterday )(?<!\btoday )(?<=\w )something (came up|has come up)", r"- something \1"),
+        (r"(?<!\bif )(?<!\bwhen )(?<!\bthat )(?<!\band )(?<!\bbut )(?<!\bthink )(?<!\bbecause )(?<!\bsince )(?<!\bunless )(?<!\bso )(?<!\bor )(?<!\bthen )(?<!\bsaid )(?<!\bsays )(?<!\bheard )(?<!\bguess )(?<!\bhope )(?<!\bmeans )(?<!\bunfortunately )(?<!\bsuddenly )(?<!\bapparently )(?<!\bclearly )(?<!\bactually )(?<!\byesterday )(?<!\btoday )(?<!\bknow )(?<!\bknew )(?<!\bmaybe )(?<!\blike )(?<!\bprobably )(?<!\bbet )(?<!\bsure )(?<!\bfeel )(?<!\bfigured )(?<!\bassume )(?<!\bassumed )(?<!\bperhaps )(?<!\bseems )(?<!\bobviously )(?<!\bbasically )(?<!\bhonestly )(?<!\bwhere )(?<!\bonce )(?<!\buntil )(?<!\btill )(?<!\bas )(?<!\bwhile )(?<!\bwhenever )(?<!\bafter )(?<!\bbefore )(?<!\bwhether )(?<!\bthough )(?<!\balthough )(?<!\bcuz )(?<!\bcause )(?<!\bbc )(?<!\bthought )(?<!\btold )(?<!\btell )(?<!\bcase )(?<!\bsaw )(?<!\bsee )(?<!\bdid )(?<!\bliterally )(?<!\balso )(?<!\bhow )(?<!\bwhat )(?<!\bwhy )(?<!\bwhich )(?<!\bwhatever )(?<!\busually )(?<!\balways )(?<!\bnever )(?<!\bsay )(?<!\bsaying )(?<!\bmean )(?<!\bexcept )(?<=\w )something (came up|has come up)", r"- something \1"),
         (r"thankyou", "thank you"),
         (r"alot", "a lot"),
         (r"(^|(?<=[,.!?] )|(?:ok|okay|yeah) )lets(?= (?!you\b|me\b|us\b|him\b|her\b|them\b|people\b|the\b|it\b|everyone\b|users?\b|(?:in|out|through|off|up|down|an|any|anyone|your|my|his|their|our|this|that|these|those|all|only|apps?)\b)[a-z]{2,})", r"\1let's"),
@@ -1183,7 +1198,8 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"tous le monde", "tout le monde"),
         (r"((?:suis|es|est|sera|seras|serai|[ée]tais|[ée]tait|[êe]tre) (?:pas |plus |enfin |bient[oô]t |d[ée]j[àa] |presque |toujours |toute )?)prete", r"\1prête"),
         (r"a (quelle heure|(?:plus tard|bient[oô]t|demain|tout [aà] l['’]heure)(?=\s*(?:$|[.,!?;])))", r"à \1"),
-        (r"(?<!\ba )(?<!\bai )(?<!\bas )(?<!\bont )(?<!\bavait )(?<!\best )(?<!\bsont )(?<!\bavec )d[ée]s(?= (?:que|mon|ma|ton|ta|son|sa|le|la|lors|demain|ce|cette|maintenant|votre|notre|ma)\b| (?:qu|l|aujourd)['’])", "dès"),
+        (r"(?<!\ba )(?<!\bai )(?<!\bas )(?<!\bont )(?<!\bavait )(?<!\best )(?<!\bsont )(?<!\bavec )d[ée]s(?= (?:que|mon|ma|ton|ta|son|sa|le|la|lors|demain|ce|cette|maintenant|votre|notre|ma)\b| (?:qu|l|aujourd)['’])",
+         lambda m: m[0] if _DICE.search(m.string[: m.start()]) else "dès"),
         (r"la ou(?= (?:je|tu|il|elle|on|ils|elles|nous|vous|personne|tout|[cç]a)\b| [cj]['’])", "là où"),
         (rf"(^|(?<=[,.!?] )|(?:et|puis|stp|allez) )({'|'.join(_ORDERS_ACCENTED)})(?=[ -](?:moi|toi|lui|nous|de|le|la|les|une?|des|du|mon|ma|mes|ton|ta|tes|[çc]a|pas|[aà]|bien|tout|cet?|cette|ces|avant|avec|ici|vite)\b| [dl]['’]|\s*(?:$|[.,!?]))",
          lambda m: m[1] + _ORDERS_ACCENTED[m[2].lower()]),
@@ -1201,7 +1217,7 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"((?:le|un|du|au|ce|les|des|beau|dernier|prochain|gros) )mach(s?)(?! ?\d)", r"\1match\2"),
         (r"en pane", "en panne"),
         (r"((?:avoir|avais|avait|ont|ai|as|a|avez|avaient|de) )lair", r"\1l'air"),
-        (r"(^|(?<=[,.!?] )|bisous,? |salut |merci |ciao |bye |et )a (demain|bient[oô]t|plus|tout(?:e|(?= [aà] l))|ce soir|la prochaine|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)", r"\1à \2"),
+        (r"(^|(?<=[,.!?] )|bisous,? |salut |merci |ciao |bye |et )a (demain|bient[oô]t|plus(?! (?:de|que?|le|la|les|peur|faim|envie|besoin|rien|mal)\b(?! (?:gars|filles|amis|copains|copines|potes|mecs)\b)| d['’])|toute(?! (?:la|sa|leur|cette|une|notre|votre|ma (?:confiance|reconnaissance|famille|vie|gratitude|sympathie|force|attention))\b)|tout(?= [aà] l)|ce soir|la prochaine|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)", r"\1à \2"),
         (r"(d[ée]sol[ée]e?s? pour (?:hier|(?:le|la|les|mon|ma|mes) \w+|l['’]\w+))(?= (?:j['’]?ai|je|on|c['’]?est)\b)", r"\1,"),
         (r"(?:jsuis|jss|chui[st]?)", "je suis"),
         (r"j(vais|veux|peux|dois|fais|sais|crois|pense|viens|te|me|le|la|les|ne|pars|mets|prends|rentre|regarde|voulais|savais|pensais|devais|bosse|taff?e|comprends|sors|passe|reste|dis|vois|lui|travaille|connais)", r"je \1"),
@@ -1535,6 +1551,8 @@ def typo_hints(text: str, lang: str | None) -> list[tuple[str, list[str]]]:
         # apostrophe ("ecole"), or the whole thing reads as a typo of "locale".
         if code == "fr" and "'" in w and w not in freq:
             raw = raw[w.index("'") + 1 :]
+            if raw[0].isupper():  # "N'Golo Kanté"
+                continue
             w = raw.lower()
         if code == "es" and re.search(r"(?:c?it|[ií]sim)[oa]s?$", w) and known_stem(w, code):  # "penita" isn't "pena"
             continue

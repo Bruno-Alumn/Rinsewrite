@@ -51,6 +51,9 @@ struct Shortcut: Codable, Equatable {
         return (names.filter { flags.contains($0.0) }.map(\.1) + [Self.spokenKeys[key] ?? key]).joined(separator: " ")
     }
 
+    /// For VoiceOver: a message with the shortcut in it, in words.
+    func spelledOut(in message: String) -> String { message.replacingOccurrences(of: display, with: spoken) }
+
     /// For the shortcut column of a menu, or nil for keys it has no sign for. Page Up is one:
     /// menus show it as ↑, which is the arrow key here. Home and End aren't ↖ and ↘ there either.
     var inMenus: KeyboardShortcut? {

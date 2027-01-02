@@ -3,6 +3,47 @@
 What changed for people using Rinsewrite. The full list of pull requests is
 on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
+## 1.3.8
+
+### Your clipboard, the engine and the windows
+
+- In apps that don't say what's selected, something you copy right after
+  pressing the shortcut stays on your clipboard. It was replaced with what was
+  there before, and the app was then taken for a slow one.
+- An engine that is stuck and doesn't stop when asked is stopped after two
+  seconds, so the next rinse works. Before, every rinse failed until you quit
+  Rinsewrite.
+- An app that reports an impossible text selection can no longer make
+  Rinsewrite crash.
+- An update waits for a rinse that's under way before it restarts Rinsewrite.
+  If the new version doesn't open by itself, Settings offers to quit instead of
+  checking for updates again.
+- The sidebar in Settings can't be dragged shut any more; there was no button
+  to bring it back.
+- Settings opens from the menu bar when its window is minimized, and clicking
+  the Dock icon during setup goes back to the welcome window without opening
+  Settings over it. Return presses the blue button there.
+- Return no longer confirms resetting Accessibility access.
+- VoiceOver reads out the result in Try It and the shortcut you recorded, and
+  says the shortcut in words in the sidebar.
+
+### Text that was already right
+
+- With Humanize on, opening hours and dates keep their dash: "monday - friday",
+  "9am - noon" and "lun - ven 9h - 18h" got a comma.
+- English: "when i feel down", "i fell sick last week", "the way to long
+  beach", "i know something came up", "your starting salary", "fix your wrong
+  answers", "let it form a crust", "its so nice here", "i took that dose" and
+  "can i sue that company" stay as they are.
+- French: "les gens qui habitent ici" is no longer put back to "habite", and
+  "plus d'expérience", "lancer les dés", "un meme drôle" and "quelle est
+  vraiment la différence" stay. Light no longer writes "je ai parlé".
+- Spanish: "haver si vienes" is corrected; it was taken for Catalan.
+- Shorthand that means something else is left alone: an RN at a hospital,
+  Nashville TN, "un ds de maths", "du pq" and "2 tb".
+- Web addresses ending in .fr, .eu, .uk, .ai, .app, .xyz and .tv are kept as
+  typed without a path after them too, and .es ones at the end of a sentence.
+
 ## 1.3.7
 
 ### Smart apostrophes, casing, and multilingual accuracy

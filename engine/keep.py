@@ -37,7 +37,7 @@ _TOKEN = re.compile(
     | (?P<mail>(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+)
     | (?P<tag>(?<![\w&/])[@\#](?=\w*[^\W\d])\w(?:[\w.-]*\w)?)
     | (?P<domain>\b[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,9}
-        (?:\.(?:com|org|net|io|dev|co|edu|gov)(?:\.[a-z]{2})?(?![\w@-])(?:/[^\s<>"“”]*)? | \.[a-z]{2,6}/[^\s<>"“”]+))
+        (?:\.(?:com|org|net|io|dev|co|edu|gov)(?:\.[a-z]{2})?(?![\w@-])(?:/[^\s<>"“”]*)? | \.(?:fr|eu|uk|ai|app|xyz|tv)(?![\w@-])(?:/[^\s<>"“”]*)? | \.es(?=\s*(?:$|[,.!?;:)])) | \.[a-z]{2,6}/[^\s<>"“”]+))
     | (?P<path>(?<![\w.~/])(?:~|\.{1,2})?/(?:[\w.@+-]+/)*[\w.@+-]*\w/?
         | \b\w[\w./-]{0,300}\.(?:swift|py|js|ts|tsx|jsx|json|md|txt|pdf|docx?|xlsx?|pptx?|csv|png|jpe?g|gif|mov|mp[34]|zip|dmg|html?|css|sh|ya?ml)\b)
     | (?P<long>[^\W\d_]{41,})

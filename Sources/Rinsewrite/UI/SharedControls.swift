@@ -19,6 +19,13 @@ extension String {
     var endingInPeriod: String { last?.isLetter == true ? self + "." : self }
 }
 
+/// Has VoiceOver say something that changed away from where it is.
+func announce(_ message: String) {
+    guard let app = NSApp else { return }
+    NSAccessibility.post(element: app, notification: .announcementRequested,
+                         userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+}
+
 /// A stepped slider with the current step's name beside its title. What each
 /// end means goes under it, so that sliders above each other line up.
 struct LevelSlider: View {
@@ -75,12 +82,22 @@ final class TryIt: ObservableObject {
                 self = .problem(error.localizedDescription.endingInPeriod)
             }
         }
+
+        var spoken: String {
+            switch self {
+            case .rinsed(let text): text
+            case .unchanged: "Nothing to change"
+            case .problem(let message): message
+            }
+        }
     }
 
     @Published var text = "" { didSet { if text != oldValue { changed() } } }
     @Published private(set) var outcome: Outcome?
     @Published private(set) var busy = false
 
+    /// The keyboard stays in the field, so VoiceOver wouldn't come across the result.
+    var announce: (String) -> Void = Rinsewrite.announce
     private let canRinse: () -> Bool
     private let rinse: (String, @escaping (Result<String, Error>) -> Void) -> Void
     /// Counts the edits: an answer to an earlier text isn't shown.
@@ -103,7 +120,9 @@ final class TryIt: ObservableObject {
         rinse(typed) { [weak self] result in
             guard let self, edit == self.edits else { return }
             self.busy = false
-            self.outcome = Outcome(result, of: typed)
+            let outcome = Outcome(result, of: typed)
+            self.outcome = outcome
+            self.announce(outcome.spoken)
         }
     }
 
@@ -134,7 +153,7 @@ struct TryItField: View {
                 .labelsHidden()
                 .onSubmit(tryIt.run)
             if tryIt.busy {
-                ProgressView().controlSize(.small)
+                ProgressView().controlSize(.small).accessibilityLabel("Rinsing")
             }
             Button("Rinse", action: tryIt.run)
                 .disabled(!tryIt.canRun)
@@ -224,15 +243,11 @@ struct ShortcutRecorder: View {
             case .record(let recorded):
                 state.shortcut = recorded
                 stop()
+                announce(state.shortcutTaken ? "Another app uses \(recorded.spoken)" : "Shortcut set to \(recorded.spoken)")
             case .refuse(let message):
                 NSSound.beep()
                 refusal = message
-                if let app = NSApp {
-                    let spoken = message == Shortcut.requirement ? Shortcut.spokenRequirement : message
-                    NSAccessibility.post(element: app, notification: .announcementRequested,
-                                         userInfo: [.announcement: spoken,
-                                                    .priority: NSAccessibilityPriorityLevel.high.rawValue])
-                }
+                announce(message == Shortcut.requirement ? Shortcut.spokenRequirement : message)
             }
             return nil
         }
@@ -269,6 +284,7 @@ struct UpdateStatusView: View {
         case .available(let release): "Version \(release.version) is available."
         case .downloading: "Downloading…"
         case .installing: "Installing…"
+        case .needsReopening: "Updated. Quit and reopen Rinsewrite to finish."
         case .failed(let message), .installFailed(_, let message): message
         }
     }
@@ -276,7 +292,9 @@ struct UpdateStatusView: View {
     @ViewBuilder private var controls: some View {
         switch updater.status {
         case .checking, .downloading, .installing:
-            ProgressView().controlSize(.small)
+            ProgressView().controlSize(.small).accessibilityHidden(true) // the text says it
+        case .needsReopening:
+            Button("Quit Rinsewrite") { NSApp.terminate(nil) }
         case .available(let release):
             HStack {
                 Button("Release Notes") { NSWorkspace.shared.open(release.pageURL) }

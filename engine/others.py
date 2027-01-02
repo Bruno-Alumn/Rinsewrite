@@ -149,7 +149,8 @@ _GREETING = set("hi hey hello hola salut bonjour coucou dear thanks thx gracias 
 
 
 def _went(words: list[str]) -> list[str]:
-    """words with "went" for "we goed", which isn't Dutch."""
+    """words with "went" for "we goed", which isn't Dutch, and "haber si" for "haver si", which isn't Catalan."""
+    words = ["haber" if w == "haver" and after == "si" else w for w, after in zip(words, [*words[1:], ""])]
     return ["went" if w == "goed" and before in ("i", "you", "he", "she", "we", "they") else w for before, w in zip(["", *words], words)]
 
 
