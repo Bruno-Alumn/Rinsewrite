@@ -25,7 +25,12 @@ _TWO = {"en": set("am an as at be by do go he if in is it me my no of oh ok on o
 _SURE = {"en": {"th": "the", "teh": "the", "hte": "the", "adn": "and", "yuo": "you", **{w: w + "'t" for w in ("wasn", "didn", "doesn", "isn", "couldn", "wouldn", "shouldn", "hasn", "aren", "weren")}}, "es": {"qu": "que", "uqe": "que"}, "fr": {"uqe": "que", "qeu": "que"}}
 _SPOKEN = re.compile(r"(?:j[mtsl]?|ch)([^\W\d_]{3,})$")  # "jpeux", "jtappelle"
 _ENDING = re.compile(r"(?:e?s|e?d|ing|n)$")
-_TWICE = {"no", "muy", "ha", "ja", "so", "very", "bye", "non", "oui", "si", "nous", "vous", "ya", "really", "had", "that", "yeah", "ok", "tres", "trop", "vraiment", "hi", "hey"}
+# Small words that are only typed twice by mistake. Others are meant: "please please", "many many", "he he", "nous nous".
+ONCE = {code: frozenset(words.split()) for code, words in {
+    "en": "the a an and or but to of in on at for from with by my your our their this is are was were be been have has will would can could should i you we they it its im",
+    "es": "el la los las un una unos unas de del a al en con por y o e que se me te le les lo nos su sus mi mis tu tus es son esta pero porque",
+    "fr": "le la les l un une des du de a au aux dans sur avec pour par et ou que qu je j tu il elle on ce cette mon ma mes ta tes sa ses est sont mais",
+}.items()}
 _ATTACHED = re.compile(r"(?:[mts]e|n?os|l[aeo]s?){1,2}$")
 _CASUAL = {"ben", "bah", "pis", "ouai", "chui", "chuis", "nah", "wut", "wat", "dat", "dis", "dem", "tho", "thru", "pos", "pus", "nel", "nop"}
 _ANYWHERE = set("ex cd tv dj pc mr dr sr st km cm kg ml vs ai qr wc xl xs hq hr eu uk la el al".split())
@@ -78,7 +83,7 @@ def _fine(w: str, lang: str) -> bool:
         return True
     if code == "fr" and (prompts._contraction(k) or (m := _SPOKEN.match(k)) and prompts._freqs(code).get(m[1], 0.0) >= 3.5):
         return True
-    if re.search(r"([^aeiouy])\1\1$", k) and _fine(k[:-1], lang):  # "stufff" is a slip, "sooo" isn't
+    if re.search(r"([^aeiouy])\1\1(?!$)", k) or re.search(r"([^aeiouy])\1\1$", k) and _fine(k[:-1], lang):  # "estrellla", "stufff" are slips, "sooo", "yesss" aren't
         return False
     short = re.sub(r"(.)\1{2,}", r"\1", k)
     return short != k and (len(short) < 3 or _fine(short, lang) or _fine(re.sub(r"(.)\1{2,}", r"\1\1", k), lang))
@@ -154,7 +159,7 @@ def _theirs(w: str, code: str) -> str | None:
     """w is a word of the other two languages, one slip off: "tomorow" in Spanish, "luanch" in French."""
     if len(w) < 5 or prompts.one_slip(w, code):
         return None
-    for other in prompts._CODES.values():
+    for other in prompts._CODES.values() if code == "en" else ("en",):  # not Spanish in French: "damso" is no "damos"
         if other == code or prompts._bare_freqs(other).get(prompts._norm(w), 0.0) >= 2.5:
             continue
         for c in (prompts._MISSPELLED[other].get(w), prompts.one_slip(w, other)):
@@ -213,6 +218,36 @@ def is_typed(text: str, lang: str | None) -> bool:
     return not re.search(r"[.!?…:)\"”»]\s*$", text) and not any(p.search(text.replace("’", "'")) for p in prompts._AI_TELLS)
 
 
+_AI_TELLS = re.compile(  # what chatbots write in Spanish and French, plus comma openers in English; prompts.py has the English ones
+    r"(?i)^(?:certainly|absolutely|of course),\s|[¡!]?\b(?:claro(?: que s[íi])?|por supuesto|bien s[ûu]r|absolument|certainement|excelente pregunta|excellente question)\s*!|^(?:claro|por supuesto|bien s[ûu]r)[,.]"
+    r"|\b(?:espero que (?:esto|este (?:correo|mensaje)|te|le) (?:te |le )?(?:ayude|sirva|sea|encuentre)|no dud(?:es|e|en) en|cabe (?:destacar|mencionar|señalar)|en (?:conclusi[óo]n|resumen|definitiva)|asimismo"
+    r"|(?:es|resulta) (?:fundamental|crucial|esencial|importante (?:destacar|recordar|tener))|no s[óo]lo\b.+\bsino|potenci(?:ar|a|ando)|fomentar|aprovechar al m[áa]ximo|(?:soluci[óo]n|enfoque|visi[óo]n|experiencia|estrategia) integral"
+    r"|j'esp[èe]re que (?:cel[aà]|ce (?:message|mail|courriel))|n'h[ée]sitez pas|il (?:est (?:important|essentiel|crucial|primordial)|convient) d['e]|en (?:conclusion|r[ée]sum[ée]|d[ée]finitive)|par ailleurs"
+    r"|non seulement|favoriser|optimiser|incontournable|au c(?:oe|œ)ur de)(?!\w)|\b(?:además|de plus),")
+
+
+_STIFF = re.compile(  # letters and learned English, which Casual is there to loosen up
+    r"(?i)\b(?:(?:i|we) (?:am|have been|will|would|look forward)|you are|it is|(?:do|does|did|is|are|was|were|will|would|could|should|has|have) not|cannot|dear (?:\w+ )?[A-Z]\w+,|please find|kindly|regards|sincerely|should you"
+    r"|in order to|regarding|furthermore|additionally|assistance|prior to|at your earliest"
+    r"|estimad[oa]s?|atentamente|cordial(?:es|mente)|le (?:informo|comunico|agradezco|ruego|escribo)|quisiera|a la brevedad|a la espera|en relación con|con respecto a|mediante"
+    r"|veuillez|cordialement|je (?:vous (?:prie|remercie|informe|écris)|souhaiterais|souhaitais|tiens à)|suite à|dans l'attente|(?:madame|monsieur),|afin d[e']|concernant)(?!\w)")
+
+
+def by_hand(text: str, lang: str | None) -> bool:
+    """A person typed this, by all signs, and not to a stranger: Natural and Casual leave such text as it is. Without
+    a sign, a longer text may be a chatbot's, and so may one with long words: "We are excited to announce"."""
+    if is_typed(text, lang):
+        return True
+    if lang not in prompts._CODES or any(p.search(text.replace("’", "'")) for p in (*prompts._AI_TELLS, _AI_TELLS, _STIFF)):
+        return False
+    words = re.findall(r"[^\W\d_]+", text)
+    if len(words) < 8 or re.search(r"[!?]{2}|\.{3}|…|\w{3}[.!?] [a-zà-ÿ]", text) or lang == "Spanish" and any(text.count(a) < text.count(b) for a, b in ("¿?", "¡!")) or (
+            lang == "French" and re.search(r"\w pas(?! (?:de|du|d'|si)\b)(?!\w)", text) and not re.search(r"\b(?:ne\b|n['’])|non pas", text, re.I)):  # "on peut pas laisser ça"
+        return len(words) <= 60
+    avg, long_share = (4.8, 0.2) if lang == "English" else (5.5, 0.3)
+    return len(words) <= 30 and sum(map(len, words)) < avg * len(words) and sum(len(w) > 7 for w in words) < long_share * len(words)
+
+
 def as_written(src: str, out: str, lang: str) -> str:
     """src, with its garbled words the way they are in out, the model's text."""
     code = prompts._CODES[lang]
@@ -247,9 +282,13 @@ def as_written(src: str, out: str, lang: str) -> str:
                     if prompts._freqs(code).get(w, 0.0) >= 4.5 and (_slip(na[k], _bare(w)) == "swap" or _slip(na[k], _bare(w)) == "more" and "ee" not in na[k] and prompts._undoubled(na[k]) == prompts._undoubled(_bare(w))):
                         put(k, k + 1, w)
             continue
-        if op == "delete" and i2 == i + 1 and i and na[i] == na[i - 1] and na[i] not in _TWICE:  # "my my charger"
-            back.append((a[i - 1].end(), a[i].end(), ""))
-            continue
+        if op == "delete" and i2 == i + 1 and na[i] in ONCE[code]:  # "my my charger", "the the cat"
+            if i and na[i] == na[i - 1]:
+                back.append((a[i - 1].end(), a[i].end(), ""))
+                continue
+            if not i and i2 < len(na) and na[i] == na[i2]:
+                back.append((a[i].start(), a[i2].start(), ""))
+                continue
         j, j2 = max(0, j - 2), min(len(b), j2 + 2)  # what it was meant to be may be next to it
         k = i
         while k < i2:

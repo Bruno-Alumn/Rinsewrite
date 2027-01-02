@@ -5,7 +5,7 @@ BUNDLE := dist/$(NAME).app
 VERSION := $(shell /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resources/Info.plist)
 ZIP := dist/$(NAME)-$(VERSION).zip
 DMG := dist/$(NAME)-$(VERSION).dmg
-ENGINE_FILES := engine/main.py engine/engine.py engine/prompts.py engine/draft.py engine/others.py engine/keep.py engine/verbs.py engine/french.py engine/minimal.py engine/agree.py engine/accents.py engine/typed.py engine/mixups.py engine/shorthand.py engine/requirements.txt engine/others.tsv engine/words_en.tsv engine/words_es.tsv engine/words_fr.tsv engine/whole_fr.txt engine/nouns_fr.txt engine/accents_es.txt engine/accents_fr.txt engine/rare_en.txt engine/rare_es.txt engine/rare_fr.txt engine/rare_ca.txt engine/rare_pt.txt engine/rare_it.txt engine/rare_de.txt engine/rare_nl.txt
+ENGINE_FILES := engine/main.py engine/engine.py engine/prompts.py engine/draft.py engine/others.py engine/keep.py engine/verbs.py engine/french.py engine/minimal.py engine/light.py engine/agree.py engine/accents.py engine/typed.py engine/mixups.py engine/shorthand.py engine/requirements.txt engine/others.tsv engine/words_en.tsv engine/words_es.tsv engine/words_fr.tsv engine/whole_fr.txt engine/nouns_fr.txt engine/accents_es.txt engine/accents_fr.txt engine/rare_en.txt engine/rare_es.txt engine/rare_fr.txt engine/rare_ca.txt engine/rare_pt.txt engine/rare_it.txt engine/rare_de.txt engine/rare_nl.txt
 SDK_VERSION := $(shell xcrun --sdk macosx --show-sdk-version)
 VENV := $(HOME)/Library/Application Support/Rinsewrite/venv/bin/python
 # How builds are signed (see docs/RELEASING.md): the maintainer's Developer

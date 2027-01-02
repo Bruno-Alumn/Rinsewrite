@@ -9,6 +9,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import draft
 import keep
+import light
 import minimal
 import others
 import accents
@@ -325,6 +326,9 @@ class Drift(unittest.TestCase):
         self.assertEqual(prompts.novel_numbers("call at 3:30pm", "Call at 1:30 pm."), ["1"])
         self.assertEqual(prompts.novel_numbers("at 3pm, $1,249.99", "At 3:00 PM, $1249.99."), [])
 
+    def test_hecho_is_no_form_of_hechar(self):  # with "hechar" among the words, "esta hecho" lost its accent
+        self.assertEqual(accents.settle("el pan esta hecho de trigo", "Spanish"), "el pan está hecho de trigo")
+
     def test_typo_hints(self):
         hints = dict((w, c) for w, c in prompts.typo_hints("danm i reely wath compatance", "English"))
         self.assertEqual(hints["danm"][0], "damn")
@@ -426,6 +430,15 @@ class Drift(unittest.TestCase):
             ("Spanish", "Anne Heche, ?q=asique&b=vateria, ?jijon=1, asique.es, bamos=true, sin-vateria", None),
             ("Spanish", "dile que te page ayer por bizum", "dile que te pagué ayer por bizum"),
             ("Spanish", "HECHARON A MI JEFE", "ECHARON A MI JEFE"),
+            ("Spanish", "aveces voy, alomejor no, esque no sé, estoy deacuerdo", "a veces voy, a lo mejor no, es que no sé, estoy de acuerdo"),
+            ("Spanish", "sinembargo, apesar de todo, atravez de, almenos, talves", "sin embargo, a pesar de todo, a través de, al menos, tal vez"),
+            ("Spanish", "donde as dejado las llaves, as visto mi móvil, por qué no as venido", "donde has dejado las llaves, has visto mi móvil, por qué no has venido"),
+            ("Spanish", "tengo un as guardado, el as perdido, un as de la cocina, que as de copas", None),
+            ("Spanish", "HECHAR A LUIS", "ECHAR A LUIS"),
+            ("Spanish", "héchame una mano, voy a HECHAR una siesta (Asique nada)", "échame una mano, voy a echar una siesta (Así que nada)"),
+            ("Spanish", "?vezes=2, ?q=hechar, hechar=true", None),
+            ("English", "what's the whether like, the whether is nice", "what's the weather like, the weather is nice"),
+            ("English", "the whether or not question, i asked whether it is nice", None),
             ("Spanish", "el señor Bamos, asta, ambre, un hecho, lo hecha", None),
             ("Spanish", "te page ayer, si te page ayer", "te pagué ayer, si te pagué ayer"),
             ("Spanish", "no te page ayer, hola te page anoche, ya te page", "no te pagué ayer, hola te pagué anoche, ya te pagué"),
@@ -479,7 +492,7 @@ class Drift(unittest.TestCase):
             "French": [("jachete pas", "j'achète pas"), ("jtrouve pas", "je trouve pas"), ("jtappelle", "je t'appelle"), ("jmen occupe", "je m'en occupe"), ("ya plus de lait", "y a plus de lait"),
                        ("jai perdue mon sac", "j'ai perdu mon sac"), ("la bague que j'ai perdue le jour", None), ("ils sont deja coucher", "ils sont déjà couchés"), ("en pane", "en panne"),
                        ("jaimerai bien partir", "j'aimerais bien partir"), ("mets toi a laise", "mets-toi à l'aise"), ("jai trop hate", "j'ai trop hâte"),
-                       ("jespere que ta passer", "j'espère que t'as passé"), ("il ma appeler", "il m'a appelé"), ("elle est pas la", "elle est pas là"), ("donne la", None),
+                       ("jespere que ta passer", "j'espère que t'as passé"), ("je shis indien", None), ("lexperience", "l'expérience"), ("il ma appeler", "il m'a appelé"), ("elle est pas la", "elle est pas là"), ("donne la", None),
                        ("on se rejoin devant", "on se rejoint devant"), ("il vien", "il vient")]}.items():
             for typed_, meant in rows:
                 self.assertEqual(accents.settle(typed_, lang), meant or typed_)
@@ -691,13 +704,203 @@ class Drift(unittest.TestCase):
         self.assertFalse(keep.shouted("SELECT NAME FROM USERS WHERE ID = 5"))
         self.assertEqual(list(keep.mask("the password is casa2024")[1].values()), ["casa2024"])
 
+    def test_numbers_and_apostrophes_as_typed(self):
+        for typed_, written, want in [
+            ("pagan 10.000 pesos", "Pagan 10,000 pesos.", "Pagan 10.000 pesos."), ("il a 377 650 €", "Il a 377,650 €.", "Il a 377 650 €."), ("son 1.500,50 euros", "Son 1,500.50 euros.", "Son 1.500,50 euros."),
+            ("pesa 3,5 kilos", "Pesa 3.5 kilos.", "Pesa 3,5 kilos."),
+            # Not one number, or no other than was typed.
+            ("a las 6.45,6.50 o 7", "A las 6.45, 6.50 o 7.", "A las 6.45, 6.50 o 7."), ("1.50 or 15.0", "1.50 or 15.0.", "1.50 or 15.0."), ("we have 3,000", "We have 3,000.", "We have 3,000."),
+            ("son 5.000", "Son cinco mil.", "Son cinco mil."), ("no numbers", "No numbers: 5,000", "No numbers: 5,000"),
+        ]:
+            self.assertEqual(keep.numbers_as_typed(written, typed_), want)
+        for typed_, written, want in [("l’heure c’est", "l’heure, c'est", "l’heure, c’est"), ("l’heure c'est", "l'heure c'est", "l'heure c'est"), ("dont", "don't", "don't"), ("i’m 'ok'", "I'm 'ok'", "I'm 'ok'")]:
+            self.assertEqual(keep.apostrophes_as_typed(written, typed_), want)
+
+    def test_british_and_argentine_words_stay(self):
+        for lang, typed_, written, want in [
+            ("English", "the colour of ur new jumper", "The color of ur new jumper.", "The colour of ur new jumper."), ("English", "can u organise it", "Can u organize it?", "Can u organise it?"),
+            ("English", "we travelled to the city centre", "We traveled to the city center.", "We travelled to the city centre."), ("English", "mum said the tyres are flat", "Mom said the tires are flat.", "Mum said the tyres are flat."),
+            ("English", "she apologised for her behaviour", "She apologized for her behavior.", "She apologised for her behaviour."), ("English", "THE THEATRE", "THE THEATER", "THE THEATRE"), ("English", "i practised it", "I practiced it.", "I practised it."),
+            ("English", "my favorite color", "My favourite colour.", "My favorite color."),
+            # Other words, or none.
+            ("English", "this is four you", "This is for you.", "This is for you."), ("English", "he won a prise", "He won a prize.", "He won a prize."), ("English", "i filed the glass", "I filled the glass.", "I filled the glass."),
+            ("English", "the waitre is nice", "The waiter is nice.", "The waiter is nice."), ("English", "my favourit colur", "My favorite color.", "My favorite color."), ("English", "its there house", "It's their house.", "It's their house."),
+        ]:
+            self.assertEqual(typed.spelling_as_typed(typed_, written, lang), want)
+        for typed_, written, want in [
+            ("no sabés lo que pasó", "No sabes lo que pasó.", "No sabés lo que pasó."), ("comprá pan cuando vuelvas", "Compra pan cuando vuelvas.", "Comprá pan cuando vuelvas."), ("vení ya", "Veni ya.", "Vení ya."),
+            ("está casa es mía", "Esta casa es mía.", "Esta casa es mía."), ("me dá igual", "Me da igual.", "Me da igual."), ("a tí te gusta", "A ti te gusta.", "A ti te gusta."), ("el vió todo", "Él vio todo.", "Él vio todo."),
+            ("fué a casa", "Fue a casa.", "Fue a casa."), ("no sabes nada", "No sabés nada.", "No sabés nada."),
+        ]:
+            self.assertEqual(verbs.as_typed(typed_, written, "Spanish"), want)
+
+    def test_light_keeps_capitals(self):
+        for typed_, written, want in [
+            ("Me encanta este momento !", "me encanta este momento !", "Me encanta este momento !"),
+            ("Ola. Que tal", "hola. que tal", "Hola. Que tal"),
+            ("Gusta mucho", "me gusta mucho", "Me gusta mucho"),
+            ("Hoy no. Gusta poco", "hoy no. me gusta poco", "Hoy no. Me gusta poco"),
+            ("jaja 😂 Que bueno", "jaja 😂 que bueno", "jaja 😂 Que bueno"),
+            ("¿Vienes? “Claro.” Vale", "¿vienes? “claro.” vale", "¿Vienes? “Claro.” Vale"),
+            ("@a1 Éric arrive", "@a1 éric arrive", "@a1 Éric arrive"),
+            ("NO quiero, da igual: QUIERO una", "no quiero, da igual: QUiero una", "NO quiero, da igual: QUIERO una"),
+            ("me voy A LA PLAYA PORFAVOR", "me voy a la playa por favor", "me voy A LA PLAYA POR FAVOR"),
+            ("I want it SATURDAY", "I want it on Saturday", "I want it on SATURDAY"),
+            # These may be corrections.
+            ("los Colombianos son", "los colombianos son", "los colombianos son"),
+            ("Hola. Que tal", "Hola, que tal", "Hola, que tal"),
+            ("Hola. @a1 Que tal", "Hola. @a1 que tal", "Hola. @a1 Que tal"),
+            ("STOP! A apple", "STOP! an apple", "STOP! An apple"),
+            ("iPhone is great", "iphone is great", "iPhone is great"),
+            ("Iphone nuevo", "iPhone nuevo", "iPhone nuevo"),
+            ("i like it", "I like it", "I like it"),
+            ("", "", ""),
+        ]:
+            self.assertEqual(light.as_typed(typed_, written, None), want)
+
+    def test_light_keeps_words(self):
+        for lang, typed_, written, want in [
+            # Words that were right, added, left out or only twice on purpose.
+            ("Spanish", "mañana empiezo la dieta", "mañana empiezo el día", "mañana empiezo la dieta"),
+            ("Spanish", "uf que calor hace", "qué calor hace", "uf qué calor hace"),
+            ("Spanish", "estoy harta de todo", "estoy harto de todo", "estoy harta de todo"),
+            ("Spanish", "si querés vamos juntos", "si quieres vamos juntos", "si querés vamos juntos"),
+            ("Spanish", "me gusta un poco, pero no", "me gusta mucho, pero no", "me gusta un poco, pero no"),
+            ("Spanish", "no es pa tanto", "no es para tanto", "no es pa tanto"),
+            ("Spanish", "nos vamos a pueblear", "nos vamos a pelear", "nos vamos a pueblear"),
+            ("Spanish", "cantaba la la la", "cantaba la", "cantaba la la la"),
+            ("Spanish", "léetelo otra vez", "leételo otra vez", "léetelo otra vez"),
+            ("Spanish", "que triste si no sabes", "qué triste si no sepas", "qué triste si no sabes"),
+            ("Spanish", "dijo \"ni loca\" y se fue", "dijo ni loco y se fue", "dijo \"ni loca\" y se fue"),
+            ("Spanish", "¿me gusta la dieta?", "Me gusta el día?", "¿Me gusta la dieta?"),
+            ("Spanish", "voy dormir y tengo dentista", "voy a dormir y tengo el dentista", "voy a dormir y tengo dentista"),
+            ("Spanish", "me alegro de que vengas", "me alegro que vengas", "me alegro de que vengas"),
+            ("Spanish", "a veces pasa", "aveces pasa", "a veces pasa"),
+            ("French", "la fac c'est loin", "la famille c'est loin", "la fac c'est loin"),
+            ("French", "elle adore se poser la", "elle adore se pose là", "elle adore se poser là"),
+            ("French", "je suis aromantique", "je suis romantique", "je suis aromantique"),
+            ("French", "iels arrivent en vélo", "ils arrivent à vélo", "iels arrivent en vélo"),
+            ("English", "see you saturday", "see you on Saturday", "see you Saturday"),
+            ("English", "they sympathise with us", "they sympathize with us", "they sympathise with us"),
+            ("English", "comin home now", "coming home now", "comin home now"),
+            ("English", "many many thanks", "many thanks", "many many thanks"),
+            ("English", "its hard to believe", "it's hard to believing", "it's hard to believe"),
+            ("English", "a lot of work", "alot of work", "a lot of work"),
+            # Words that were mistyped, and those nobody can do without.
+            ("Spanish", "kieren venir todos", "quieren venir todos", "quieren venir todos"),
+            ("Spanish", "dijistes que venias", "dijiste que venías", "dijiste que venías"),
+            ("Spanish", "estan hablnado de eso", "están hablando de eso", "están hablando de eso"),
+            ("Spanish", "aver si vienes", "a ver si vienes", "a ver si vienes"),
+            ("Spanish", "voy dormir ya", "voy a dormir ya", "voy a dormir ya"),
+            ("Spanish", "vyo dormir ya", "Voy a dormir ya", "Voy a dormir ya"),
+            ("Spanish", "es la la casa azul", "es la casa azul", "es la casa azul"),
+            ("Spanish", "el el perro", "el perro", "el perro"),
+            ("Spanish", "es la la csaa", "es la casa", "es la casa"),
+            ("Spanish", "pienso de que si", "pienso que sí", "pienso que sí"),
+            ("Spanish", "los cine estan cerrados", "los cines están cerrados", "los cines están cerrados"),
+            ("Spanish", "abió la puerta y etas cosas", "abrió la puerta y estas cosas", "abrió la puerta y estas cosas"),
+            ("Spanish", "puedes baarjar la música", "puedes bajar la música", "puedes bajar la música"),
+            ("Spanish", "la diferiencia es clara", "la diferencia es clara", "la diferencia es clara"),
+            ("Spanish", "la estrellla brilla", "la estrella brilla", "la estrella brilla"),
+            ("French", "j'ai manger avec elle", "j'ai mangé avec elle", "j'ai mangé avec elle"),
+            ("French", "jvais en ville", "je vais en ville", "je vais en ville"),
+            ("French", "la ecole est fermee", "l'école est fermée", "l'école est fermée"),
+            ("French", "la heure du dejeuner", "l'heure du déjeuner", "l'heure du déjeuner"),
+            ("French", "tu peut venir", "tu peux venir", "tu peux venir"),
+            ("French", "vous aez mon passpor", "vous avez mon passeport", "vous avez mon passeport"),
+            ("French", "je dos partir", "je dois partir", "je dois partir"),
+            ("French", "toujor la semene", "toujours la semaine", "toujours la semaine"),
+            ("French", "boujour a la farmacie", "bonjour à la pharmacie", "bonjour à la pharmacie"),
+            ("French", "c’est l’ordintauer", "c’est l’ordinateur", "c’est l’ordinateur"),
+            ("French", "le le chat", "le chat", "le chat"),
+            ("English", "she goed home", "she went home", "she went home"),
+            ("English", "i want go home", "I want to go home", "I want to go home"),
+            ("English", "i wnat go home", "I want to go home", "I want to go home"),
+            ("English", "the most big house", "the biggest house", "the biggest house"),
+            ("English", "she is more tall than me", "she is taller than me", "she is taller than me"),
+            ("English", "the the cat", "the cat", "the cat"),
+            ("English", "i woudln’tt know", "I wouldn’t know", "I wouldn’t know"),
+            ("English", "very relevent and pacient", "very relevant and patient", "very relevant and patient"),
+            ("English", "full independance and zealoS", "full independence and zealous", "full independence and zealous"),
+            ("English", "a yatch and a tradegy", "a yacht and a tragedy", "a yacht and a tragedy"),
+            ("English", "its to late", "it's too late", "it's too late"),
+            ("English", "two cat", "two cats", "two cats"),
+            ("English", "i brogth it, can we resheduel", "I brought it, can we reschedule", "I brought it, can we reschedule"),
+            ("English", "rember wensday, im so board", "remember Wednesday, I'm so bored", "remember Wednesday, I'm so bored"),
+        ]:
+            self.assertEqual(light.as_typed(typed_, written, lang), want, typed_)
+        # Skewed replace blocks and very long apostrophe-joined tokens must never raise.
+        self.assertEqual(light._groups(light._Change("a " * 1000, "b c", "English"), 0, 1000, 0, 2), [])
+        long_tok = "'".join(["abcdefghij" * 4] * 3)
+        self.assertIsInstance(light.as_typed(long_tok, long_tok[:-1] + "k", "English"), str)
+
+    def test_numbers_and_british_and_voseo_edge_cases(self):
+        # Numbers sharing the same digits with different separators must never collide.
+        self.assertEqual(keep.numbers_as_typed("1,000 euros and 10.00", "1.000 euros and 10.00"), "1.000 euros and 10.00")
+        self.assertEqual(keep.numbers_as_typed("1.00 and 10.0", "1,00 and 10.0"), "1,00 and 10.0")
+        self.assertEqual(keep.numbers_as_typed("version 1,34 and 13,4", "version 1.3.4 and 13.4"), "version 1,34 and 13.4")
+        self.assertEqual(keep.numbers_as_typed("Pesa 3.5kg.", "pesa 3,5kg"), "Pesa 3,5kg.")
+        # British spelling stays British (including possessives) without reverting real typos or idioms.
+        for src, out, want in [
+            ("my mum's car", "my mom's car", "my mum's car"),
+            ("the theatre's roof", "the theater's roof", "the theatre's roof"),
+            ("the centre's open", "the center's open", "the centre's open"),
+            ("i wrote a cheque", "I wrote a check.", "I wrote a cheque."),
+            ("please entre your name", "Please enter your name.", "Please enter your name."),
+            ("three lettres", "Three letters.", "Three letters."),
+            ("stay sobre tonight", "Stay sober tonight.", "Stay sober tonight."),
+            ("add flor to the bowl", "Add flour to the bowl.", "Add flour to the bowl."),
+            ("they scoured a goal", "They scored a goal.", "They scored a goal."),
+            ("i refiled the bottle", "I refilled the bottle.", "I refilled the bottle."),
+            ("keep mom about it", "Keep mum about it.", "Keep mum about it."),
+        ]:
+            self.assertEqual(typed.spelling_as_typed(src, out, "English"), want, src)
+        # Argentine voseo stays, while real Spanish accent fixes are not reverted.
+        for src, out, want in [
+            ("no sabés nada", "No sabes nada.", "No sabés nada."),
+            ("comprá pan", "Compra pan.", "Comprá pan."),
+            ("me comprá pan", "Compra pan.", "Me comprá pan."),
+            ("creo qué va a llover", "Creo que va a llover.", "Creo que va a llover."),
+            ("esté libro es bueno", "Este libro es bueno.", "Este libro es bueno."),
+            ("fui a pié", "Fui a pie.", "Fui a pie."),
+            ("esto es pará ti", "Esto es para ti.", "Esto es para ti."),
+            ("él bebé mucha agua", "Él bebe mucha agua.", "Él bebe mucha agua."),
+            ("espero que no usé eso", "Espero que no use eso.", "Espero que no use eso."),
+            ("el reporté del lunes", "El reporte del lunes.", "El reporte del lunes."),
+        ]:
+            self.assertEqual(verbs.as_typed(src, out, "Spanish"), want, src)
+        # Spanish "as" + participle and identifier boundaries.
+        self.assertEqual(prompts.settle("tu as comido ya?", "Spanish"), "tu has comido ya?")
+        self.assertEqual(prompts.settle("que as echo hoy", "Spanish"), "que has hecho hoy")
+        self.assertEqual(prompts.settle("as cuidado al perro", "Spanish"), "has cuidado al perro")
+        self.assertEqual(prompts.settle("hechar&b=1&vezes&c=2", "Spanish"), "hechar&b=1&vezes&c=2")
+
+    def test_humanize_leaves_what_a_person_typed(self):
+        for lang, text in [("English", "omg yes, see you at 5!"), ("English", "See you at the station at five, I'll bring the tickets."), ("English", "No way!! That was so good."),
+                           ("English", "Everything for the surprise party is still sitting in the corridor downstairs. could somebody please bring the decorations upstairs before Christopher notices?"),
+                           ("Spanish", "Me gustaría verte mañana si puedes."), ("Spanish", "Necesito una camiseta de esto!!!"),
+                           ("Spanish", "Me encanta el pan integral que venden en la panadería nueva de la esquina."),
+                           ("Spanish", "Perdona por tardar tanto en responder, esta semana he tenido muchísimo trabajo en la oficina."),
+                           ("French", "On se voit demain à la gare, je prends les billets."),
+                           ("French", "Désolé de répondre seulement maintenant, j'ai eu une semaine complètement folle au bureau.")]:
+            self.assertTrue(minimal.by_hand(text, lang), text)
+        for lang, text in [("English", "Certainly! Here is a concise summary of the meeting we had yesterday."),
+                           ("English", "Certainly, here is a short summary of the meeting."),
+                           ("English", "We are excited to announce the launch of our innovative platform."),
+                           ("English", "I would like to request a refund for my order."), ("Spanish", "Espero que este correo te encuentre bien. Quería hablar contigo del proyecto."),
+                           ("Spanish", "Agradezco sinceramente sus valiosos comentarios y los tendré en cuenta."), ("French", "N'hésitez pas à me contacter si vous avez besoin d'aide."),
+                           ("French", "Il est important de noter que la communication joue un rôle essentiel."), (None, "???")]:
+            self.assertFalse(minimal.by_hand(text, lang), text)
+
     def test_nothing_typed_is_kept(self):
         import minimal
 
         others.is_borrowed("homework", "es")
         minimal._guesses("teh", "English")
+        light.words("j'ai trouver", "j'ai trouvé", "French")
+        verbs._is_vos("sabés")
         prompts.forget()
-        for seen in (prompts._word_cands, others.is_borrowed, others._meant, minimal._guesses, minimal._apart, minimal._theirs, verbs.infinitives):
+        for seen in (prompts._word_cands, others.is_borrowed, others._meant, light._letter, light._off, light._heard, light._verbs_fr, minimal._guesses, minimal._apart, minimal._theirs, verbs.infinitives, verbs._real_verb):
             self.assertEqual(seen.cache_info().currsize, 0, seen)
 
     def test_borrowed_and_casual_words_stay(self):

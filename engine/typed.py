@@ -236,7 +236,7 @@ def _linked(a: list[str], b: list[str]) -> list[str]:
         if op == "insert":
             before, new, after = b[j - 1] if j else "", b[j:j2], b[j2] if j2 < len(b) else ""
             the = {"el", "la", "los", "las"}
-            if not j and len(new) == 1 and new[0] in the or before and new[0] in _WHERE and verbs.infinitives(before) & _WHERE[new[0]] and set(new[1:]) <= the and len(new) < 3 and after not in _WHOSE | the or (
+            if not j and len(new) == 1 and new[0] in the or before and before != "vaya" and new[0] in _WHERE and verbs.infinitives(before) & _WHERE[new[0]] and set(new[1:]) <= the and len(new) < 3 and after not in _WHOSE | the or (
                     new == ["de"] and before in ("antes", "despues", "cerca", "lejos", "encima", "debajo", "delante", "detras")) or (
                     j > 1 and b[j - 2] == "a" and (before, *new) in (("mi", "me"), ("ti", "te"), ("nosotros", "nos"))):
                 del left[j:j2]
@@ -333,6 +333,43 @@ def _elided(src: str, out: str) -> str:
         return m[0] if not typed else f"{m[1]}'{m[3]}" if typed[1].lower() == m[1].lower() else f"{m[1]}{m[2]} {typed[0].lower()}"
 
     return re.sub(r"\b(qu|[mtsdjnl])([ea]) ([aeiouyhàâéèêîôûœ]\w+)", put, out, flags=re.I)
+
+
+# British words as Americans write them: the model turned "colour" and "organise" into theirs.
+_BRITISH = [(re.compile(a), b) for a, b in (
+    (r"^practis", "practic"), (r"(?<=[a-z]{3})is(?=(?:e[drs]?|ing|ations?|able)$)", "iz"), (r"(?<=[a-z]{2})ys(?=(?:e[drs]?|ing)$)", "yz"), (r"(?<=[a-z]{2})our", "or"), (r"(?<=[a-z][bt])re(s?)$", r"er\1"),
+    (r"([aeiou][^aeiou]+[aeiou])ll(?=(?:ed|ing|ers?)$)", r"\1l"), (r"ogue(?=s?$)", "og"), (r"^(def|off|lic|pret)ence(?=s?$)", r"\1ense"), (r"^grey", "gray"), (r"^tyre", "tire"))]
+_US_ONLY = dict(pair.split() for pair in (
+    "mum mom|mums moms|whilst while|cheque check|cheques checks|kerb curb|draught draft|arse ass|plough plow|mould mold|mouldy moldy|tyre tire|tyres tires").split("|"))
+_US = {**_US_ONLY, **dict(pair.split() for pair in (
+    "programme program|programmes programs|jewellery jewelry|learnt learned|burnt burned|dreamt dreamed|spelt spelled|spoilt spoiled|leapt leaped|cosy cozy|pyjamas pajamas"
+    "|maths math|moustache mustache|sceptical skeptical|aluminium aluminum|ageing aging|enrol enroll|enrolment enrollment|fulfil fulfill"
+    "|instalment installment|instalments installments|judgement judgment|skilful skillful|towards toward|manoeuvre maneuver|manoeuvres maneuvers|manoeuvred maneuvered|manoeuvring maneuvering"
+    "|meagre meager|ochre ocher|paediatrician pediatrician").split("|"))}
+_NOT_UK_US = frozenset("amor amour chambre entre flor flour hog hogue lettres liber libre osborne osbourne refiled refiling refilled refilling rog rogue scored scoring scoured scouring sober sobre timber timbre timbres".split())
+_EN_WORD = re.compile(r"[^\W\d_]+")
+
+
+def _american(w: str) -> str:
+    w = _US.get(w, w)
+    for british, theirs in _BRITISH:
+        w = british.sub(theirs, w)
+    return w
+
+
+def spelling_as_typed(src: str, out: str, lang: str | None) -> str:
+    """out with the words that are spelled one way in Britain and another in America as they were typed."""
+    if lang != "English":
+        return out
+    a, b = list(_EN_WORD.finditer(src)), list(_EN_WORD.finditer(out))
+    x, y = ([_american(m[0].lower()) for m in ms] for ms in (a, b))
+    for i, j, n in reversed(SequenceMatcher(None, x, y, autojunk=False).get_matching_blocks()):
+        for k in reversed(range(n)):
+            was, now = a[i + k][0].lower(), b[j + k]
+            now_low = now[0].lower()
+            if was != now_low and was not in _NOT_UK_US and now_low not in _NOT_UK_US and now_low not in _US_ONLY and _exists(was, "en"):  # "waitre" is a slip, "keep mom" -> "keep mum"
+                out = out[: now.start()] + (was.upper() if len(was) > 1 and now[0].isupper() else was[0].upper() + was[1:] if now[0][0].isupper() else was) + out[now.end() :]
+    return out
 
 
 def as_typed(src: str, out: str, lang: str | None, grammar: int, humanize: int, hints: list | tuple = ()) -> str:

@@ -256,11 +256,13 @@ def detect_lang(text: str) -> str | None:
 
 def forget() -> None:
     """The caches save work within one rinse. Nothing you typed is kept after it."""
+    import light
     import minimal
     import others
     import verbs
 
-    for seen in (detect, _word_cands, minimal._slip, minimal._fine, minimal._guesses, minimal._apart, minimal._theirs, others._meant, others._fits, others._elsewhere, others.is_borrowed, verbs.infinitives):
+    for seen in (detect, _word_cands, light._letter, light._off, light._heard, light._verbs_fr, minimal._slip, minimal._fine, minimal._guesses, minimal._apart, minimal._theirs,
+                 others._meant, others._fits, others._elsewhere, others.is_borrowed, verbs.infinitives, verbs._real_verb):
         getattr(seen, "cache_clear", int)()
 
 
@@ -279,6 +281,10 @@ def mode_for(grammar: float, humanize: float) -> int:
 
 def split_mode(mode: int) -> tuple[int, int]:
     return divmod(mode, H)
+
+
+def without_humanize(mode: int) -> int:
+    return mode - mode % H
 
 
 def _instr(g: int, h: int) -> str:
@@ -832,7 +838,7 @@ def _contraction(w: str) -> str | None:
             and (_norm(c) == _norm(rest) or _undoubled(c) == _undoubled(rest))
             and not (m.group(1) in "jmtsn" and c.endswith("é") and not rest.endswith("é"))]  # "jachete": never "j'acheté"
     best = max([rest, *near], key=lambda c: freq.get(c, 0.0) + (c == rest))  # "jutilise" isn't "j'utilisé"
-    return f"{m.group(1)}'{best}" if freq.get(best, 0.0) >= 3.5 else None
+    return f"{m.group(1)}'{best}" if freq.get(best, 0.0) >= 3.5 and _freqs("en").get(best, 0.0) < freq[best] + 1.5 else None  # "shis" isn't "s'his"
 
 
 def _spoken(w: str) -> str | None:
@@ -1031,15 +1037,17 @@ _TO_IT = r"(?:me|te|se|nos|os|l[oae]s?)"
 # Not words in Spanish, whatever stands around them. What needs the context broke everyday text ("iva a parte").
 _NOT_WORDS = [(re.compile(rf"{_NO_ID}(?<![\w'’]){typo}(?![\w'’]){_NO_ID_END}", re.I), right) for typo, right in [
     (r"asique", "así que"), (r"derr?epente", "de repente"), (r"porfabor", "por favor"), (r"savemos", "sabemos"), (r"bamos", "vamos"), (r"vateria(s?)", r"batería\1"),
+    (r"aveces", "a veces"), (r"alomejor", "a lo mejor"), (r"esque", "es que"), (r"deacuerdo", "de acuerdo"), (r"sinembargo", "sin embargo"), (r"apesar(?= (?:de|del|que)\b)", "a pesar"),
+    (r"atravez", "a través"), (r"almenos", "al menos"), (r"talves", "tal vez"),
     # All of "hechar", but not "hecho" and "hecha", from hacer.
-    (rf"hech((?:[aá](?:n|mos|is|ste|steis|ron|d|d[oa]s?|ba[sn]?|bamos|bais)|[aá]r(?:{_TO_IT}{{0,2}}|[eé]|[aá][sn]?|emos|[eé]is|[ií]a[sn]?|[ií]amos|amos)|[aá]s(?:e[sn]?|emos)"
-     rf"|[aá]ndo{_TO_IT}{{0,2}}|[aá]{_TO_IT}{{1,2}}|[eé]n?{_TO_IT}{{0,2}}|es|emos|[eé]is|ó))", r"ech\1"),
+    (rf"h([eé])ch((?:[aá](?:n|mos|is|ste|steis|ron|d|d[oa]s?|ba[sn]?|bamos|bais)|[aá]r(?:{_TO_IT}{{0,2}}|[eé]|[aá][sn]?|emos|[eé]is|[ií]a[sn]?|[ií]amos|amos)|[aá]s(?:e[sn]?|emos)"
+     rf"|[aá]ndo{_TO_IT}{{0,2}}|[aá]{_TO_IT}{{1,2}}|[eé]n?{_TO_IT}{{0,2}}|[eé]monos|[aá]dme|es|emos|[eé]is|ó))", r"\1ch\2"),
 ]]
 
 
 def _not_a_word(m: re.Match, right: str) -> str:
     w, new = m[0], m.expand(right).lower()
-    starts = re.search(r"(?:^|[.!?¿¡\n\"“«:]\s*)$", m.string[: m.start()])
+    starts = re.search(r"(?:^|[.!?¿¡\n\"“«:(]\s*)$", m.string[: m.start()])
     if w.isupper() and m.string.isupper():
         return new.upper()
     if w[0].isupper() and not w.isupper() and not starts:
@@ -1064,6 +1072,7 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"((?:to|ever|never|can|cant|can't|could|didnt|didn't|i|you|u|not|dont|don't|gonna|wanna|will|ill|i'll|we|they|did you|havent|haven't) )(?-i:hera)", r"\1hear"),
         (r"(in|of|at)(case|fact|course|least)", r"\1 \2"),
         (r"aswell", "as well"),
+        (r"the whether(?= (?:like|is|was|will|looks|today|tomorrow|forecast|here|there|outside)\b)", "the weather"),
         (r"eachother", "each other"),
         # one reading each, so the apostrophe is certain
         (r"(do|did|does|is|are|was|were|has|have|had|could|should|would)nt", r"\1n't"),
@@ -1117,13 +1126,15 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"((?:^|(?<=[,.!?¿¡] ))(?:(?:entonces|bueno|oye|pues|y|pero) )?)que(?= (?:hacemos|haces|onda|hora es)\b)", r"\1qué"),
         (r"((?:^|(?<=[,.!?¿¡] ))(?:(?:hola|oye|bueno|ey|hey|buenas|y|pero) )?)que(?= tal\b)", r"\1qué"),
         (r"hiba(s|n|mos)?", r"iba\1"),
-        (rf"((?:voy|vas?|vais|vamos|van|vay\w+|iba[sn]?|[ií]bamos|ir[eé]?|ir[aá][sn]?|iremos|ir[ií]a\w*|yendo|ido|fui|fuiste|fue|fuimos|fueron|viaj\w+|lleg\w+|volv\w+|vuelv\w+) a |(?:en|desde|hasta|hacia) )(?-i:jijon){_NO_ID_END}", r"\1Gijón"),  # the city
+        (rf"((?:voy|vas?|vais|vamos|van|vay\w+|iba[sn]?|[ií]bamos|ir[eé]?|ir[aá][sn]?|iremos|ir[ií]a\w*|yendo|ido|fui|fuiste|fue|fuimos|fueron|viaj\w+|lleg\w+|volv\w+|vuelv\w+) a |(?:en|desde|hasta|hacia|irme a|irnos a|(?:voy|vamos|salgo|salimos|sale) para) )(?-i:jijon){_NO_ID_END}", r"\1Gijón"),  # the city
         (rf"{_NO_ID}(?-i:jijon){_NO_ID_END}", "Jijón"),  # the surname
         (rf"{_NO_ID}(?-i:{'|'.join(_PEOPLE)}){_NO_ID_END}", lambda m: m[0].capitalize()),
         (r"((?:me|te|les?|nos|yo|(?:me|te|se) l[oa]s?) )(?-i:page)(?! (?:up|down|rank)\b)", _paid),
         (r"(?<!\bel )iva(s|n|mos)? a(?= \w+r\b)", r"iba\1 a"),
         (r"(que|q|ojal[aá]|qui[sz][aá]s?) valla(s|n|mos)?", r"\1 vaya\2"),
         (r"(que|q|ojal[aá]|qui[sz][aá]s?|(?:no se|no s[eé]) si) halla(s|n|mos)?", r"\1 haya\2"),
+        # "donde as dejado las llaves": the model dropped "as". An ace has a word like "un" before it.
+        (r"((?:^|(?<=[\n.,;:!?¿¡] )|(?<=[\n¿¡]))(?:(?:y|pero|oye|hola|ya|no|nunca|siempre|t[uú]|qu[eé]|q|c[oó]mo|d[oó]nde|cu[aá]ndo|cu[aá]nto|por qu[eé]|si|te|me|lo|la|le|nos|se) ){0,4})(?-i:[Aa]s)(?= (?:ya |bien |mal )?(?:(?!sid|lad)\w{2,}[aií]do|ido|sido|visto|hecho|echo|dicho|puesto|escrito|vuelto|roto|abierto)\b)", r"\1has"),
         (r"(he|has|ha|hemos|han|hab[ií]as?|hab[ií]an) echo", r"\1 hecho"),
         (r"hecho de menos", "echo de menos"),
         (r"por (?:hay|ay)(?=\s*(?:$|[.,!?;]|a las?\b|anda))", "por ahí"),
@@ -1238,9 +1249,9 @@ def settle(text: str, lang: str | None) -> str:
         w = _MISSPELLED[code].get(m[0].lower())
         return m[0] if not w or m[0].istitle() and re.search(r"\w $", text[: m.start()]) else like(w, m)
 
-    text = re.sub(r"(?<![\w'’@#/.`-])[^\W\d_]{4,}(?![\w'’@/`-]|\.\w)", spelled, text)
     for typo, right in _NOT_WORDS if code == "es" else ():
         text = typo.sub(lambda m: _not_a_word(m, right), text)
+    text = re.sub(r"(?<![\w'’@#/.`=&-])[^\W\d_]{4,}(?![\w'’@/`=&-]|\.\w)", spelled, text)
     for mixed_up, meant in _MIXED_UP[code]:
         text = mixed_up.sub(lambda m: like(meant(m) if callable(meant) else m.expand(meant), m), text)
     if code == "en":
@@ -1263,7 +1274,7 @@ def settle(text: str, lang: str | None) -> str:
             new = _i_did(new) or new  # "ya apage la luz" -> "ya apagué"
         return like(new, m) if new else w
 
-    text = re.sub(r"(?<!['’\w@#/.`=&-])[^\W\d_]{3,}(?!['’\w@/`-]|\.\w)", word, text)
+    text = re.sub(r"(?<!['’\w@#/.`=&-])[^\W\d_]{3,}(?!['’\w@/`=&-]|\.\w)", word, text)
     return agree.settle(text, _freqs(code)) if code == "fr" else text
 
 

@@ -3,6 +3,39 @@
 What changed for people using Rinsewrite. The full list of pull requests is
 on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
+## 1.3.4
+
+### Light
+
+- Light leaves the words you typed right as they are. Before, it also took
+  names and everyday words for mistakes, or left small words out: "benedito
+  watered the lawn every morinng" became "benefits watered the lawn every
+  morning", and "precisamente lo twngo aqui" lost its "lo". Slang like "comin
+  home" stays too.
+- A capital at the start of a sentence stays. Before, "Me encanta este sitio"
+  could become "me encanta este sitio".
+- With Humanize on Natural or Casual, Minimal and Light only correct what a
+  person typed. "This is so good!!" keeps its exclamation marks. Text that
+  reads like a chatbot's or a formal letter is still reworded.
+
+### Every step
+
+- Numbers keep their dots and commas. Before, "10.000 pesos" could become
+  "10,000 pesos".
+- British spelling stays British: "organise", "travelled" and "mum" no longer
+  become "organize", "traveled" and "mom".
+- "no sabés" and "comprá pan", as people say it in Argentina, stay. Only Formal
+  changes them.
+
+### Spelling
+
+- "what's the whether like" becomes "what's the weather like" from Light on.
+- In Spanish, "aveces", "alomejor", "esque", "deacuerdo", "sinembargo",
+  "almenos" and "talves" are corrected from Light on. Before, Standard could
+  turn "aveces no me acuerdo" into "Aves no me acuerdo".
+- "donde as dejado las llaves" becomes "donde has dejado las llaves". Before,
+  the "as" was left out.
+
 ## 1.3.3
 
 ### Spanish
