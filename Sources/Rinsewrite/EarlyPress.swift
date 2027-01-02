@@ -56,6 +56,13 @@ final class EarlyPress {
         return waiting.app != TextReplacer.frontApp || waiting.presses.map { $0 != TextReplacer.presses() } ?? false
     }
 
+    /// Drops any pending wait without firing its callback.
+    func cancel() {
+        deadline?.cancel()
+        deadline = nil
+        waiting = nil
+    }
+
     private func giveUp() { end(hasMovedOn ? .forgotten : .gaveUp) }
 
     private func end(_ outcome: Outcome) {

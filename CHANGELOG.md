@@ -3,6 +3,30 @@
 What changed for people using Rinsewrite. The full list of pull requests is
 on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
+## 1.3.6
+
+### Rinsing and HTML emails
+
+- Rich emails and documents with commented-out HTML image tags (such as Outlook
+  conditional comments) or hidden 1×1 tracking pixels using !important or
+  uppercase units are no longer mistaken for pictures.
+- Pressing the shortcut in a terminal or losing access while an earlier rinse
+  is still waiting for the model cancels the pending wait cleanly instead of
+  leaving the rinsing ring active.
+
+### Welcome, Settings and Accessibility
+
+- The Welcome window highlights only one primary action at a time, shows
+  **Update Engine…** when Python packages need an update, and explains what
+  that update does instead of mentioning a 1 GB download.
+- Shortcut recording stops automatically if the window closes, minimizes, loses
+  focus, or a menu opens, ignores held key repeats, and announces invalid keys
+  to VoiceOver.
+- Improved VoiceOver navigation across Settings, Welcome, and the menu bar:
+  shortcuts and ⌘Z are read aloud in words, sliders expose a single control
+  stop, the sidebar header isn't selectable, and **Engine log › Open** stays
+  disabled until a log exists.
+
 ## 1.3.5
 
 ### Menu bar and Settings

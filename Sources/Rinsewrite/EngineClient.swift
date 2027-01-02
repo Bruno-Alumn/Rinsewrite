@@ -105,12 +105,20 @@ class EngineClient {
         NSWorkspace.shared.open([script], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration())
     }
 
-    static var logURL: URL {
+    private static var logPath: URL {
         if let path = ProcessInfo.processInfo.environment["RINSEWRITE_LOG"] { return URL(fileURLWithPath: path) }
-        let dir = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Logs")
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("Rinsewrite.log")
+        return FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Logs/Rinsewrite.log")
+    }
+
+    static var hasLog: Bool {
+        FileManager.default.fileExists(atPath: logPath.path)
+    }
+
+    static var logURL: URL {
+        let url = logPath
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        return url
     }
 
     /// The engine's process ID while it runs, for the memory readout.

@@ -8,6 +8,12 @@ enum WebPicture {
             var rest = bytes[...]
             while let start = find(UInt8(ascii: "<"), in: rest) {
                 rest = rest[(start + 1)...]
+                if rest.prefix(3).elementsEqual("!--".utf8) {
+                    rest = rest.dropFirst(3)
+                    guard let end = findCommentEnd(in: rest) else { return false }
+                    rest = rest[end...]
+                    continue
+                }
                 guard rest.prefix(3).elementsEqual("img".utf8, by: { $0 | 0x20 == $1 }),
                       let next = rest.dropFirst(3).first, isSpace(next) || next == UInt8(ascii: "/") else { continue }
                 rest = rest.dropFirst(3)
@@ -16,6 +22,19 @@ enum WebPicture {
             }
             return false
         }
+    }
+
+    /// Index right after `-->` (or HTML5 abruptly closed `<!-->` / `<!--->`), or nil if unclosed.
+    private static func findCommentEnd(in rest: Slice<UnsafeRawBufferPointer>) -> Int? {
+        if rest.first == UInt8(ascii: ">") { return rest.startIndex + 1 }
+        if rest.prefix(2).elementsEqual("->".utf8) { return rest.startIndex + 2 }
+        var scan = rest
+        while let dash = find(UInt8(ascii: "-"), in: scan) {
+            let after = scan[(dash + 1)...]
+            if after.prefix(2).elementsEqual("->".utf8) { return dash + 3 }
+            scan = after
+        }
+        return nil
     }
 
     /// Much faster than `firstIndex` in a build that isn't optimized.
@@ -66,11 +85,18 @@ enum WebPicture {
         if says("emoji", in: Array(attributes.keys)) || attributes.keys.contains(where: { $0.contains("emoji") }) { return false }
         if says("checkbox", in: ["role", "aria-roledescription"]) { return false }
         // The single pixel that tells a sender their mail was opened.
-        let style = (attributes["style"] ?? "").lowercased().filter { !$0.isWhitespace }.split(separator: ";")
         let sizes = ["width", "height"]
-        if sizes.contains(where: { ["0", "1", "0px", "1px"].contains(attributes[$0]) }) { return false }
-        if style.contains("display:none") || style.contains(where: { part in
-            sizes.contains { ["\($0):0", "\($0):0px", "\($0):1px"].contains(String(part)) }
+        if sizes.contains(where: {
+            guard let raw = attributes[$0] else { return false }
+            let val = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return ["0", "1", "0px", "1px"].contains(val)
+        }) { return false }
+        let style = (attributes["style"] ?? "").lowercased().filter { !$0.isWhitespace }.split(separator: ";").map { part -> String in
+            let s = String(part)
+            return s.hasSuffix("!important") ? String(s.dropLast("!important".count)) : s
+        }
+        if style.contains("display:none") || style.contains("visibility:hidden") || style.contains(where: { part in
+            sizes.contains { ["\($0):0", "\($0):0px", "\($0):1px"].contains(part) }
         }) { return false }
         let alt = attributes["alt"] ?? ""
         if alt.count > 2, alt.hasPrefix(":"), alt.hasSuffix(":") { return false } // ":smile:"

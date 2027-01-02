@@ -26,6 +26,11 @@ enum Status: Equatable {
         }
     }
 
+    /// The action button label for installing or updating the Python engine.
+    static var installActionTitle: String {
+        EngineClient.isOutdated ? "Update Engine…" : "Install Engine…"
+    }
+
     /// "Rinsed in 0.4 s"
     static func rinsed(in time: TimeInterval) -> String {
         "Rinsed in \(max(time, 0.1).formatted(.number.precision(.fractionLength(1)))) s"

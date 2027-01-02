@@ -83,6 +83,7 @@ final class MenuSliderItem: NSObject {
         label.font = .menuFont(ofSize: NSFont.smallSystemFontSize)
         label.textColor = .secondaryLabelColor
         label.alignment = .right
+        label.setAccessibilityElement(false)
         // From where the item titles start to where their shortcuts end. The
         // menu widens the view to its own width.
         var start: CGFloat = 18
@@ -97,6 +98,13 @@ final class MenuSliderItem: NSObject {
         view.addSubview(label)
         item = NSMenuItem()
         item.view = view
+    }
+
+    /// Builds the slider view and syncs its accessibility state without opening an NSMenu.
+    func buildControlsForTesting() -> (slider: NSSlider, label: NSTextField) {
+        makeItem()
+        sync()
+        return (slider, label)
     }
 
     @objc func slid(_ sender: NSSlider) {

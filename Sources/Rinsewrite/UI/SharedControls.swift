@@ -36,6 +36,7 @@ struct LevelSlider: View {
                 Text(Levels.name(value, in: names))
                     .foregroundStyle(.secondary)
             }
+            .accessibilityHidden(true)
             Slider(value: Binding(
                 get: { value },
                 set: {
@@ -188,20 +189,24 @@ struct ShortcutRecorder: View {
             .accessibilityValue(monitor == nil ? state.shortcut.spoken : "Press the new keys")
         }
         .onDisappear { stop() }
-        // Recording releases the shortcut; don't leave it off while the
-        // user is in another app, where key presses never reach the recorder.
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
-            stop()
-        }
+        // Recording releases the shortcut; don't leave it off when focus leaves
+        // this window or a menu opens, where key presses never reach the recorder.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in stop() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in stop() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in stop() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification)) { _ in stop() }
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in stop() }
     }
 
     enum KeyAction: Equatable {
+        case ignore
         case cancel
         case record(Shortcut)
         case refuse(String)
     }
 
     static func action(for event: NSEvent) -> KeyAction {
+        if event.isARepeat { return .ignore }
         if event.keyCode == 53 { return .cancel } // Esc
         if let recorded = Shortcut(event: event) { return .record(recorded) }
         return .refuse(Shortcut.requirement)
@@ -212,6 +217,8 @@ struct ShortcutRecorder: View {
         state.pauseHotKey(true)
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             switch Self.action(for: event) {
+            case .ignore:
+                break
             case .cancel:
                 stop()
             case .record(let recorded):
@@ -220,6 +227,12 @@ struct ShortcutRecorder: View {
             case .refuse(let message):
                 NSSound.beep()
                 refusal = message
+                if let app = NSApp {
+                    let spoken = message == Shortcut.requirement ? Shortcut.spokenRequirement : message
+                    NSAccessibility.post(element: app, notification: .announcementRequested,
+                                         userInfo: [.announcement: spoken,
+                                                    .priority: NSAccessibilityPriorityLevel.high.rawValue])
+                }
             }
             return nil
         }

@@ -22,7 +22,12 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     @Published private(set) var isVisible = false
     private var window: NSWindow?
     private var titleUpdates: AnyCancellable?
-    let navigation = SettingsNavigation()
+    let navigation: SettingsNavigation
+
+    init(defaults: UserDefaults = .app) {
+        self.navigation = SettingsNavigation(defaults: defaults)
+        super.init()
+    }
 
     /// Brings up the window, on `page` if given.
     func show(_ page: SettingsPage? = nil) {
@@ -128,6 +133,7 @@ struct SettingsWindowView: View {
         NavigationSplitView {
             List(selection: Binding(get: { navigation.page }, set: { if let page = $0 { navigation.page = page } })) {
                 SettingsSidebarHeader(state: state)
+                    .disablingSelection()
                 ForEach(SettingsPage.allCases) { page in
                     SettingsSidebarLabel(page: page)
                         .tag(Optional(page))
@@ -208,6 +214,14 @@ private extension View {
     @ViewBuilder func hidingSidebarToggle() -> some View {
         if #available(macOS 14, *) {
             toolbar(removing: .sidebarToggle)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder func disablingSelection() -> some View {
+        if #available(macOS 14, *) {
+            selectionDisabled()
         } else {
             self
         }

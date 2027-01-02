@@ -29,6 +29,19 @@ private final class StubProtocol: URLProtocol {
 }
 
 final class UpdaterInstallTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        StubProtocol.answers = []
+        StubProtocol.error = URLError(.notConnectedToInternet)
+        StubProtocol.requests = 0
+    }
+
+    override func tearDown() {
+        StubProtocol.answers = []
+        StubProtocol.error = URLError(.notConnectedToInternet)
+        StubProtocol.requests = 0
+        super.tearDown()
+    }
     /// The daily check often runs as a Mac wakes, before it's back online.
     /// That failure mustn't take away an update an earlier check found.
     @MainActor
@@ -89,8 +102,9 @@ final class UpdaterInstallTests: XCTestCase {
     func testCheckNowDuringTheDailyCheck() async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubProtocol.self]
-        let suite = "RinsewriteUpdaterCheckNowTests"
+        let suite = "RinsewriteUpdaterCheckNowTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
         defer { defaults.removePersistentDomain(forName: suite) }
         let updater = Updater(defaults: defaults, session: URLSession(configuration: configuration), currentVersion: "1.0.0")
         StubProtocol.answers = [nil, nil]
@@ -301,5 +315,36 @@ final class UpdaterInstallTests: XCTestCase {
         wait(for: [failed], timeout: 5)
         XCTAssertEqual(events, ["shutdown", "open"])
         XCTAssertEqual(updater2.status, .failed("Updated. Quit and reopen Rinsewrite to finish."))
+    }
+
+    @MainActor
+    func testCheckFailureClassificationAndAttachFallback() throws {
+        XCTAssertEqual(Updater.checkFailure(URLError(.notConnectedToInternet)), "Your Mac isn't connected to the internet.")
+        XCTAssertEqual(Updater.checkFailure(URLError(.timedOut)), "GitHub took too long to answer. Try again later.")
+        XCTAssertEqual(Updater.checkFailure(HTTPStatusError(code: 403)), "GitHub is limiting update checks from your network. Try again in an hour.")
+        XCTAssertEqual(Updater.checkFailure(HTTPStatusError(code: 429)), "GitHub is limiting update checks from your network. Try again in an hour.")
+        XCTAssertEqual(Updater.checkFailure(HTTPStatusError(code: 503)), "GitHub isn't working right now. Try again later.")
+        XCTAssertEqual(Updater.checkFailure(HTTPStatusError(code: 418)), "GitHub returned an error (418). Try again later.")
+        XCTAssertEqual(Updater.checkFailure(NSError(domain: "test", code: 1)), "GitHub's answer couldn't be read. Try again later.")
+
+        // Multi-entity plist (first entity has no mount-point) + diskutil fallback.
+        let plist = try PropertyListSerialization.data(fromPropertyList: [
+            "system-entities": [
+                ["content-hint": "GUID_partition_scheme"],
+                ["mount-point": "/Volumes/Rinsewrite"],
+            ],
+        ], format: .xml, options: 0)
+        var calls: [String] = []
+        let mounted = try Updater.attach(URL(fileURLWithPath: "/tmp/test.dmg")) { tool, _ in
+            calls.append(tool)
+            if tool == "/usr/bin/hdiutil" { throw UpdateError("deprecated") }
+            return plist
+        }
+        XCTAssertEqual(mounted.path, "/Volumes/Rinsewrite")
+        XCTAssertEqual(calls, ["/usr/bin/hdiutil", "/usr/sbin/diskutil"])
+
+        XCTAssertThrowsError(try Updater.attach(URL(fileURLWithPath: "/tmp/test.dmg")) { _, _ in
+            throw UpdateError("failed")
+        })
     }
 }

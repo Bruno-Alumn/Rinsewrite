@@ -45,7 +45,7 @@ struct Release: Decodable, Equatable {
                 continue
             }
             if let by = line.range(of: " by @", options: .backwards) { line = String(line[..<by.lowerBound]) }
-            line = line.replacingOccurrences(of: "**", with: "")
+            line = line.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")
             // "15. Now faster." may also be the rest of a line that ends in "macOS".
             let isNumber = raw.first?.isNumber == true && (!wraps || isNumbered)
             let marker = isNumber ? #"^\d{1,2}[.)](\s+|$)"# : #"^[-*+](\s+|$)"#
@@ -187,6 +187,7 @@ final class Updater: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.checkIfDue() }
         }
+        timer?.tolerance = 600
     }
 
     private func checkIfDue() {
@@ -203,6 +204,7 @@ final class Updater: ObservableObject {
     }
 
     private var isCheckingDaily = false
+    private var checkGeneration = 0
 
     private var isBusy: Bool {
         switch status {
@@ -230,11 +232,15 @@ final class Updater: ObservableObject {
     /// an update found earlier for a moment, and close an open menu.
     func check(userInitiated: Bool) async {
         guard !isBusy, userInitiated || !isCheckingDaily else { return }
+        let generation: Int
         if userInitiated {
+            checkGeneration += 1
+            generation = checkGeneration
             deferredStatus?.cancel()
             deferredStatus = nil
             status = .checking
         } else {
+            generation = checkGeneration
             isCheckingDaily = true
         }
         defer { if !userInitiated { isCheckingDaily = false } }
@@ -242,7 +248,7 @@ final class Updater: ObservableObject {
             let release = try await fetchLatest()
             // You asked for a check or an update meanwhile: that one is shown.
             // If it fails, this one is tried again within the hour.
-            if !userInitiated, isBusy { return }
+            if !userInitiated, isBusy || generation != checkGeneration { return }
             defaults.set(Date(), forKey: "lastUpdateCheck")
             if let release, AppVersion.isNewer(release.version, than: currentVersion) {
                 if release != availableRelease {
@@ -393,7 +399,7 @@ final class Updater: ObservableObject {
     ]
 
     /// Mounts `image` read-only and out of sight in Finder, and returns where.
-    nonisolated static func attach(_ image: URL) throws -> URL {
+    nonisolated static func attach(_ image: URL, output: (String, [String]) throws -> Data = output) throws -> URL {
         for (tool, arguments) in attachCommands where FileManager.default.isExecutableFile(atPath: tool) {
             guard let info = try? output(tool, arguments + [image.path]) else { continue }
             let entities = (try? PropertyListSerialization.propertyList(from: info, format: nil)
