@@ -340,7 +340,9 @@ enum TextReplacer {
                 noticeCopies(after: max(1, answersEnd.timeIntervalSinceNow))
                 guard case .text(let text) = copied else { return completion(copied) }
                 if mayBeOld, unconfirmed == nil { unconfirmed = (text, pasteboard.changeCount, Date(), app) }
-                answered = (text, pasteboard.changeCount)
+                // In an app known to answer late, a new clipboard is more likely that than your copy.
+                let isSure = unconfirmed == nil && unanswered.isEmpty
+                if isSure || app.map(slowApps.contains) != true { answered = (text, pasteboard.changeCount) }
                 if let field = focusedField(), let place = place(field), place.length > 0 {
                     copiedFrom = (field, place, written(field, NSRange(location: place.location, length: place.length)) ?? text)
                 }

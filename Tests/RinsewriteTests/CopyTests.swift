@@ -632,6 +632,23 @@ final class CopyTests: XCTestCase {
         XCTAssertEqual(text, "yours")
     }
 
+    /// In an app known to be late it is too, even if you typed meanwhile.
+    func testALateAnswerWhileYouTypeIsNotYours() {
+        TextReplacer.slowApps = [1]
+        var presses = 0
+        answer = { key in
+            if key == "c" { presses += 1 }
+            if key == "c", presses == 2 { self.after(0.02) { self.write("the selection") } }
+        }
+        XCTAssertEqual(copied(), .text("the selection"))
+        pause(0.1)
+        touched += 1
+        write("teh message")
+        XCTAssertFalse(TextReplacer.hasNewCopy)
+        TextReplacer.restoreNow()
+        XCTAssertEqual(text, "yours")
+    }
+
     /// Some apps give a place that can't be: -1, or the largest number there is.
     func testASelectionThatIsNowhere() throws {
         let (place, written) = (TextReplacer.systemPlace, TextReplacer.systemWritten)
