@@ -18,7 +18,7 @@ _NEARLY_CERTAIN = {
           "música número números oído oídos página páginas sueños tenía tenían título títulos último última últimos últimas vacío vacíos",
     "fr": "abîme abîmé pêche pêché âge âges bébé bébés café cafés cinéma cinémas événement événements modèle modèles voilà",
 }
-_CA = re.compile(r"(?<![\w'’./-])ca(?![\w'’/])")  # not "CA", a company's turnover
+_CA = re.compile(r"(?<![\w'’./-])ca(?![\w'’/-]|\.\w)")  # not "CA", "ca.fr", or "ca-central-1"
 _AGED = re.compile(r"(?<![\w'’])(?<!\bun )age(?=s? de \d)|(?<=\best )age\b|(?<=\btr[eè]s )age(?=s?\b)|(?<=\bplus )age(?=s?\b)|(?<=\bsont )age(?=s\b)")  # "age de 12 ans" -> "âgé"; not "l'age de 12 ans"
 _PERSON = re.compile(r"(?:^|\s)(?:je|tu|il|elle|on|qui|ça|ne|me|te|se|ils|elles)\s$|['’]$", re.I)
 _THE = re.compile(r"(?:^|\s)(?:les?|la|une?|des?|du|mon|ma|mes|ton|ta|tes|son|sa|ses|notre|votre|leurs?|ce|cette|ces|aux?|bonnes?)\s$", re.I)
@@ -40,7 +40,7 @@ _OBJECT = re.compile(
     r"|l['’]|d['’]|\d)(?! ?(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|soir|matin|midi|week|apr[eè]s|aprem|temps|\d+ ?h))", re.I)
 # No participle after "avoir" ("j'ai envie de"), or a noun with "à" in front ("a cause des travaux").
 _NEVER = {"envie", "hate", "entre", "base", "peine", "cote", "contre", "diner", "dejeuner", "souper", "gouter", "autre", "notre", "votre",
-          "marre", "cure", "affaire", "pile", "prise", "mise", "remise", "meme", "comme", "presque", "quelque"}
+          "marre", "cure", "affaire", "pile", "prise", "mise", "remise", "meme", "comme", "presque", "quelque", "genre"}
 # "j'ai classe demain", "on a fete ce soir": a participle only if an object follows.
 _BARE = {"cause", "classe", "place", "charge", "force", "garde", "danse", "fete", "visite", "marche", "escalade", "cuisine", "honte", "confiance", "pause",
          "ecole", "piscine", "gare", "forme", "double", "triple", "seconde", "aide", "ordre", "sauce", "chasse", "commerce", "porte"}

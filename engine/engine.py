@@ -218,13 +218,16 @@ class Engine:
             level = prompts.without_humanize(level)
         parts = keep.BREAKS.split(text)  # lines at even positions, the breaks between them at odd
         r: dict = {"tokens": 0}
-        in_code, several, other, ours = False, len(parts) > 1, None, 0
+        in_code, in_quote, several, other, ours = False, False, len(parts) > 1, None, 0
         if not several and (name := others.name(prose)):  # Catalan would come back as Spanish
             return {**r, "text": given, "ms": round((time.time() - t0) * 1000), "lang": None, "other": name, **steps}
         for i in range(0, len(parts), 2):
-            fence = parts[i].lstrip().startswith("```")
+            at_line_start = i == 0 or parts[i - 1] != "\t"
+            if at_line_start:
+                in_quote = parts[i].lstrip().startswith(">")
+            fence = at_line_start and parts[i].lstrip().startswith("```")
             # Code blocks, and "> " quotes of what someone else wrote, stay as they are.
-            if not (fence or in_code or parts[i].lstrip().startswith(">")):
+            if not (fence or in_code or in_quote):
                 cell = "\t" in parts[max(i - 1, 0) : i + 2]
                 line_lang = lang
                 if several:
@@ -316,7 +319,7 @@ class Engine:
             out = keep.apostrophes_as_typed(out, as_is)
         out = shorthand.put_back(keep.restore_emoji(keep.numbers_as_typed(out, as_is), masked), short, grammar)
         if grammar == 1:
-            out = light.as_typed(accents.settle(as_is, lang), out, lang, loose=humanize > 0)
+            out = light.as_typed(accents.settle(as_is, lang), out, lang, loose=humanize > 0, raw=as_is)
         if item or in_capitals:
             out = keep.tidy_item(out, masked)
         if in_capitals:
@@ -340,7 +343,9 @@ class Engine:
             out.append(settled)
         text = others.join([piece for piece, _ in pieces], out)
         if grammar >= 2:
-            text = re.sub(r"(?<![\w'’])i(?=['’](?:m|ll|ve|d)\b)", "I", text[:1].upper() + text[1:])
+            if not keep.STAND_IN.match(text):
+                text = text[:1].upper() + text[1:]
+            text = re.sub(r"(?<![\w'’])i(?=['’](?:m|ll|ve|d)\b)", "I", text)
             if text[-1:].isalpha() and not item:  # the last part was too short to be corrected
                 text += "."
         return {"text": text, "tokens": tokens}

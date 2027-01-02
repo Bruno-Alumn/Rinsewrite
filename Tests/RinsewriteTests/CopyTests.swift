@@ -812,17 +812,19 @@ final class CopyTests: XCTestCase {
         useApp("teh message", selected: "teh message", delay: 0.01)
         XCTAssertFalse(TextReplacer.isPasting)
         XCTAssertEqual(copied(), .text("teh message"))
-        useApp("teh message", selected: "teh message", delay: 1.2) // busy from here on
+        useApp("teh message", selected: "teh message", delay: 2.0) // busy from here on
         TextReplacer.paste("the message")
-        pause(1.1)
+        pause(1.0)
         XCTAssertTrue(TextReplacer.isPasting)
         TextReplacer.frontProcess = { 2 } // another app has nothing to do with it
         XCTAssertFalse(TextReplacer.isPasting)
         TextReplacer.frontProcess = { 1 }
-        pause(0.15)
+        let pasteEnd = Date().addingTimeInterval(3)
+        while TextReplacer.isPasting, Date() < pasteEnd { pause(0.05) }
         XCTAssertFalse(TextReplacer.isPasting)
         XCTAssertEqual(field, "the message")
-        pause(0.5)
+        let restoreEnd = Date().addingTimeInterval(3)
+        while text != "yours", Date() < restoreEnd { pause(0.05) }
         XCTAssertEqual(text, "yours")
         TextReplacer.paste("nothing to put back")
         XCTAssertFalse(TextReplacer.isPasting)
@@ -916,14 +918,15 @@ final class CopyTests: XCTestCase {
     }
 
     func testAPasteNobodyReadsEnds() {
-        TextReplacer.readTime = 1.3
+        TextReplacer.readTime = 2.0
         defer { TextReplacer.readTime = 5 }
         answer = { if $0 == "c" { self.write("teh message") } }
         XCTAssertEqual(copied(), .text("teh message"))
         TextReplacer.paste("the message")
-        pause(1.2)
+        pause(0.8)
         XCTAssertNotNil(TextReplacer.unrestored) // still waiting
-        pause(0.4)
+        let end = Date().addingTimeInterval(3)
+        while text != "yours", Date() < end { pause(0.05) }
         XCTAssertEqual(text, "yours")
     }
 

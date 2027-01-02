@@ -447,7 +447,7 @@ def has_note(out: str, src: str) -> bool:
 
 def same_words(src: str, out: str) -> bool:
     """Nothing changed but capitals, accents and punctuation."""
-    a, b = ([_norm(w.replace("'", "")) for w in re.findall(r"[\wÀ-ÿ']+", t)] for t in (src, out))
+    a, b = ([_norm(w).replace("'", "") for w in re.findall(r"[\wÀ-ÿ'’]+", t)] for t in (src, out))
     return a == b
 
 
@@ -494,7 +494,7 @@ _STOP = _EXPANSIONS.union(*[v for v in (
 def _norm(w: str) -> str:
     if w.isascii():
         return w.lower()
-    return "".join(c for c in unicodedata.normalize("NFD", w.lower()) if unicodedata.category(c) != "Mn")
+    return "".join(c for c in unicodedata.normalize("NFD", w.lower().replace("’", "'")) if unicodedata.category(c) != "Mn")
 
 
 _PERSON = [  # pronoun groups; a change between groups flips who is speaking or addressed
@@ -610,7 +610,7 @@ def person_dropped(src: str, out: str) -> bool:
 
 def content_words(text: str) -> list[str]:
     """The words that carry the meaning: no short, stop or slang words, no numbers."""
-    return [w for w in re.findall(r"[\wÀ-ÿ']+", text)
+    return [w for w in re.findall(r"[\wÀ-ÿ'’]+", text)
             if len(n := _norm(w)) >= 4 and n not in _STOP and n not in _SLANG and not n.isdigit()]
 
 
@@ -645,7 +645,7 @@ def irregular(a: str, b: str) -> bool:
 
 def dropped_words(src: str, out: str) -> list[str]:
     """Content words of src with nothing resembling them in out (the model skipped a word)."""
-    typed, ow = ([_norm(w) for w in re.findall(r"[\wÀ-ÿ']+", t)] for t in (src, out))
+    typed, ow = ([_norm(w) for w in re.findall(r"[\wÀ-ÿ'’]+", t)] for t in (src, out))
     # In "ceno contigo", "contigo" says nothing about "ceno". In longer texts asking again did as much harm as good.
     free = {o for o in ow if len(typed) > 3 or ow.count(o) > typed.count(o)}
     lost = [w for w in content_words(src)
@@ -658,7 +658,7 @@ def dropped_words(src: str, out: str) -> list[str]:
         lost = [w for w in lost if not any(irregular(_norm(w), o) for o in new)
                 and not (w.lower() == "more" and (any(re.fullmatch(rf"{re.escape(t[:-1])}\w?\w?er", o) for t in typed if len(t) > 2 for o in free)  # "more tall" -> "taller"
                                                   or re.search(rf"\bmore (?:{COMPARATIVES})\b", src, re.I)))]
-    return [w for w in lost if w.lower() in _freqs(code) or not any(_norm(c) in ow for c in _word_cands(w.lower(), code))]
+    return [w for w in lost if w.lower().replace("’", "'") in _freqs(code) or not any(_norm(c) in ow for c in _word_cands(w.lower().replace("’", "'"), code))]
 
 
 def skipped(src: str, out: str) -> bool:
@@ -692,9 +692,9 @@ def lost_numbers(src: str, out: str) -> list[str]:
 
 def novel_words(src: str, out: str) -> list[str]:
     """Content words in out that don't resemble any word in src (signals invented meaning)."""
-    sw = {_norm(w) for w in re.findall(r"[\wÀ-ÿ']+", src)}
+    sw = {_norm(w) for w in re.findall(r"[\wÀ-ÿ'’]+", src)}
     novel, from_shots = [], []
-    for w in re.findall(r"[\wÀ-ÿ']+", out):
+    for w in re.findall(r"[\wÀ-ÿ'’]+", out):
         n = _norm(w)
         if len(n) <= 2 or n.isdigit() or n in sw:
             continue
@@ -1065,7 +1065,7 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"(is|are|was|were|too|so|came|come|comes|got|get|gets|getting|feels?) lose(?=\s*(?:$|[.,!?;]|(?:and|but|so|again|now|agian)\b))", r"\1 loose"),
         (r"noone", "no one"),
         (r"(\w+['’]ll|(?:i|you|he|she|we|they)ll|will|to|gonna) beat(?= (?:the|my|ur|your) (?:gym|airport|station|office|party|house|bar|beach|park|restaurant|mall|store|library|hospital|hotel|bus stop|cafe|pool)\b)", r"\1 be at"),
-        (r"(?<!\bif )(?<!\bwhen )(?<!\bthat )(?<!\band )(?<!\bbut )(?<!\bthink )(?<=\w )something (came up|has come up)", r"- something \1"),
+        (r"(?<!\bif )(?<!\bwhen )(?<!\bthat )(?<!\band )(?<!\bbut )(?<!\bthink )(?<!\bbecause )(?<!\bsince )(?<!\bunless )(?<!\bso )(?<!\bor )(?<!\bthen )(?<!\bsaid )(?<!\bsays )(?<!\bheard )(?<!\bguess )(?<!\bhope )(?<!\bmeans )(?<!\bunfortunately )(?<!\bsuddenly )(?<!\bapparently )(?<!\bclearly )(?<!\bactually )(?<!\byesterday )(?<!\btoday )(?<=\w )something (came up|has come up)", r"- something \1"),
         (r"thankyou", "thank you"),
         (r"alot", "a lot"),
         (r"(^|(?<=[,.!?] )|(?:ok|okay|yeah) )lets(?= (?!you\b|me\b|us\b|him\b|her\b|them\b|people\b|the\b|it\b|everyone\b|users?\b|(?:in|out|through|off|up|down|an|any|anyone|your|my|his|their|our|this|that|these|those|all|only|apps?)\b)[a-z]{2,})", r"\1let's"),
@@ -1145,7 +1145,8 @@ _MIXED_UP = {code: [(re.compile(rf"(?<![\w'’]){a}(?![\w'’])", re.I), b) for 
         (r"(^|(?<=[,.!?¿¡] )|(?<=[¿¡])|(?:y|pero|che|oye|hola|ey|hey|bro|t[ií]o|t[ií]a|amor|boludo|wey|g[uü]ey|jaja|jajaja|buenas|bella|guapa|guapo) )como est[aá]s(?=\s*(?:$|[.,!?]|(?:te|hoy|tu|ahora|mi|bro|t[ií]o|t[ií]a|amor|yo|ya|hombre|todo|wey|g[uü]ey|guapa|guapo)\b))", r"\1cómo estás"),
         (r"hab[ií]an(?= (?:much[oa]s|poc[oa]s|vari[oa]s|tant[oa]s|algun[oa]s|demasiad[oa]s|un[oa]s|dos|tres|como \d+|m[aá]s de)\b)", "había"),
         (r"(no (?:puedo|podemos|quiero|queremos|vamos|voy)),? (tengo|tenemos|estoy|estamos|hay)(?! que ver\b)", r"\1, \2"),
-        (r"a?beces", "a veces"),
+        (r"abeces", "a veces"),
+        (r"beces", "veces"),
         (r"(otra|tal|una|cada|alguna|primera|[uú]ltima|pr[oó]xima) ves", r"\1 vez"),
         (r"enserio", "en serio"),
         (r"osea", "o sea"),
@@ -1243,7 +1244,10 @@ def settle(text: str, lang: str | None) -> str:
         return text
 
     def like(new: str, m: re.Match) -> str:
-        return new[:1].upper() + new[1:] if m.group(0)[:1].isupper() else new
+        w = m.group(0)
+        if sum(c.isalpha() for c in w) > 1 and w.isupper():
+            return new.upper()
+        return new[:1].upper() + new[1:] if w[:1].isupper() else new
 
     def spelled(m: re.Match) -> str:  # not "Wellcome Trust", a name
         w = _MISSPELLED[code].get(m[0].lower())
@@ -1524,13 +1528,13 @@ def typo_hints(text: str, lang: str | None) -> list[tuple[str, list[str]]]:
         return []
     hints = []
     foreign = others.borrowed(text, code)
-    for m in re.finditer(r"[^\W\d_]+(?:'[^\W\d_]+)?", text):
+    for m in re.finditer(r"[^\W\d_]+(?:['’][^\W\d_]+)?", text):
         raw = m.group(0)
-        w = raw.lower()
+        w = raw.lower().replace("’", "'")
         # French "l'ecole" is two words and the list has them apart: check the one after the
         # apostrophe ("ecole"), or the whole thing reads as a typo of "locale".
         if code == "fr" and "'" in w and w not in freq:
-            raw = raw[raw.index("'") + 1 :]
+            raw = raw[w.index("'") + 1 :]
             w = raw.lower()
         if code == "es" and re.search(r"(?:c?it|[ií]sim)[oa]s?$", w) and known_stem(w, code):  # "penita" isn't "pena"
             continue

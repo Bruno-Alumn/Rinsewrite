@@ -374,7 +374,7 @@ class _Change:
             return minimal._slipped(x, y, code)
         if code == "es" and re.search("[áéí]s$", self.a[k][0]) and x != "estas" and verbs.infinitives(x):  # "querés"
             return False
-        if code == "es" and (verbs.infinitives(x) & verbs.infinitives(y)) and not (_stem(x, code) == _stem(y, code) and self.nb[max(0, n - 1)] in _ONE | _MANY):
+        if code == "es" and (verbs.infinitives(x) & verbs.infinitives(y)) and not (_stem(x, code) == _stem(y, code) and n and self.nb[n - 1] in _ONE | _MANY):
             return verbs._was_wrong(self.a[k][0], new, k, n, [m[0] for m in self.a], ["cual" if m[0].lower() == "qué" else m[0] for m in self.b], self.src, False)  # "qué triste" asks for no subjunctive
         if _one_word(x, y, code):
             if code == "en" and y.endswith("ing") and self.nb[max(0, n - 1) : n] == ["to"] and not {"forward", "used", "addicted", "accustomed"} & set(self.nb[max(0, n - 3) : n]):  # "hard to believe"
@@ -532,10 +532,10 @@ def words(src: str, out: str, lang: str) -> str:
     return text if _whole(text, src, out) else write(True)
 
 
-def as_typed(src: str, out: str, lang: str | None, loose: bool = False) -> str:
+def as_typed(src: str, out: str, lang: str | None, loose: bool = False, raw: str | None = None) -> str:
     """out, the model's correction of src, without the changes that aren't Light's to make. loose if Humanize is on,
     which may reword what doesn't read as if a person typed it."""
     if lang in prompts._CODES and not loose:
         for _ in range(2):  # a word may only have changed for another that goes back: "tu no sabes" -> "que tú no sepas"
             out = words(src, out, lang)
-    return capitals(src, out)
+    return capitals(src if raw is None else raw, out)

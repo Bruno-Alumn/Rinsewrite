@@ -3,6 +3,32 @@
 What changed for people using Rinsewrite. The full list of pull requests is
 on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
+## 1.3.7
+
+### Smart apostrophes, casing, and multilingual accuracy
+
+- macOS smart apostrophes in English contractions (like couldn’t, wasn’t, and
+  didn’t) and French names (like N’Golo Kanté and M’Bappé) are recognized
+  without splitting them or suggesting opposite words.
+- English corrections no longer alter everyday phrases such as "please no!",
+  "from yes to no.", "just past my bedtime", "an I.D. card", "the pay of the
+  workers", "went though it was raining", "the teacher sat.", or "Because
+  something came up."
+- Spanish and French corrections leave "el as perdido", "esta casa es grande"
+  at Light, "la SA a décidé", "je heurte le mur", "on utilise Jest", "ca.fr",
+  "ca-central-1", and "il est genre trop sympa" intact, fix "a beces" / "muchas
+  beces" without inserting an extra "a", and fix "me amis" / "te chaussures"
+  without garbling them.
+- All-caps words in mixed-case messages (like PORFAVOR, DONT, CANT, ALOT,
+  NOONE, and ENSERIO) keep their casing instead of turning into mixed or title
+  case; Light and Minimal with Humanize handle unpunctuated formal text and
+  casual sentences with double exclamation marks ("It is so good!!") more
+  reliably.
+- Mixed-language lines starting with a URL or email address keep their
+  corrections, blockquotes containing tabs stay untouched across the whole
+  line, and French messages whose model output has no words no longer trigger
+  an error.
+
 ## 1.3.6
 
 ### Rinsing and HTML emails

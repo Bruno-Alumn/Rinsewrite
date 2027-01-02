@@ -346,7 +346,7 @@ _US = {**_US_ONLY, **dict(pair.split() for pair in (
     "|maths math|moustache mustache|sceptical skeptical|aluminium aluminum|ageing aging|enrol enroll|enrolment enrollment|fulfil fulfill"
     "|instalment installment|instalments installments|judgement judgment|skilful skillful|towards toward|manoeuvre maneuver|manoeuvres maneuvers|manoeuvred maneuvered|manoeuvring maneuvering"
     "|meagre meager|ochre ocher|paediatrician pediatrician").split("|"))}
-_NOT_UK_US = frozenset("amor amour chambre entre flor flour hog hogue lettres liber libre osborne osbourne refiled refiling refilled refilling rog rogue scored scoring scoured scouring sober sobre timber timbre timbres".split())
+_NOT_UK_US = frozenset("amor amour chambre devises devizes entre flor flory flour floury hog hogue lettres liber libre noter notre osborne osbourne refiled refiling refilled refilling rog rogue scored scoring scoured scouring sober sobre timber timbre timbres".split())
 _EN_WORD = re.compile(r"[^\W\d_]+")
 
 

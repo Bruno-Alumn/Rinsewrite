@@ -46,7 +46,7 @@ _ROWS = {
            r" (?:night|morning|evening|afternoon|at|if|for|and|or|then|\d)\b",
            # "bring anything sat", not "he sat" or "the cat sat"
            r"\w \w+ (?<!\bi )(?<!\b(?:he|we|it|so) )(?<!\b(?:she|you|who|and|had|all|mom|dad) )(?<!\b(?:they|that|just|then) )(?<!\bever )(?<!\bthere )(?<!\b(?:my|an) \w{3} )(?<!\b(?:the|his|her|our) \w{3} )"
-           r"(?<!\b(?:the|his|her|our) \w{4} )(?<!\b(?:the|his|her|our) \w{5} )$" if short not in ("mon", "sun", "wed") else "$^", _END) for short, day in _DAYS.items()),
+           r"(?<!\b(?:the|his|her|our) \w{4} )(?<!\b(?:the|his|her|our) \w{5} )$" if short not in ("mon", "sat", "sun", "wed") else "$^", _END) for short, day in _DAYS.items()),
     ],
     "fr": [
         ("jtm", "je t'aime"), ("tfk", "tu fais quoi"), ("tfq", "tu fais quoi"), ("mtn", "maintenant"), ("mnt", "maintenant"),

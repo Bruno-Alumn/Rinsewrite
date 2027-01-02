@@ -376,6 +376,7 @@ final class UpdaterTests: XCTestCase {
                        ["One", "Two", "Three goes on", "Four"])
         XCTAssertEqual(release("Updated to macOS\n15. Now faster.").changes, ["Updated to macOS 15. Now faster."])
         XCTAssertEqual(release("- Fixed a bug from\n  2025. It broke saving.").changes, ["Fixed a bug from 2025. It broke saving."])
+        XCTAssertEqual(release("- Fixed `<img>` tags and `⌘Z` copy.").changes, ["Fixed <img> tags and ⌘Z copy."])
         XCTAssertEqual(release(nil).changes, [])
         XCTAssertEqual(release("").changes, [])
     }
