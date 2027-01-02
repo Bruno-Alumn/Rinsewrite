@@ -34,6 +34,7 @@ class EngineClient {
     var onStateChange: ((State) -> Void)?
     private(set) var state: State = .starting {
         didSet {
+            guard state != oldValue else { return }
             let s = state
             DispatchQueue.main.async { self.onStateChange?(s) }
         }
@@ -123,7 +124,7 @@ class EngineClient {
     func stop() {
         queue.sync {
             stopping = true
-            process?.terminate()
+            if process?.isRunning == true { process?.terminate() }
         }
     }
 
@@ -258,6 +259,7 @@ class EngineClient {
             state = .failed("The engine keeps stopping. See the log.")
             return
         }
+        state = .starting
         let (g, h) = lastSliders
         queue.asyncAfter(deadline: .now() + restartDelay(restarts)) {
             // Unless Try Again got there first.

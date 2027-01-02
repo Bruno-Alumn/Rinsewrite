@@ -58,6 +58,9 @@ struct SettingsPageView: View {
         .formStyle(.grouped)
         .frame(minWidth: 440, maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { state.refreshTrust() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            state.refreshTrust()
+        }
     }
 }
 
@@ -262,7 +265,10 @@ private struct ShortcutPage: View {
 
 struct MemoryPage: View {
     @ObservedObject var state: AppState
+    @ObservedObject var window: MainWindow = .shared
     @State private var memoryMB: Int?
+
+    private var shouldPoll: Bool { window.isVisible || Snapshot.isRequested }
 
     /// "1.4 GB", "312 MB"
     static func inWords(_ megabytes: Int) -> String {
@@ -293,7 +299,8 @@ struct MemoryPage: View {
                 formFooter("With its memory freed, Rinsewrite uses about \(Self.inWords(300)) instead of \(Self.inWords(1434)), and the next rinse takes a moment longer.")
             }
         }
-        .task {
+        .task(id: shouldPoll) {
+            guard shouldPoll else { return }
             while !Task.isCancelled {
                 let mb = state.engineMemoryMB()
                 if mb != memoryMB { memoryMB = mb }

@@ -19,6 +19,7 @@ final class MenuSliderItem: NSObject {
     private let names: [String]
     private let get: () -> Double
     private let set: (Double) -> Void
+    private let haptic: () -> Void
 
     private var item = NSMenuItem()
     private var slider = NSSlider()
@@ -27,19 +28,22 @@ final class MenuSliderItem: NSObject {
     private var unsaved: Double?
     private weak var openMenu: NSMenu?
 
-    private init(heading: String, names: [String], get: @escaping () -> Double, set: @escaping (Double) -> Void) {
+    init(heading: String, names: [String], get: @escaping () -> Double, set: @escaping (Double) -> Void,
+         haptic: @escaping () -> Void = { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }) {
         self.heading = heading
         self.names = names
         self.get = get
         self.set = set
+        self.haptic = haptic
     }
 
     func install() {
         MenuOpening.observe { [weak self] menu in self?.opened(menu) }
-        NotificationCenter.default.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: .main) { [weak self] note in
-            let menu = note.object as? NSMenu
-            MainActor.assumeIsolated { self?.closed(menu) }
-        }
+        NotificationCenter.default.addObserver(self, selector: #selector(menuClosed(_:)), name: NSMenu.didEndTrackingNotification, object: nil)
+    }
+
+    @objc private func menuClosed(_ note: Notification) {
+        closed(note.object as? NSMenu)
     }
 
     private func opened(_ menu: NSMenu) {
@@ -95,20 +99,22 @@ final class MenuSliderItem: NSObject {
         item.view = view
     }
 
-    @objc private func slid(_ sender: NSSlider) {
-        if unsaved != sender.doubleValue {
-            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+    @objc func slid(_ sender: NSSlider) {
+        if (unsaved ?? get()) != sender.doubleValue {
+            haptic()
         }
         unsaved = sender.doubleValue
         label.stringValue = Levels.name(sender.doubleValue, in: names)
         sender.setAccessibilityValueDescription(label.stringValue)
     }
 
-    private func closed(_ menu: NSMenu?) {
-        guard let menu, item.menu === menu || menu.items.contains(where: { $0.title == heading }) else { return }
+    func closed(_ menu: NSMenu?) {
+        guard let menu, item.menu === menu || openMenu === menu || menu.items.contains(where: { $0.title == heading }) else { return }
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(addSlider), object: nil)
+        openMenu = nil
         isFresh = false
         guard let value = unsaved else { return }
         unsaved = nil
-        set(value)
+        if value != get() { set(value) }
     }
 }

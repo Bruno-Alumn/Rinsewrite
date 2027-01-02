@@ -38,8 +38,10 @@ final class AppState: ObservableObject {
     @Published var shortcut: Shortcut {
         didSet {
             defaults.set(try? JSONEncoder().encode(shortcut), forKey: "shortcut")
-            registerHotKey()
-            if setupTimer != nil { checkSetup() } // tries again while the keys are taken
+            if !recordingShortcut {
+                registerHotKey()
+                if setupTimer != nil { checkSetup() } // tries again while the keys are taken
+            }
         }
     }
 
@@ -67,7 +69,9 @@ final class AppState: ObservableObject {
     let earlyPress = EarlyPress()
     /// Ends the wait once the menu has closed.
     private var endOfWait: DispatchWorkItem?
-    private var hotKey: GlobalHotKey?
+    private var hotKey: AnyObject?
+    var makeHotKey: (Shortcut, @escaping () -> Void) -> AnyObject? = { GlobalHotKey($0, action: $1) }
+    var idleMenuRetryDelay: TimeInterval = 1
     private var idleTimer: Timer?
     private var setupTimer: Timer?
     private var recordingShortcut = false
@@ -80,6 +84,14 @@ final class AppState: ObservableObject {
     private static let isHealthCheck = CommandLine.arguments.contains("--health-check")
 
     nonisolated static let maxCharacters = 6000
+
+    nonisolated static func tooLong(_ count: Int) -> String {
+        "Too long to rinse: \(count) characters, \(maxCharacters) at most"
+    }
+
+    var canPreview: Bool {
+        engineState == .ready || engineState == .unloaded
+    }
 
     /// The tests have settings and an engine of their own.
     init(defaults: UserDefaults = .app, engine: EngineClient = EngineClient(), beep: @escaping () -> Void = { NSSound.beep() }) {
@@ -123,11 +135,11 @@ final class AppState: ObservableObject {
     }
 
     func engineChanged(to state: EngineClient.State) {
-        engineState = state
+        if engineState != state { engineState = state }
         if state == .ready {
             resetIdleTimer()
             // The "!" from pressing the shortcut too early.
-            if note == nil { noteIsProblem = false }
+            if note == nil, noteIsProblem { noteIsProblem = false }
             if warmWhenReady { slidersChanged() }
         }
         if state == .notInstalled { checkSetup() }
@@ -150,6 +162,19 @@ final class AppState: ObservableObject {
     }
 
     func shutDown() {
+        hotKey = nil
+        setupTimer?.invalidate()
+        setupTimer = nil
+        idleTimer?.invalidate()
+        idleTimer = nil
+        warmWork?.cancel()
+        warmWork = nil
+        noteWork?.cancel()
+        noteWork = nil
+        endOfWait?.cancel()
+        endOfWait = nil
+        activity.map(ProcessInfo.processInfo.endActivity)
+        activity = nil
         TextReplacer.restoreNow()
         engine.stop()
     }
@@ -185,7 +210,7 @@ final class AppState: ObservableObject {
 
     private func registerHotKey() {
         hotKey = nil
-        hotKey = GlobalHotKey(shortcut) { [weak self] in
+        hotKey = makeHotKey(shortcut) { [weak self] in
             DispatchQueue.main.async { self?.rinse() }
         }
         // Tried again every few seconds; a change that isn't one would redraw an open menu.
@@ -194,8 +219,14 @@ final class AppState: ObservableObject {
 
     /// While a recorder listens, the shortcut is released so its keys can be recorded.
     func pauseHotKey(_ paused: Bool) {
+        guard paused != recordingShortcut else { return }
         recordingShortcut = paused
-        if paused { hotKey = nil } else { registerHotKey() }
+        if paused {
+            hotKey = nil
+        } else {
+            registerHotKey()
+            if setupTimer != nil { checkSetup() }
+        }
     }
 
     // MARK: Rinsing
@@ -208,7 +239,7 @@ final class AppState: ObservableObject {
             return DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
         }
         endOfWait = nil
-        isWaitingToRinse = false
+        if isWaitingToRinse { isWaitingToRinse = false }
         switch outcome {
         case .rinse: rinse()
         case .movedOn: show("The model is ready now. Press \(shortcut.display) again")
@@ -282,7 +313,7 @@ final class AppState: ObservableObject {
             }
             guard text.count <= Self.maxCharacters else {
                 putBack()
-                return self.fail("Too long to rinse: \(text.count) characters, \(Self.maxCharacters) at most")
+                return self.fail(Self.tooLong(text.count))
             }
             guard !TextReplacer.isFromTerminal(text) else {
                 putBack()
@@ -326,6 +357,10 @@ final class AppState: ObservableObject {
 
     /// Rinses text typed into the settings window's Try It field.
     func rinsePreview(_ text: String, completion: @escaping (Result<String, Error>) -> Void) {
+        guard text.count <= Self.maxCharacters else {
+            completion(.failure(EngineClient.EngineError(message: Self.tooLong(text.count))))
+            return
+        }
         resetIdleTimer() // this uses the model too
         engine.rinse(text, grammar: grammar, humanize: humanize, words: words) { [weak self] result in
             self?.resetIdleTimer()
@@ -359,7 +394,7 @@ final class AppState: ObservableObject {
     }
 
     private func stopRinsing() {
-        rinsing = false
+        if rinsing { rinsing = false }
         TextReplacer.forgetCopy()
         activity.map(ProcessInfo.processInfo.endActivity)
         activity = nil
@@ -374,11 +409,12 @@ final class AppState: ObservableObject {
 
     /// A short note on the status line that fades after a while.
     func show(_ text: String?, isProblem: Bool = false, isAboutEngine: Bool = false) {
-        note = text
-        noteIsProblem = isProblem
+        if note != text { note = text }
+        if noteIsProblem != isProblem { noteIsProblem = isProblem }
         noteIsAboutEngine = isAboutEngine
         noteWork?.cancel()
-        clearNote(after: 8)
+        noteWork = nil
+        if text != nil || isProblem { clearNote(after: 8) }
     }
 
     /// Not while the menu is open: its first line changing closes it.
@@ -386,8 +422,10 @@ final class AppState: ObservableObject {
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             if MenuOpening.isOpen { return self.clearNote(after: 1) }
-            self.note = nil
-            self.noteIsProblem = false
+            self.noteWork = nil
+            if self.note != nil { self.note = nil }
+            if self.noteIsProblem { self.noteIsProblem = false }
+            self.noteIsAboutEngine = false
         }
         noteWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
@@ -414,9 +452,23 @@ final class AppState: ObservableObject {
         idleTimer?.invalidate()
         idleTimer = nil
         guard idleUnloadMinutes > 0 else { return }
-        idleTimer = Timer.scheduledTimer(withTimeInterval: TimeInterval(idleUnloadMinutes * 60), repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.freeMemory() }
+        scheduleIdleTimer(after: TimeInterval(idleUnloadMinutes * 60))
+    }
+
+    private func scheduleIdleTimer(after delay: TimeInterval) {
+        idleTimer?.invalidate()
+        idleTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.idleUnload() }
         }
+    }
+
+    /// Not while a menu is open: unloading flips the status line and closes it.
+    func idleUnload() {
+        if MenuOpening.isOpen {
+            scheduleIdleTimer(after: idleMenuRetryDelay)
+            return
+        }
+        freeMemory()
     }
 
     func freeMemory() {

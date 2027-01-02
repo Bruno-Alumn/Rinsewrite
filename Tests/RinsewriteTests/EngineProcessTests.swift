@@ -68,7 +68,7 @@ final class EngineProcessTests: XCTestCase {
         echo '{"event": "ready"}'
         read line
         """, to: "engine.sh") // stops at the first rinse
-        client.restartDelay = { _ in 0.1 }
+        client.restartDelay = { _ in 60 }
         func reason() -> String? {
             let failed = expectation(description: "failed")
             var reason: String?
@@ -82,13 +82,59 @@ final class EngineProcessTests: XCTestCase {
         let ready = state("ready") { $0 == .ready }
         client.start(grammar: 0.5, humanize: 0.5)
         wait(for: [ready], timeout: 10)
+
+        let loading = state("loading") { $0 == .starting }
         XCTAssertEqual(reason(), "The engine stopped, so nothing was changed. Try again")
+        wait(for: [loading], timeout: 10)
 
         try write("exec sleep 60", to: "engine.sh")
-        let loading = state("loading") { $0 == .starting }
         client.restart()
-        wait(for: [loading], timeout: 10)
         XCTAssertEqual(reason(), "The engine was still loading, so nothing was changed. Try again")
+    }
+
+    /// A crash moves straight to `.starting` during backoff so early presses queue instead of failing.
+    func testCrashMovesToStartingImmediatelyDuringBackoff() throws {
+        try write("""
+        echo '{"event": "ready"}'
+        read line
+        exit 1
+        """, to: "engine.sh")
+        client.restartDelay = { _ in 60 }
+        let ready = state("ready") { $0 == .ready }
+        client.start(grammar: 0.5, humanize: 0.5)
+        wait(for: [ready], timeout: 10)
+
+        let starting = state("starting during backoff") { $0 == .starting }
+        let failed = expectation(description: "rinse failed")
+        client.rinse("teh", grammar: 0.5, humanize: 0.5) { _ in failed.fulfill() }
+        wait(for: [failed, starting], timeout: 2)
+        XCTAssertEqual(client.state, .starting)
+    }
+
+    /// A `warmed` event when already `.ready` must not republish `.ready` and close an open menu.
+    func testWarmedEventDoesNotRepublishReadyState() throws {
+        try write("""
+        echo '{"event": "ready"}'
+        read line
+        echo '{"event": "warmed"}'
+        read line
+        echo '{"id": 1, "text": "ok"}'
+        read line
+        """, to: "engine.sh")
+        let ready = state("ready") { $0 == .ready }
+        client.start(grammar: 0.5, humanize: 0.5)
+        wait(for: [ready], timeout: 10)
+
+        var changes: [EngineClient.State] = []
+        client.onStateChange = { changes.append($0) }
+        client.warm(grammar: 0.25, humanize: 0.5)
+        let answered = expectation(description: "answered")
+        client.rinse("x", grammar: 0.25, humanize: 0.5) {
+            XCTAssertEqual(try? $0.get().text, "ok")
+            answered.fulfill()
+        }
+        wait(for: [answered], timeout: 10)
+        XCTAssertEqual(changes, [])
     }
 
     func testAnEngineThatNeverFinishesLoadingFails() throws {
