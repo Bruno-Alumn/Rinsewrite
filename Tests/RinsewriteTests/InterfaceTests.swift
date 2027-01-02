@@ -158,6 +158,41 @@ final class InterfaceTests: XCTestCase {
         XCTAssertFalse(MainWindow.shouldReturnToMenuBar(closing: closing, windows: [closing, minimized]))
         XCTAssertTrue(MainWindow.shouldReturnToMenuBar(closing: closing, windows: [closing, untitled]))
         XCTAssertTrue(MainWindow.shouldReturnToMenuBar(closing: closing, windows: [closing]))
+
+        // The Dock icon opens Settings only when there's no window to come back to.
+        XCTAssertTrue(MainWindow.hasOpenWindow(in: [untitled, closing]))
+        XCTAssertFalse(MainWindow.hasOpenWindow(in: [untitled, minimized]))
+        XCTAssertFalse(MainWindow.hasOpenWindow(in: []))
+    }
+
+    /// There's no button to bring it back. The window is never shown.
+    @MainActor func testTheSidebarCantBeDraggedShut() throws {
+        guard #available(macOS 14, *) else { throw XCTSkip("it has the button") }
+        let suite = "SidebarTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "migratedFromTextFix")
+        let state = AppState(defaults: defaults, beep: {})
+        let window = NSWindow(contentViewController: NSHostingController(
+            rootView: SettingsWindowView(navigation: SettingsNavigation(defaults: defaults), state: state)))
+        window.isReleasedWhenClosed = false
+        window.setContentSize(SettingsWindowView.idealSize)
+        func find(_ view: NSView) -> NSSplitView? {
+            view as? NSSplitView ?? view.subviews.lazy.compactMap(find).first
+        }
+        func sidebar() -> NSSplitViewItem? {
+            (window.contentView.flatMap(find)?.delegate as? NSSplitViewController)?.splitViewItems.first
+        }
+        let end = Date().addingTimeInterval(10)
+        while sidebar()?.canCollapse != false, Date() < end {
+            window.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        let item = try XCTUnwrap(sidebar())
+        XCTAssertFalse(item.canCollapse)
+        window.contentView.flatMap(find)?.setPosition(10, ofDividerAt: 0)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        XCTAssertFalse(item.isCollapsed)
     }
 
     @MainActor func testShortcutRecorderEvaluatesPlainAndShiftKeysWithRequirement() throws {
@@ -207,6 +242,9 @@ final class InterfaceTests: XCTestCase {
                 XCTAssertTrue(welcome.spoken.contains("Command Z"), welcome.spoken)
             }
         }
+        let note = special.spelledOut(in: "Press \(special.display) again")
+        XCTAssertEqual(note, "Press \(special.spoken) again")
+        XCTAssertNil(note.rangeOfCharacter(from: rawGlyphs), note)
         let shortcutFooter = ShortcutPage.readyFooter(wholeField: true)
         XCTAssertNil(shortcutFooter.spoken.rangeOfCharacter(from: rawGlyphs), shortcutFooter.spoken)
         XCTAssertTrue(shortcutFooter.spoken.contains("Command Z"), shortcutFooter.spoken)

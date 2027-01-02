@@ -3,6 +3,30 @@
 What changed for people using Rinsewrite. The full list of pull requests is
 on each [release](https://github.com/Bruno-Alumn/Rinsewrite/releases).
 
+## 1.3.8
+
+### Your clipboard, the engine and the windows
+
+- In apps that don't say what's selected, something you copy right after
+  pressing the shortcut stays on your clipboard. It was replaced with what was
+  there before, and the app was then taken for a slow one.
+- An engine that is stuck and doesn't stop when asked is stopped after two
+  seconds, so the next rinse works. Before, every rinse failed until you quit
+  Rinsewrite.
+- An app that reports an impossible text selection can no longer make
+  Rinsewrite crash.
+- An update waits for a rinse that's under way before it restarts Rinsewrite.
+  If the new version doesn't open by itself, Settings offers to quit instead of
+  checking for updates again.
+- The sidebar in Settings can't be dragged shut any more; there was no button
+  to bring it back.
+- Settings opens from the menu bar when its window is minimized, and clicking
+  the Dock icon during setup goes back to the welcome window without opening
+  Settings over it. Return presses the blue button there.
+- Return no longer confirms resetting Accessibility access.
+- VoiceOver reads out the result in Try It and the shortcut you recorded, and
+  says the shortcut in words in the sidebar.
+
 ## 1.3.7
 
 ### Smart apostrophes, casing, and multilingual accuracy

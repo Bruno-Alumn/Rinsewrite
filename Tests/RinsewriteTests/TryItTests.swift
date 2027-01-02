@@ -6,8 +6,24 @@ import XCTest
 final class TryItTests: XCTestCase {
     private var asked: [(text: String, answer: (Result<String, Error>) -> Void)] = []
 
+    /// What VoiceOver says.
+    private var said: [String] = []
+
     private func tryIt() -> TryIt {
-        TryIt(canRinse: { true }, rinse: { [unowned self] in asked.append(($0, $1)) })
+        let tryIt = TryIt(canRinse: { true }, rinse: { [unowned self] in asked.append(($0, $1)) })
+        tryIt.announce = { [unowned self] in said.append($0) }
+        return tryIt
+    }
+
+    func testVoiceOverSaysTheResult() {
+        let tryIt = tryIt()
+        let answers: [Result<String, Error>] = [.success("Helo"), .success("helo"), .failure(EngineClient.EngineError(message: "It stopped"))]
+        for answer in answers {
+            tryIt.text = "helo"
+            tryIt.run()
+            asked.last?.answer(answer)
+        }
+        XCTAssertEqual(said, ["Helo", "Nothing to change", "It stopped."])
     }
 
     func testARinse() {
@@ -41,6 +57,7 @@ final class TryItTests: XCTestCase {
         tryIt.run()
         asked[0].answer(.success("A")) // for a text that's gone
         XCTAssertNil(tryIt.outcome)
+        XCTAssertEqual(said, [])
         XCTAssertTrue(tryIt.busy)
         XCTAssertEqual(asked.map(\.text), ["a", "abc"])
         asked[1].answer(.success("Abc."))

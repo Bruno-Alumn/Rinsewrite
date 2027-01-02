@@ -168,6 +168,10 @@ final class AppState: ObservableObject {
         if isWaitingToRinse { isWaitingToRinse = false }
     }
 
+    /// An update waits for this: the rinse would end halfway, or the app in
+    /// front would paste what was on the clipboard before.
+    var isMidRinse: Bool { rinsing || TextReplacer.unrestored != nil }
+
     func shutDown() {
         hotKey = nil
         setupTimer?.invalidate()

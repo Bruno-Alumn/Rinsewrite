@@ -26,7 +26,7 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
         self.window = window
         NSApp.setActivationPolicy(.regular)
         window.setContentSize(window.contentViewController?.view.fittingSize ?? window.frame.size)
-        window.center()
+        if !window.isVisible { window.center() } // or it would leave the place you gave it
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         // macOS's Accessibility prompt, after the window: asked any earlier,
@@ -114,6 +114,7 @@ struct WelcomeView: View {
                         } else {
                             Button("Open System Settings") { Permissions.openSystemSettings() }
                                 .buttonStyle(.borderedProminent)
+                                .keyboardShortcut(.defaultAction)
                         }
                     } label: {
                         Label { Text("Accessibility access") } icon: {
@@ -154,7 +155,7 @@ struct WelcomeView: View {
                             installButton
                         } else if model == .loading() {
                             HStack(spacing: 6) {
-                                ProgressView().controlSize(.small)
+                                ProgressView().controlSize(.small).accessibilityHidden(true)
                                 Text("Loading…")
                                     .foregroundStyle(.secondary)
                             }
@@ -224,6 +225,7 @@ struct WelcomeView: View {
         if primaryAction == .installEngine {
             Button(Status.installActionTitle) { EngineClient.openInstaller() }
                 .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
         } else {
             Button(Status.installActionTitle) { EngineClient.openInstaller() }
         }

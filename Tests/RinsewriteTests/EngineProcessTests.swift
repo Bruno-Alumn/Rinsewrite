@@ -198,6 +198,56 @@ final class EngineProcessTests: XCTestCase {
         wait(for: [failed, restarted], timeout: 10)
     }
 
+    /// One that's stuck may not hear the request to end, as Python doesn't while the model's code
+    /// waits for the graphics chip. A full pipe to it would hold up the next one too.
+    func testAnEngineThatWontEndIsMadeTo() throws {
+        try write("""
+        if [ -e "$(dirname "$0")/second" ]; then echo '{"event": "ready"}'; read line; echo '{"id": 2, "text": "ok"}'; read line; exit; fi
+        touch "$(dirname "$0")/second"
+        trap '' TERM
+        echo '{"event": "ready"}'
+        exec sleep 60
+        """, to: "engine.sh")
+        client.timeout = { _ in 0.5 }
+        client.endTime = 0.3
+        client.restartDelay = { _ in 0.05 }
+        let ready = state("ready") { $0 == .ready }
+        client.start(grammar: 0.5, humanize: 0.5)
+        wait(for: [ready], timeout: 10)
+        let stuck = try XCTUnwrap(client.pid)
+
+        let failed = expectation(description: "the rinse failed"), again = state("ready again") { $0 == .ready }
+        client.rinse(String(repeating: "word ", count: 200_000), grammar: 0.5, humanize: 0.5) { result in
+            if case .failure = result { failed.fulfill() }
+        }
+        wait(for: [failed, again], timeout: 10)
+        XCTAssertNotEqual(client.pid, stuck)
+        client.timeout = { _ in 10 }
+        XCTAssertEqual(rinse(), "ok")
+    }
+
+    /// Try Again came first, and its engine failed for good: the restart that was still to come
+    /// would hide why.
+    func testARestartThatCameTooLateIsLeftOut() throws {
+        try write("""
+        echo x >> "$(dirname "$0")/starts"
+        if [ $(grep -c x "$(dirname "$0")/starts") = 1 ]; then exit 1; fi
+        echo '{"event": "fatal", "error": "No model"}'; exit 1
+        """, to: "engine.sh")
+        let crashed = expectation(description: "crashed")
+        client.restartDelay = { _ in crashed.fulfill(); return 1 }
+        client.start(grammar: 0.5, humanize: 0.5)
+        wait(for: [crashed], timeout: 10)
+        let failed = state("failed", Self.isFailed)
+        client.restart()
+        wait(for: [failed], timeout: 10)
+        let waited = expectation(description: "a moment")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { waited.fulfill() }
+        wait(for: [waited], timeout: 10)
+        XCTAssertEqual(client.state, .failed("No model"))
+        XCTAssertEqual(starts, 2)
+    }
+
     /// How often engine.sh was started, if it notes that down.
     private var starts: Int { ((try? String(contentsOf: file("starts"))) ?? "").split(separator: "\n").count }
 

@@ -53,7 +53,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Opening Rinsewrite again (Finder, Launchpad, Spotlight) while it's
     /// running brings up the settings window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        MainWindow.shared.show()
+        // Clicking the Dock icon to get back to the welcome window isn't asking for Settings.
+        if !MainWindow.hasOpenWindow(in: sender.windows) { MainWindow.shared.show() }
         return true
     }
 
